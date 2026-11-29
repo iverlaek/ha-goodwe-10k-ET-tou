@@ -5,7 +5,8 @@
  * the grid at Tibber's all-in price. Two rows: today and this month. Four
  * columns: actual net cost (P1 import minus export earnings), cost without a
  * battery (measured house load at the import price), export earnings and the
- * difference. In 2026 Tibber pays the all-in price for exported kWh too, minus
+ * difference. The cost column is import only; savings still include export.
+ * In 2026 Tibber pays the all-in price for exported kWh too, minus
  * a €0.0248/kWh sales fee; that fee is what the card deducts from export.
  *
  * All energy comes from Home Assistant recorder statistics, so the numbers
@@ -21,7 +22,7 @@
  *   fallback_price_entity: sensor.akkerv5_electricity_price  # if prices empty
  */
 
-const CARD_VERSION = "2.15";
+const CARD_VERSION = "2.16";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -131,7 +132,7 @@ function rowHours(row, now) {
 
 function computeSummary(result, period, now, config, importPrice, exportFee) {
   const importStats = meanByDay(result && result[config.importEntity]);
-  let actual = 0;
+  let importCost = 0;
   let baseline = 0;
   let earned = 0;
   let imported = 0;
@@ -143,7 +144,7 @@ function computeSummary(result, period, now, config, importPrice, exportFee) {
     const kwh = finite(row && row.change);
     if (kwh === null) continue;
     imported += kwh;
-    actual += kwh * priceFor(importPrice, importStats, row, period);
+    importCost += kwh * priceFor(importPrice, importStats, row, period);
     found = true;
   }
   for (const row of (result && result[config.exportEntity]) || []) {
@@ -162,10 +163,10 @@ function computeSummary(result, period, now, config, importPrice, exportFee) {
     found = true;
   }
 
-  actual -= earned;
+  const actual = importCost - earned;
   if (!found) return null;
   return {
-    actual,
+    importCost,
     baseline,
     earned,
     saved: baseline - actual,
@@ -403,7 +404,7 @@ class GoodweTouSavingsCard extends HTMLElement {
         for (let i = 1; i < cells.length; i++) cells[i].textContent = "—";
         continue;
       }
-      cells[0].textContent = this._euro(data.actual);
+      cells[0].textContent = this._euro(data.importCost);
       cells[1].textContent = this._euro(data.baseline);
       cells[2].textContent = this._euro(data.earned);
       cells[3].textContent = this._euro(data.saved);

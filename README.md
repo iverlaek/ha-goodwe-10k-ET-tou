@@ -123,9 +123,10 @@ automate them from scripts, automations and dashboards.
   Edit one of the four planner windows and it shows a green check when the
   change is cheaper, or a red cross when the predicted cost goes up.
 - A **savings card** (`custom:goodwe-tou-savings-card`) with a small table: today
-  and this month, columns for actual net cost, the cost of the same measured
+  and this month, columns for grid import cost, the cost of the same measured
   house load without a battery at all-in Tibber prices, the money earned by
-  exporting, and the difference. Export is valued at the same all-in Tibber
+  exporting, and the difference. The savings include the export earnings even
+  though the cost column is import only. Export is valued at the same all-in Tibber
   price as import minus Tibber's €0.0248/kWh sales fee (2026 net metering);
   the fee disappears when net metering ends in 2027.
 - An **ECO mode** switch (`work_mode = 3`); Time-of-Use only runs in ECO mode.
