@@ -94,8 +94,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.charge_note": (
             "Batterij {soc:.0f}% \u2192 doel {target:.0f}%. Met het verbruik "
             "van {standby:.1f} kW tot en tijdens de laaduren en de "
-            "laadverliezen (RTE {rte:.0f}%) is ongeveer "
-            "{kwh:.1f} kWh nodig."
+            "laadverliezen (RTE {rte:.0f}%) is in dit venster ongeveer "
+            "{kwh:.1f} kWh laadcapaciteit beschikbaar."
         ),
         "plan.no_cheap_hours": (
             "Batterij {soc:.0f}%; er zijn nu geen goedkope uren om naar het doel "
@@ -118,9 +118,10 @@ CATALOG: dict[str, dict[str, str]] = {
             "verbruiken."
         ),
         "plan.morning_peak_charge": (
-            "Goedkoop laden v\u00f3\u00f3r 05:00 om de ochtendpiek "
-            "(05:00\u201311:00) te vermijden; vanaf 05:00 gebruikt het huis "
-            "zijn eigen zonne- en batterijvermogen (zelfverbruik)."
+            "Laden van 00:00 tot 06:00 geeft de langzame laatste 20% de tijd om "
+            "vol te worden; de ochtendpiek (05:00\u201311:00) blijft voor "
+            "zelfverbruik. Doerladen is ok\u00e9 omdat deze uren tot de "
+            "goedkoopste horen."
         ),
         "plan.battery_cost_note": (
             "Inkoopprijs is met \u20ac{cost:.3f}/kWh verhoogd voor "
@@ -309,8 +310,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.charge_note": (
             "Battery {soc:.0f}% \u2192 target {target:.0f}%. With the "
             "{standby:.1f} kW the house draws up to and during the charging "
-            "hours and the charging losses (RTE {rte:.0f}%), about "
-            "{kwh:.1f} kWh is needed."
+            "hours and the charging losses (RTE {rte:.0f}%), this window "
+            "offers about {kwh:.1f} kWh of charging capacity."
         ),
         "plan.no_cheap_hours": (
             "Battery {soc:.0f}%; there are no cheap hours right now to charge "
@@ -331,9 +332,10 @@ CATALOG: dict[str, dict[str, str]] = {
             "if the inverter self-consumes the charge."
         ),
         "plan.morning_peak_charge": (
-            "Cheap charging before 05:00 avoids the morning peak "
-            "(05:00\u201311:00); from 05:00 the house runs on its own solar "
-            "and battery power (self consumption)."
+            "Charging from 00:00 to 06:00 gives the slow last 20% time to "
+            "finish; the morning peak (05:00\u201311:00) stays on self "
+            "consumption. Continuing is fine because these are still cheap "
+            "hours."
         ),
         "plan.battery_cost_note": (
             "The purchase price includes \u20ac{cost:.3f}/kWh for battery "

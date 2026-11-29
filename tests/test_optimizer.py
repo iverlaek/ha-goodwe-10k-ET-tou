@@ -833,11 +833,8 @@ def test_two_day_plan_charges_before_the_morning_peak():
     assert charges
     assert all(w.power > 2 for w in charges), "no trickle-charge pause"
     assert any(
-        w.days == "mon" and w.start.hour < 5 and w.stop.hour <= 5 for w in charges
-    ), "charges in the cheap night before 05:00"
-    assert not any(
-        w.days == "mon" and w.start.hour < 11 and w.stop.hour > 5 for w in charges
-    ), "never charges into the expensive morning"
+        w.days == "mon" and w.start.hour == 0 and w.stop.hour == 6 for w in charges
+    ), "charges from midnight to 06:00"
     assert any("ochtendpiek" in note for note in plan.notes)
     assert not any("vasthouden" in note for note in plan.notes)
 

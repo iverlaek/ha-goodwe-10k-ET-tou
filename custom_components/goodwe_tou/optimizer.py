@@ -346,14 +346,14 @@ def _morning_charge_indices(
     indexed: Sequence[tuple[int, PriceSlot]],
     *,
     battery_cost_per_kwh: float,
-    count: int,
 ) -> tuple[list[int], float, float]:
-    """Cheapest pre-05:00 block when the morning peak is worth covering.
+    """Full 00:00-06:00 charge when the morning peak is worth covering.
 
     The euro simulation can reject a marginal night charge because its wear and
     RTE cost nearly equals the peak it displaces. The user's rule is simpler:
-    when 05:00-11:00 is clearly dearer than the night before it, enter that peak
-    with a charged battery and leave those hours to self consumption. Only a
+    when 05:00-11:00 is clearly dearer than the night before it, charge from
+    midnight to 06:00 and leave the peak to self consumption. The long window
+    also gives the slow last 20% of the charge curve time to finish. Only a
     full future day (tomorrow) is considered, so a partial current night never
     turns into a charge window.
     """
@@ -373,22 +373,9 @@ def _morning_charge_indices(
         morning_price = sum(slot.price for _, slot in morning) / len(morning)
         if morning_price - night_price < battery_cost_per_kwh:
             continue
-        size = min(count, len(night))
-        if size <= 0:
-            continue
-        # A quarter-hour grid of contiguous night slots; pick the cheapest run.
-        best: list[int] = []
-        best_sum = float("inf")
-        for start in range(0, len(night) - size + 1):
-            block = night[start : start + size]
-            if block[-1][0] != block[0][0] + size - 1:
-                continue
-            total = sum(slot.price for _, slot in block)
-            if total < best_sum:
-                best_sum = total
-                best = [index for index, _ in block]
-        if best:
-            return best, night_price, morning_price
+        block = [index for index, slot in slots if slot.time.hour < 6]
+        if block:
+            return block, night_price, morning_price
     return empty
 
 
@@ -607,13 +594,15 @@ def _choose_charge(
     best_hold_cost: float | None = None
     morning_peak = False
     if usable_kwh - soc_kwh > 1e-9:
-        per_slot = max(1e-6, charge_kw * rte * slot_hours)
-        max_slots = min(
-            len(future), max(1, math.ceil((usable_kwh - soc_kwh) / per_slot))
+        night, _, _ = _morning_charge_indices(
+            indexed, battery_cost_per_kwh=battery_cost_per_kwh
         )
-        for count in range(1, max_slots + 1):
-            chosen = frozenset(_select_indices(indexed, count, cheapest=True))
-            cost = _simulate_cost(
+        if night:
+            # A long midnight-to-06:00 window wins even when a shorter cheap
+            # block looks marginally better on paper: the last 20% charges
+            # slowly, and those hours stay among the cheapest of the day.
+            chosen = frozenset(night)
+            best_cost = _simulate_cost(
                 future,
                 profile,
                 standby_kw,
@@ -621,39 +610,17 @@ def _choose_charge(
                 charge_idx=chosen,
                 **common,
             )
-            if best_charge_cost is None or cost < best_charge_cost:
-                best_charge_cost = cost
-            if cost < best_cost - 1e-9:
-                best_cost = cost
-                best_idx = sorted(chosen)
-                best_hold = None
-        if hold_kw > 0:
-            for start in _hold_starts(future, now, slot_minutes):
-                hold = frozenset(range(0, start))
-                cost = _simulate_cost(
-                    future,
-                    profile,
-                    standby_kw,
-                    slot_minutes,
-                    hold_idx=hold,
-                    hold_kw=hold_kw,
-                    **common,
-                )
-                if best_hold_cost is None or cost < best_hold_cost:
-                    best_hold_cost = cost
-                if cost < best_cost - 1e-9:
-                    best_cost = cost
-                    best_idx = []
-                    best_hold = (0, start - 1)
-        if not best_idx:
-            night, _, _ = _morning_charge_indices(
-                indexed,
-                battery_cost_per_kwh=battery_cost_per_kwh,
-                count=max_slots,
+            best_charge_cost = best_cost
+            best_idx = night
+            morning_peak = True
+        else:
+            per_slot = max(1e-6, charge_kw * rte * slot_hours)
+            max_slots = min(
+                len(future), max(1, math.ceil((usable_kwh - soc_kwh) / per_slot))
             )
-            if night:
-                chosen = frozenset(night)
-                best_cost = _simulate_cost(
+            for count in range(1, max_slots + 1):
+                chosen = frozenset(_select_indices(indexed, count, cheapest=True))
+                cost = _simulate_cost(
                     future,
                     profile,
                     standby_kw,
@@ -661,10 +628,30 @@ def _choose_charge(
                     charge_idx=chosen,
                     **common,
                 )
-                best_charge_cost = best_cost
-                best_idx = night
-                best_hold = None
-                morning_peak = True
+                if best_charge_cost is None or cost < best_charge_cost:
+                    best_charge_cost = cost
+                if cost < best_cost - 1e-9:
+                    best_cost = cost
+                    best_idx = sorted(chosen)
+                    best_hold = None
+            if hold_kw > 0:
+                for start in _hold_starts(future, now, slot_minutes):
+                    hold = frozenset(range(0, start))
+                    cost = _simulate_cost(
+                        future,
+                        profile,
+                        standby_kw,
+                        slot_minutes,
+                        hold_idx=hold,
+                        hold_kw=hold_kw,
+                        **common,
+                    )
+                    if best_hold_cost is None or cost < best_hold_cost:
+                        best_hold_cost = cost
+                    if cost < best_cost - 1e-9:
+                        best_cost = cost
+                        best_idx = []
+                        best_hold = (0, start - 1)
     return _ChargeChoice(
         baseline=baseline,
         cost=best_cost,

@@ -130,3 +130,8 @@ Every iteration must ship as a new version: bump the manifest and cards from `2.
 
 1. **Remove schedule button.** Add `button.goodwe_time_of_use_remove_schedule` for a one-tap manual handoff. It pauses auto-recalc, empties tomorrow's staged plan so the 23:59 swap cannot re-arm it, and writes four empty windows through the validated path. Empty windows also set `work_mode = 0` (general), so the battery covers the house. The button must respect block-write and log `24 hour self consumption mode`.
 2. **Algorithm review is next.** After the button ships, investigate why the optimizer kept choosing a 1% hold / pre-05:00 charge while the battery had enough energy for the expensive evening. The button gives a safe manual escape while the cost model is reviewed.
+
+## Next-iteration note — 2026-11-29 (v2.11)
+
+1. **Use a separate SOC entity, never rewrite the reported one.** The inverter's SoC is optimistic, so leave `sensor.battery_state_of_charge` as reported. Point the integration's `soc_entity` option at a separate helper such as `sensor.goodwe_adjusted_soc`; planning then uses that value while the configured `min_soc` stays unchanged.
+2. **Charge 00:00–06:00, not a sized cheap block.** When tomorrow's 05:00–11:00 prices clear the battery-cost adder over the night before, use a fixed midnight-to-06:00 charge window even if a shorter cheap block wins the euro simulation. The last 20% of the charge curve is slow; six hours at 7 kW gives time to finish, and the house adds ~1.5 kW to the meter during charging (8.5 kW total). Continuing to draw grid power after the battery is full is acceptable because those are still cheap hours.

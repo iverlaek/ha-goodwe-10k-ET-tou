@@ -34,6 +34,7 @@ from custom_components.goodwe_tou.const import (
     CONF_PRICE_SOURCE,
     CONF_PROFILE_ENABLED,
     CONF_RECHECK_MINUTES,
+    CONF_SOC_ENTITY,
     CONF_STANDBY_KW,
     CONF_TEMP_COEFF,
     CONF_TIBBER_HOME,
@@ -76,11 +77,16 @@ def store() -> list[int]:
 
 
 def _read_from(
-    store: list[int], work_mode: int = 3, export=(1, 10000), cells=(3300, 3300)
+    store: list[int], work_mode: int | None = None, export=(1, 10000), cells=(3300, 3300)
 ):
     def _read(offset: int, count: int):
         if offset == 47000:
-            return [work_mode]
+            # An empty plan switches the inverter to general mode. Infer it from
+            # the window powers unless a test pins the register explicitly.
+            mode = work_mode
+            if mode is None:
+                mode = 3 if any(store[i] for i in (2, 6, 10, 14)) else 0
+            return [mode]
         if offset == 47509:
             assert count == 2
             return list(export)
@@ -570,13 +576,8 @@ async def test_cheapest_hours_service(
         await hass.services.async_call(DOMAIN, "set_cheapest_hours", {}, blocking=True)
         await hass.async_block_till_done()
 
-    powers = [
-        float(hass.states.get(f"number.goodwe_time_of_use_window_{n}_power").state)
-        for n in range(1, 5)
-    ]
-    assert any(p < 0 for p in powers), powers
-    # The best export window may fall on tomorrow; the planner stages it in the
-    # second column instead of writing it today.
+    # The overnight charge and the export window may both fall on tomorrow;
+    # the planner stages them in the second column instead of writing today.
     planned = await hass.services.async_call(
         DOMAIN,
         "calculate_cheapest_hours",
@@ -585,6 +586,7 @@ async def test_cheapest_hours_service(
         return_response=True,
     )
     both = planned["windows"] + planned["tomorrow"]["windows"]
+    assert any(w["power"] < 0 for w in both), both
     assert any(w["power"] > 0 for w in both), both
 
     # The manual "set cheapest hours" write logs the plan's explanation, which
@@ -673,20 +675,53 @@ async def test_calculate_cheapest_hours_service_returns_without_writing(
         )
         await hass.async_block_till_done()
 
-    assert response["windows"], response
-    first = response["windows"][0]
-    assert set(first) >= {"start", "stop", "power", "days", "mode", "enabled"}
     # The horizon spans today and tomorrow; together the two columns still
     # contain both a cheap charge and an expensive discharge window.
     both = response["windows"] + response["tomorrow"]["windows"]
+    assert both, response
+    first = both[0]
+    assert set(first) >= {"start", "stop", "power", "days", "mode", "enabled"}
     assert any(window["power"] < 0 for window in both), both
     assert any(window["power"] > 0 for window in both), both
+    # The BMS SoC is optimistic; a separate entity can supply the real one.
+    assert any("boven 20%" in note for note in response["notes"]), response["notes"]
 
     # Nothing was written and the entities still show the inverter's own schedule.
     assert writes == []
     assert (
         hass.states.get("number.goodwe_time_of_use_window_1_power").state == "-100.0"
     )
+
+
+@pytest.mark.asyncio
+async def test_planner_uses_separate_soc_entity(
+    hass: HomeAssistant, store: list[int]
+):
+    """An optimistic BMS SOC stays untouched; the configured entity is used."""
+    now = dt.datetime.now(dt.UTC).astimezone()
+    base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+    prices = [
+        {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
+        for i in range(192)
+    ]
+    hass.states.async_set(
+        "sensor.average_electricity_price", "0.1", {"prices": prices}
+    )
+    hass.states.async_set("sensor.battery_state_of_charge", "80")
+    hass.states.async_set("sensor.effective_soc", "35")
+    hass.states.async_set("sensor.energy_production_today_remaining", "0")
+
+    entry = _entry_with_options(hass, **{CONF_SOC_ENTITY: "sensor.effective_soc"})
+    with patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        response = await hass.services.async_call(
+            DOMAIN, "calculate_cheapest_hours", {}, blocking=True, return_response=True
+        )
+
+    assert any("Batterij 35%" in note for note in response["notes"]), response["notes"]
+    assert not any("Batterij 80%" in note for note in response["notes"])
 
 
 @pytest.mark.asyncio
@@ -1171,10 +1206,12 @@ async def test_calculate_cheapest_hours_returns_reasons(
         )
         await hass.async_block_till_done()
 
-    assert response["windows"]
-    assert response["reasons"]
-    assert len(response["reasons"]) == len(response["windows"])
-    for reason in response["reasons"]:
+    windows = response["windows"] + response["tomorrow"]["windows"]
+    reasons = response["reasons"] + response["tomorrow"]["reasons"]
+    assert windows
+    assert reasons
+    assert len(reasons) == len(windows)
+    for reason in reasons:
         assert reason["window"] >= 1
         assert reason["mode"] in ("charge", "discharge")
         assert reason["text"]
@@ -1182,9 +1219,7 @@ async def test_calculate_cheapest_hours_returns_reasons(
     # The PV forecast is reported as a discount, not a reduction of the charge.
     assert any("PV-prognose" in note for note in response["notes"])
     # The GoodWe charges at 6 kW by default (the legacy power_kw is not set).
-    charge_texts = [
-        reason["text"] for reason in response["reasons"] if reason["mode"] == "charge"
-    ]
+    charge_texts = [reason["text"] for reason in reasons if reason["mode"] == "charge"]
     assert charge_texts
     assert all("6 kW" in text for text in charge_texts)
 
@@ -1225,11 +1260,14 @@ async def test_plan_sensor_exposes_the_reasons_behind_the_windows(
         await hass.async_block_till_done()
 
     sensor = hass.states.get("sensor.goodwe_time_of_use_plan")
-    assert sensor.state != "0"
-    reasons = sensor.attributes["reasons"]
+    tomorrow = sensor.attributes["tomorrow"]
+    assert tomorrow
+    windows = sensor.attributes["windows"] + tomorrow["windows"]
+    reasons = sensor.attributes["reasons"] + tomorrow["reasons"]
+    assert windows
     assert reasons
     assert {reason["window"] for reason in reasons} == set(
-        range(1, len(sensor.attributes["windows"]) + 1)
+        range(1, len(windows) + 1)
     )
     for reason in reasons:
         assert reason["mode"] in ("charge", "discharge")
@@ -1766,8 +1804,9 @@ async def test_planner_structure_options_are_used(
 
     coordinator = hass.data[DOMAIN][entry.entry_id]
     plan = coordinator._plan_cheapest_hours()
-    assert plan.windows
-    assert all(window.power == 55 for window in plan.windows)
+    windows = plan.windows + plan.tomorrow.windows
+    assert windows
+    assert all(window.power == 55 for window in windows)
 
 
 @pytest.mark.asyncio
@@ -2567,7 +2606,7 @@ async def test_tibber_falls_back_to_entso_prices(hass: HomeAssistant, store: lis
             DOMAIN, "calculate_cheapest_hours", {}, blocking=True, return_response=True
         )
 
-    assert response["windows"]
+    assert response["windows"] + response["tomorrow"]["windows"]
     assert "tibber" not in str(response.get("error", "")).lower()
 
 
