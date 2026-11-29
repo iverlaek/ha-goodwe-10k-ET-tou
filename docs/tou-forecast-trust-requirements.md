@@ -103,6 +103,12 @@ The user's numbering is kept, including the missing step 6.
 - Solcast currently exists on `.55` but not `.20`. Decide whether to install/configure Solcast on `.20` or read the `.55` Solcast values read-only over HA's API before the scoring work starts.
 - The authoritative price entity for the availability gate still needs to be fixed in code: `sensor.goodwe_time_of_use_stroomprijzen` already carries quarter-hour slots, while Akkerv5/Tibber/ENTSO-e/Nordpool entities are also present.
 
+## Dashboard layout and settings — 2026-11-29 (v2.19)
+
+The dashboard has six tabs, down from nine: `planning`, `tou`, `instellingen`, `goodwe-tou-diagnostics`, `weer-radar`, `accu`. `herberekening` merged into `instellingen`, `logboek` into `goodwe-tou-diagnostics`, and `meteogram` into `weer-radar`; each merged pair now sits in two columns. Planning stays first and TOU second; diagnostics keeps its title and path. All edits go through the WebSocket `lovelace/config/save` flow with a rollback JSON first.
+
+The editable planner conditions (`export_min_spread`, `battery_cost`, `rte`, `max_charge_power`) live in config-entry options. `goodwe_tou.apply_settings` writes them there; a reload or reinstall keeps them. The legacy `goodwe_tou_settings_*` store is no longer read by the integration. The saved battery cost of `0.02` €/kWh (2 ct) and `0.90` RTE were restored into the options after the v2.18 Marketplace install showed defaults.
+
 ## Next-iteration note — 2026-11-29
 
 Every iteration must ship as a new version: bump the manifest and cards from `2.2.0` to `2.3`, deploy to `.20.112`, verify, and publish a release. Do not change an already-deployed version in place. **Drop the last digit from now on:** use two-part versions `2.3` / `v2.3` in the manifest, `CARD_VERSION`, resource cache-bust URLs, tag and release title — not `2.3.0` / `v2.3.0`.
