@@ -109,6 +109,10 @@ The dashboard has six tabs, down from nine: `planning`, `tou`, `instellingen`, `
 
 The editable planner conditions (`export_min_spread`, `battery_cost`, `rte`, `max_charge_power`) live in config-entry options. `goodwe_tou.apply_settings` writes them there; a reload or reinstall keeps them. The legacy `goodwe_tou_settings_*` store is no longer read by the integration. The saved battery cost of `0.02` €/kWh (2 ct) and `0.90` RTE were restored into the options after the v2.18 Marketplace install showed defaults.
 
+## TOU status and tab merge — 2026-11-29 (v2.20)
+
+The `tou` tab's status markdown now includes staged windows from `sensor.goodwe_time_of_use_plan.tomorrow.windows` when the inverter itself has no windows applied, deduplicating against applied windows and marking staged ones `(gepland)`. The tab is split into two columns: status/cost/battery SOC on the left, TOU calendar/power/log shortcut on the right. The `accu` tab was folded into `tou`, leaving five tabs: `planning`, `tou`, `instellingen`, `goodwe-tou-diagnostics`, `weer-radar`. The stale log shortcut now points at `goodwe-tou-diagnostics`. On `planning`, the `custom:apexcharts-card` moved out of the solar-forecast row into its own column directly beside `custom:goodwe-tou-profile-card`.
+
 ## Next-iteration note — 2026-11-29
 
 Every iteration must ship as a new version: bump the manifest and cards from `2.2.0` to `2.3`, deploy to `.20.112`, verify, and publish a release. Do not change an already-deployed version in place. **Drop the last digit from now on:** use two-part versions `2.3` / `v2.3` in the manifest, `CARD_VERSION`, resource cache-bust URLs, tag and release title — not `2.3.0` / `v2.3.0`.

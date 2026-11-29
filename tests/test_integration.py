@@ -1954,8 +1954,11 @@ async def test_price_source_tibber_plans_from_tibber_prices(
         )
         await hass.async_block_till_done()
 
-    assert response["windows"]
-    assert response["reasons"]
+    # Near midnight the optimum is staged for tomorrow, not applied today.
+    windows = response["windows"] or (response.get("tomorrow") or {}).get("windows") or []
+    reasons = response["reasons"] or (response.get("tomorrow") or {}).get("reasons") or []
+    assert windows
+    assert reasons
 
 
 @pytest.mark.asyncio
