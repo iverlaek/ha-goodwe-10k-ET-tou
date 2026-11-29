@@ -116,10 +116,21 @@ def test_planner_card_has_price_graph_hover() -> None:
     assert "tooltip" in text
 
 
-def test_planner_card_logs_the_calculation_when_applying() -> None:
-    """Toepassen passes the plan summary so the activity log shows the maths."""
+def test_planner_card_logs_the_calculation_and_deviation_reason() -> None:
+    """Toepassen logs the maths and any reason for deviating from the optimum."""
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert "reason: this._summary" in text
+    assert "const logged = parts.filter(Boolean).join(\" | \")" in text
+    assert '`${this._t("reason")}: ${reason}`' in text
+    assert 'this._showError(this._t("reasonRequired"))' in text
+
+
+def test_planner_card_names_calculation_and_confirms_apply() -> None:
+    """The calculator is not labelled as a writer; Apply shows three checks."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'calc: "Calculate cheapest hours"' in text
+    assert 'calc: "Set cheapest hours"' not in text
+    assert 'id="applyChecks"' in text
+    assert '"✓ ✓ ✓"' in text
 
 
 def test_planner_card_offers_a_selectable_export_spread() -> None:
@@ -128,6 +139,27 @@ def test_planner_card_offers_a_selectable_export_spread() -> None:
     assert 'id="spread"' in text
     assert "export_min_spread: this._spreadCt / 100" in text
     assert "spread_ct" in text
+
+
+def test_planner_card_has_side_by_side_planning_buttons() -> None:
+    """Read, calculate, compare, and write either schedule from one path."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'id="auto_recalc"' in text
+    assert 'id="auto_eco"' not in text
+    assert 'id="manual"' not in text
+    assert 'id="read"' in text
+    assert 'id="calc"' in text
+    assert 'id="apply"' in text
+    assert 'id="apply_opt"' in text
+    assert 'id="compare"' in text
+    assert 'id="accept"' in text
+    assert 'id="reason"' in text
+    # Calculation is a preview; only the explicit apply buttons write.
+    assert "this._optimized = { windows };" in text
+    assert text.count("this._applyPlan(windows);") == 1
+    assert "this._compareWindows(this._currentWindows, windows)" in text
+    assert "this._estimateCost(this._currentWindows)" in text
+    assert "this._estimateCost(windows)" in text
 
 
 def test_cost_card_prices_the_p1_meter_and_listens_for_planner_edits() -> None:
@@ -142,6 +174,15 @@ def test_cost_card_prices_the_p1_meter_and_listens_for_planner_edits() -> None:
     assert '"✗"' in text
     assert 'better: "{delta} goedkoper"' in text
     assert 'worse: "{delta} duurder"' in text
+
+
+def test_cost_card_waits_for_the_inverter() -> None:
+    """A dead inverter gets the exact warning and a red hourglass, no trend."""
+    text = (_WWW / "goodwe-tou-cost-card.js").read_text(encoding="utf-8")
+    assert "Inverter unavailable, waiting for the inverter to come back again" in text
+    assert "_inverterUnavailable" in text
+    assert 'id="inverterAlert"' in text
+    assert 'class="inverter-wait"' in text
 
 
 def test_cost_card_uses_only_the_p1_meter_for_energy() -> None:

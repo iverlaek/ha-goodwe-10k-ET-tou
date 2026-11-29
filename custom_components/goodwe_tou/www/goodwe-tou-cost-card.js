@@ -101,6 +101,8 @@ const LANGS = {
     gridIdle: "rust",
     batteryTitle: "Batterijvermogen: rood = laden, groen = ontladen, grijs = rust",
     gridTitle: "Netvermogen: paars = afname, blauw = teruglevering, grijs = rust",
+    inverterUnavailable: "Inverter unavailable, waiting for the inverter to come back again",
+    inverterWaiting: "Waiting for the inverter to come back again",
   },
   en: {
     title: "Electricity cost",
@@ -126,6 +128,8 @@ const LANGS = {
     gridIdle: "idle",
     batteryTitle: "Battery power: red = charging, green = discharging, grey = idle",
     gridTitle: "Grid power: purple = importing, blue = exporting, grey = idle",
+    inverterUnavailable: "Inverter unavailable, waiting for the inverter to come back again",
+    inverterWaiting: "Waiting for the inverter to come back again",
   },
 };
 
@@ -182,7 +186,7 @@ const STYLES = `
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
   .version { font-size: .7rem; color: var(--secondary-text-color); }
-  .power { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--divider-color); }
+  .power { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--divider-color); }
   .powerblock { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
   .ico { width: 72px; height: 72px; display: block; }
   .ico.battery.idle, .ico.grid.idle { color: var(--disabled-text-color, #9e9e9e); }
@@ -197,6 +201,12 @@ const STYLES = `
   .pstate.import { color: #9333ea; }
   .pstate.export { color: #2563eb; }
   .pkw { font-size: 1.05rem; font-weight: 700; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .power.unavailable .powerblock { opacity: .45; }
+  .inverter-wait { display: none; position: absolute; left: 50%; top: 36px; transform: translate(-50%, -50%); z-index: 2; align-items: center; justify-content: center; width: 72px; height: 72px; color: #dc2626; }
+  .power.unavailable .inverter-wait { display: flex; }
+  .inverter-wait svg { width: 56px; height: 56px; display: block; }
+  .inverter-wait .sand { animation: inverter-sand 1.8s linear infinite; transform-origin: 22px 22px; }
+  @keyframes inverter-sand { 0% { transform: rotate(0deg); } 45% { transform: rotate(180deg); } 50% { transform: rotate(180deg); } 95% { transform: rotate(360deg); } 100% { transform: rotate(360deg); } }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
   .metric { min-width: 0; }
   .label { font-size: .78rem; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
@@ -208,6 +218,9 @@ const STYLES = `
   .status.better { background: rgba(34, 197, 94, .12); color: #16a34a; }
   .status.worse { background: rgba(239, 68, 68, .12); color: #dc2626; }
   .status .icon { font-size: 1.15rem; line-height: 1; font-weight: 800; }
+  .alert { display: none; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 10px; border-radius: 8px; font-size: .86rem; font-weight: 600; background: rgba(239, 68, 68, .12); color: #dc2626; }
+  .alert.show { display: flex; }
+  .alert .icon { font-size: 1.05rem; line-height: 1; }
   .foot { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: .74rem; color: var(--secondary-text-color); }
   @media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
 `;
@@ -397,6 +410,15 @@ class GoodweTouCostCard extends HTMLElement {
 
   _state(entityId) {
     return this._hass && this._hass.states ? this._hass.states[entityId] : undefined;
+  }
+
+  _inverterUnavailable() {
+    const ids = [this._socEntity, this._batteryPowerEntity].filter(Boolean);
+    if (!ids.length) return false;
+    return ids.every((id) => {
+      const state = this._state(id);
+      return !state || state.state === "unknown" || state.state === "unavailable";
+    });
   }
 
   _num(entityId) {
@@ -1192,7 +1214,7 @@ class GoodweTouCostCard extends HTMLElement {
           <div class="title"></div>
           <div class="version">v${CARD_VERSION}</div>
         </div>
-        <div class="power">
+        <div class="power" id="power">
           <div class="powerblock">
             <svg id="batIcon" class="ico battery idle" viewBox="0 0 44 44" aria-hidden="true">
               <rect x="8" y="4" width="24" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2.8"/>
@@ -1220,6 +1242,15 @@ class GoodweTouCostCard extends HTMLElement {
             <div class="pstate" id="gridState"></div>
             <div class="pkw" id="gridKw"></div>
           </div>
+          <div class="inverter-wait" id="inverterWait" aria-hidden="true">
+            <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 6h22M11 38h22M13 6c0 8 5 12 9 16-4 4-9 8-9 16M31 6c0 8-5 12-9 16 4 4 9 8 9 16"/>
+              <g class="sand" fill="currentColor" stroke="none">
+                <path d="M16 10h12c0 4-2.5 6.5-6 9-3.5-2.5-6-5-6-9z" opacity=".95"/>
+                <path d="M22 25c3.5 2.5 6 5 6 9H16c0-4 2.5-6.5 6-9z" opacity=".35"/>
+              </g>
+            </svg>
+          </div>
         </div>
         <div class="grid">
           <div class="metric used">
@@ -1236,6 +1267,10 @@ class GoodweTouCostCard extends HTMLElement {
         <div class="status" id="status" role="status" aria-live="polite">
           <span class="icon" id="statusIcon" aria-hidden="true"></span>
           <span id="statusText"></span>
+        </div>
+        <div class="alert" id="inverterAlert" role="status" aria-live="polite">
+          <span class="icon" aria-hidden="true">⏳</span>
+          <span id="inverterAlertText"></span>
         </div>
         <div class="foot" id="foot"></div>
       </ha-card>
@@ -1268,6 +1303,8 @@ class GoodweTouCostCard extends HTMLElement {
       this._profileSig,
       this._windowsKey(this._windows),
       this._socKwh().toFixed(3),
+      this._state(this._socEntity)?.state || "",
+      this._state(this._batteryPowerEntity)?.state || "",
       Math.round(this._num(this._batteryPowerEntity) ?? NaN) || 0,
       Math.round(this._num(this._gridPowerEntity) ?? NaN) || 0,
       this._trend ? `${this._trend.kind}:${this._trend.delta.toFixed(3)}` : "",
@@ -1308,11 +1345,15 @@ class GoodweTouCostCard extends HTMLElement {
       );
     }
 
+    const inverterUnavailable = this._inverterUnavailable();
+    const powerEl = root.querySelector("#power");
+    if (powerEl) powerEl.classList.toggle("unavailable", inverterUnavailable);
+
     const status = root.querySelector("#status");
     const icon = root.querySelector("#statusIcon");
     const text = root.querySelector("#statusText");
     status.classList.remove("better", "worse", "show");
-    if (this._trend) {
+    if (!inverterUnavailable && this._trend) {
       const better = this._trend.kind === "better";
       status.classList.add("show", better ? "better" : "worse");
       icon.textContent = better ? "✓" : "✗";
@@ -1326,6 +1367,15 @@ class GoodweTouCostCard extends HTMLElement {
       text.textContent = "";
       status.removeAttribute("title");
     }
+
+    const alert = root.querySelector("#inverterAlert");
+    const alertText = root.querySelector("#inverterAlertText");
+    if (alert && alertText) {
+      alert.classList.toggle("show", inverterUnavailable);
+      alertText.textContent = inverterUnavailable ? this._t("inverterUnavailable") : "";
+    }
+    const wait = root.querySelector("#inverterWait");
+    if (wait) wait.setAttribute("title", this._t("inverterWaiting"));
 
     const foot = root.querySelector("#foot");
     const parts = [];
