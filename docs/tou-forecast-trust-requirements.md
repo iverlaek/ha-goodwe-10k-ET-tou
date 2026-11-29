@@ -117,6 +117,10 @@ The `tou` tab's status markdown now includes staged windows from `sensor.goodwe_
 
 Dutch UI text no longer falls back to English in the planner: the auto-recalc button, the optimized-settings button and the “programmed” state are Dutch. The `write to inverter` / `write is blocked` button texts, the `24 hour self consumption mode` fallback and the inverter-unavailable warning stay in English because those are fixed contracts. The settings tab buttons and their markdown now say `Instellingen toepassen` / `Standaardwaarden`, and the TOU log shortcut says `Toon logboek`.
 
+## Deployment rule — from 2026-11-29
+
+After every update to `.20.112`, restart Home Assistant before calling the deployment done. Wait for it to come back, then re-check the update entity, saved options, dashboard views/resources and the staged plan before reporting success. Do not restart after a documentation-only change; that is not an update.
+
 ## Next-iteration note — 2026-11-29
 
 Every iteration must ship as a new version: bump the manifest and cards from `2.2.0` to `2.3`, deploy to `.20.112`, verify, and publish a release. Do not change an already-deployed version in place. **Drop the last digit from now on:** use two-part versions `2.3` / `v2.3` in the manifest, `CARD_VERSION`, resource cache-bust URLs, tag and release title — not `2.3.0` / `v2.3.0`.
