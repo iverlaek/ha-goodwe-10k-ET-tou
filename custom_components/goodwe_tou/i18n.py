@@ -57,6 +57,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "entity.eco_mode": "ECO-modus",
         "entity.auto_replan": "Auto-herberekening",
         "entity.window_power": "Venster {n} vermogen",
+        "entity.battery_cost": "Batterijkosten per kWh",
+        "entity.rte": "Batterij-rendement (RTE)",
+        "entity.export_min_spread": "Minimale teruglever-spread",
+        "entity.dynamic_charge": "Dynamisch laden (nul-teruglevering)",
+        "entity.max_charge_power": "Maximaal dynamisch laadvermogen",
         "entity.window_days": "Venster {n} dagen",
         "entity.window_start": "Venster {n} start",
         "entity.window_stop": "Venster {n} stop",
@@ -214,6 +219,20 @@ CATALOG: dict[str, dict[str, str]] = {
             "en dagen blijven ongewijzigd."
         ),
         "log.manual_off": "Handmatig laden/ontladen gestopt: venster {n} staat uit.",
+        "log.dynamic_enabled": (
+            "Dynamisch laden ingeschakeld op venster {n} ({start}\u2013{stop}). "
+            "Het vermogen volgt elke minuut de meter, zodat overtollige "
+            "zonnestroom in de batterij verdwijnt in plaats van naar het net."
+        ),
+        "log.dynamic_disabled": (
+            "Dynamisch laden uitgeschakeld. Venster {n} ({start}\u2013{stop}) "
+            "staat uit en de planner mag het weer gebruiken."
+        ),
+        "log.dynamic_summary": (
+            "Dynamisch laden {start}\u2013{stop}: {min}\u2013{max}% vermogen in "
+            "{samples} metingen, ongeveer {kwh:.2f} kWh in de batterij geladen "
+            "uit teruglevering."
+        ),
         "log.replan_changed": "Gewijzigd: {changes}.",
         "log.replan_benefit": "Verwacht voordeel: \u20ac{amount:.2f}.",
         "log.window_change_mode": (
@@ -259,6 +278,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "entity.eco_mode": "ECO mode",
         "entity.auto_replan": "Auto re-check",
         "entity.window_power": "Window {n} power",
+        "entity.battery_cost": "Battery cost per kWh",
+        "entity.rte": "Battery round-trip efficiency",
+        "entity.export_min_spread": "Minimum export spread",
+        "entity.dynamic_charge": "Dynamic charging (zero export)",
+        "entity.max_charge_power": "Maximum dynamic charge power",
         "entity.window_days": "Window {n} days",
         "entity.window_start": "Window {n} start",
         "entity.window_stop": "Window {n} stop",
@@ -409,6 +433,19 @@ CATALOG: dict[str, dict[str, str]] = {
             "and days are unchanged."
         ),
         "log.manual_off": "Manual charge/discharge stopped: window {n} is off.",
+        "log.dynamic_enabled": (
+            "Dynamic charging enabled on window {n} ({start}\u2013{stop}). The "
+            "power follows the meter every minute, so surplus solar goes into "
+            "the battery instead of the grid."
+        ),
+        "log.dynamic_disabled": (
+            "Dynamic charging disabled. Window {n} ({start}\u2013{stop}) is off "
+            "and the planner may use it again."
+        ),
+        "log.dynamic_summary": (
+            "Dynamic charging {start}\u2013{stop}: {min}\u2013{max}% power over "
+            "{samples} samples, about {kwh:.2f} kWh charged from export."
+        ),
         "log.replan_changed": "Changed: {changes}.",
         "log.replan_benefit": "Expected benefit: \u20ac{amount:.2f}.",
         "log.window_change_mode": (

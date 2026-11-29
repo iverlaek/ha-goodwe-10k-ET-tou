@@ -43,9 +43,11 @@
  *   price_entity: sensor.average_electricity_price       # optional
  *   slot_minutes: 15                                     # optional, timeline granularity
  *   spread_ct: 20                                        # optional, minimum export spread (ct/kWh)
+ *   battery_cost_ct: 5                                   # optional, battery wear (ct/kWh)
+ *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "1.12.0";
+const CARD_VERSION = "1.13.3";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -64,6 +66,14 @@ const LANGS = {
     apply: "Toepassen",
     spread: "min. spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
+    batteryCost: "batt.verlies",
+    batteryCostTitle: "Batterijkosten (slijtage) per kWh, in cent. Telt mee bij elke kWh die de batterij laadt of ontlaadt.",
+    rte: "RTE",
+    rteTitle: "Rendement van de batterij (round-trip efficiency) in procent. Bij 85% gaat er 15% verloren bij laden en ontladen.",
+    maxPower: "max. laden",
+    maxPowerTitle: "Maximaal vermogen dat het dynamisch laden mag vragen, in kW. De omvormer verzadigt rond 7 kW; 70% en 100% geven hetzelfde.",
+    dynamicBadge: "dynamisch",
+    dynamicTitle: "Dit venster volgt elke minuut de meter: bij teruglevering laadt de batterij bij, bij invoeding minder. Start, stop en dagen zijn het tijdvenster.",
     dayLabels: ["ma", "di", "wo", "do", "vr", "za", "zo"],
     dayFull: [
       "Maandag",
@@ -110,6 +120,14 @@ const LANGS = {
     apply: "Apply",
     spread: "min. spread",
     spreadTitle: "Minimum export spread over the purchase price, in cents per kWh. Change it and then click \u201cSet cheapest hours\u201d.",
+    batteryCost: "batt. loss",
+    batteryCostTitle: "Battery wear cost per kWh, in cents. Added to every kWh the battery charges or discharges.",
+    rte: "RTE",
+    rteTitle: "Battery round-trip efficiency in percent. At 85% about 15% is lost charging and discharging.",
+    maxPower: "max. charge",
+    maxPowerTitle: "Maximum power dynamic charging may ask for, in kW. The inverter saturates around 7 kW, so 70% and 100% deliver the same.",
+    dynamicBadge: "dynamic",
+    dynamicTitle: "This window follows the meter every minute: it charges more while the house exports and less while it imports. Start, stop and days form the time window.",
     dayLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     dayFull: [
       "Monday",
@@ -270,6 +288,7 @@ const STYLES = `
   .spacer { flex: 1 1 auto; }
   .wtag { font-size: .7rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .wtag.expired { color: var(--warning-color, #ff9800); }
+  .wtag.dynamic { color: var(--primary-color, #03a9f4); font-weight: 600; }
   button.toggle { font: inherit; font-size: .7rem; padding: 2px 9px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   button.toggle.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   button.daysbtn { font: inherit; font-size: .7rem; padding: 1px 6px; border-radius: 6px; border: 1px dashed var(--divider-color); background: transparent; color: var(--secondary-text-color); cursor: pointer; }
@@ -294,8 +313,9 @@ const STYLES = `
   .actions button { flex: 1 1 30%; padding: 9px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; cursor: pointer; }
   .actions button.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .actions button:active { transform: translateY(1px); }
-  .actions label.spread { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
-  .actions label.spread input { width: 56px; padding: 6px 4px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; text-align: right; }
+  .economics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .economics label { flex: 1 1 30%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
+  .economics label input { flex: 1 1 auto; min-width: 44px; width: 56px; padding: 6px 4px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; text-align: right; }
   .error { color: var(--error-color, #d32f2f); font-size: .8rem; margin-top: 8px; min-height: 1em; }
 
   .reasons { display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
@@ -339,8 +359,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._summary = "";
     this._lang = "nl";
     this._langOverride = null;
-    this._spreadCt = 20;
-    this._spreadTouched = false;
+    if (this._spreadCt === undefined) this._spreadCt = 20;
+    if (this._batteryCostCt === undefined) this._batteryCostCt = 5;
+    if (this._rtePct === undefined) this._rtePct = 85;
+    if (this._maxKw === undefined) this._maxKw = 7;
+    if (this._spreadTouched === undefined) this._spreadTouched = false;
+    if (this._batteryCostTouched === undefined) this._batteryCostTouched = false;
+    if (this._rteTouched === undefined) this._rteTouched = false;
+    if (this._maxTouched === undefined) this._maxTouched = false;
     this._onPointerMove = this._onPointerMove.bind(this);
     this._onPointerUp = this._onPointerUp.bind(this);
   }
@@ -355,6 +381,21 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (Number.isFinite(spreadCt) && spreadCt >= 0) {
       this._spreadCt = clamp(Math.round(spreadCt), 0, 100);
       this._spreadTouched = true;
+    }
+    const batteryCostCt = Number(this._config.battery_cost_ct);
+    if (Number.isFinite(batteryCostCt) && batteryCostCt >= 0) {
+      this._batteryCostCt = clamp(batteryCostCt, 0, 100);
+      this._batteryCostTouched = true;
+    }
+    const rtePct = Number(this._config.rte_pct);
+    if (Number.isFinite(rtePct) && rtePct >= 0) {
+      this._rtePct = clamp(Math.round(rtePct), 10, 100);
+      this._rteTouched = true;
+    }
+    const maxKw = Number(this._config.max_charge_kw);
+    if (Number.isFinite(maxKw) && maxKw >= 0) {
+      this._maxKw = clamp(maxKw, 0, 10);
+      this._maxTouched = true;
     }
     this._slot =
       Number(this._config.slot_minutes) > 0 ? Number(this._config.slot_minutes) : 15;
@@ -383,6 +424,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._priceSlots = this._detectPrices();
     }
     if (!this._dirty) this._readWindows();
+    this._syncEconomics();
     this._renderModes();
     this._render();
   }
@@ -445,6 +487,54 @@ class GoodweTouPlannerCard extends HTMLElement {
     return this._hass ? this._hass.states[entityId] : undefined;
   }
 
+  // Dynamic charging owns one reserved window (the last one). Its power is set
+  // by the regulator every minute, but its start/stop/days are the schedule, so
+  // the row stays editable while the power input becomes read-only.
+  _dynamicEnabled() {
+    const state = this._state(this._entity("switch", "dynamic_charge"));
+    return !!state && state.state === "on";
+  }
+
+  _dynamicIndex() {
+    return this._dynamicEnabled() ? MAX_WINDOWS - 1 : -1;
+  }
+
+  // Keep the three economics inputs in step with the number entities in the
+  // device Controls: read them until the user edits an input, and mirror the
+  // values back into the inputs after every state update.
+  _syncEconomics() {
+    const read = (suffix, current) => {
+      const state = this._state(this._entity("number", suffix));
+      if (!state || state.state === "unknown" || state.state === "unavailable") {
+        return current;
+      }
+      const value = Number(state.state);
+      return Number.isFinite(value) ? value : current;
+    };
+    if (!this._spreadTouched) {
+      this._spreadCt = read("export_min_spread", this._spreadCt);
+    }
+    if (!this._batteryCostTouched) {
+      this._batteryCostCt = read("battery_cost", this._batteryCostCt);
+    }
+    if (!this._rteTouched) {
+      this._rtePct = read("rte", this._rtePct);
+    }
+    if (!this._maxTouched) {
+      this._maxKw = read("max_charge_power", this._maxKw);
+    }
+    const root = this.shadowRoot;
+    if (!root) return;
+    const set = (selector, value) => {
+      const el = root.querySelector(selector);
+      if (el && el !== root.activeElement) el.value = String(value);
+    };
+    set("#spread", this._spreadCt);
+    set("#battery_cost", this._batteryCostCt);
+    set("#rte", this._rtePct);
+    set("#max_kw", this._maxKw);
+  }
+
   _selectedKey() {
     return DAY_KEYS[this._day];
   }
@@ -493,10 +583,27 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="read" type="button">${this._t("read")}</button>
           <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" class="primary" type="button">${this._t("apply")}</button>
-          <label class="spread" title="${escapeHtml(this._t("spreadTitle"))}">
+        </div>
+        <div class="economics">
+          <label title="${escapeHtml(this._t("spreadTitle"))}">
             <span>${this._t("spread")}</span>
             <input id="spread" type="number" min="0" max="100" step="1">
             <span>ct</span>
+          </label>
+          <label title="${escapeHtml(this._t("batteryCostTitle"))}">
+            <span>${this._t("batteryCost")}</span>
+            <input id="battery_cost" type="number" min="0" max="100" step="0.5">
+            <span>ct</span>
+          </label>
+          <label title="${escapeHtml(this._t("rteTitle"))}">
+            <span>${this._t("rte")}</span>
+            <input id="rte" type="number" min="10" max="100" step="1">
+            <span>%</span>
+          </label>
+          <label title="${escapeHtml(this._t("maxPowerTitle"))}">
+            <span>${this._t("maxPower")}</span>
+            <input id="max_kw" type="number" min="0" max="10" step="0.1">
+            <span>kW</span>
           </label>
         </div>
         <div class="reasons" id="reasons"></div>
@@ -564,8 +671,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#apply").addEventListener("click", () => this._apply());
 
     const spreadEl = root.querySelector("#spread");
-    // Start from the spread the last plan used (the Configure option), unless
-    // the card config or the user already picked one.
+    const costEl = root.querySelector("#battery_cost");
+    const rteEl = root.querySelector("#rte");
+    // Start from the values in the device Controls (the number entities); the
+    // plan's own spread is only a fallback for an older integration.
     if (!this._spreadTouched) {
       const planState = this._state(this._entity("sensor", "plan"));
       const used =
@@ -576,13 +685,56 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._spreadCt = clamp(Math.round(used * 100), 0, 100);
       }
     }
-    spreadEl.value = String(this._spreadCt);
-    spreadEl.addEventListener("change", () => {
-      const value = Number(spreadEl.value);
-      if (Number.isFinite(value)) this._spreadCt = clamp(Math.round(value), 0, 100);
-      this._spreadTouched = true;
-      spreadEl.value = String(this._spreadCt);
-    });
+    this._syncEconomics();
+
+    const wire = (el, property, touched, apply, suffix) => {
+      el.addEventListener("change", () => {
+        const raw = Number(el.value);
+        if (!Number.isFinite(raw)) {
+          this._syncEconomics();
+          return;
+        }
+        const value = apply(raw);
+        this[property] = value;
+        this[touched] = true;
+        el.value = String(value);
+        if (this._state(this._entity("number", suffix))) {
+          this._callService("number", "set_value", {
+            entity_id: this._entity("number", suffix),
+            value,
+          }).catch((err) => this._showError(err));
+        }
+      });
+    };
+    wire(
+      spreadEl,
+      "_spreadCt",
+      "_spreadTouched",
+      (value) => clamp(Math.round(value), 0, 100),
+      "export_min_spread"
+    );
+    wire(
+      costEl,
+      "_batteryCostCt",
+      "_batteryCostTouched",
+      (value) => clamp(Math.round(value * 2) / 2, 0, 100),
+      "battery_cost"
+    );
+    wire(
+      rteEl,
+      "_rtePct",
+      "_rteTouched",
+      (value) => clamp(Math.round(value), 10, 100),
+      "rte"
+    );
+    const maxEl = root.querySelector("#max_kw");
+    wire(
+      maxEl,
+      "_maxKw",
+      "_maxTouched",
+      (value) => clamp(Math.round(value * 10) / 10, 0, 10),
+      "max_charge_power"
+    );
 
     // Hover: read the price under the pointer on the price graph.
     this._plotEl.addEventListener("mousemove", (event) => this._onPriceMove(event));
@@ -672,8 +824,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     const powerState = this._state(this._entity("number", `window_${n}_power`));
     const daysState = this._state(this._entity("text", `window_${n}_days`));
 
+    const dynamic = n === MAX_WINDOWS && this._dynamicEnabled();
     const seg = {
       n,
+      dynamic,
       enabled: false,
       mode: "charge",
       pct: 100,
@@ -699,6 +853,15 @@ class GoodweTouPlannerCard extends HTMLElement {
       seg.mode = "discharge";
       seg.pct = clamp(Math.round(signed), 1, 100);
       seg.enabled = true;
+    }
+    if (dynamic) {
+      // The regulator sets the power, but the schedule is still the user's:
+      // keep the row editable even while the power register reads 0 (off).
+      seg.mode = "charge";
+      seg.pct = signed < 0 ? clamp(Math.round(-signed), 1, 100) : 0;
+      seg.enabled =
+        seg.days.size > 0 &&
+        minutesOf(seg.stopHM) > minutesOf(seg.startHM);
     }
     return seg;
   }
@@ -1061,22 +1224,30 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.row.classList.toggle("dim", seg.enabled && !applies);
     r.row.classList.toggle("expired", expired);
 
-    r.modeBtn.textContent =
-      seg.mode === "charge" ? this._t("charge") : this._t("discharge");
+    const editable = seg.enabled || seg.dynamic;
+    r.modeBtn.textContent = seg.dynamic
+      ? this._t("dynamicBadge")
+      : seg.mode === "charge"
+        ? this._t("charge")
+        : this._t("discharge");
     r.modeBtn.className = `mode ${seg.mode}`;
-    r.modeBtn.disabled = !seg.enabled;
+    r.modeBtn.disabled = !editable || seg.dynamic;
+    r.modeBtn.title = seg.dynamic ? this._t("dynamicTitle") : "";
 
     if (focused !== r.pctInput) r.pctInput.value = String(seg.pct);
     if (focused !== r.startInput) r.startInput.value = fmtHM(seg.startHM);
     if (focused !== r.stopInput) r.stopInput.value = fmtHM(seg.stopHM);
-    r.pctInput.disabled = !seg.enabled;
-    r.startInput.disabled = !seg.enabled;
-    r.stopInput.disabled = !seg.enabled;
+    r.pctInput.disabled = !editable || seg.dynamic;
+    r.startInput.disabled = !editable;
+    r.stopInput.disabled = !editable;
 
     r.daysBtn.textContent = `${this._daysToText(seg.days)} \u25be`;
 
     r.tag.className = "wtag";
-    if (!seg.enabled) {
+    if (seg.dynamic) {
+      r.tag.textContent = this._t("dynamicBadge");
+      r.tag.classList.add("dynamic");
+    } else if (!seg.enabled) {
       r.tag.textContent = this._t("inactive");
     } else if (expired) {
       r.tag.textContent = this._t("expired");
@@ -1089,11 +1260,12 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     r.toggleBtn.textContent = seg.enabled ? this._t("active") : this._t("activate");
     r.toggleBtn.classList.toggle("on", seg.enabled);
+    r.toggleBtn.style.display = seg.dynamic ? "none" : "";
 
     for (const key of DAY_KEYS) {
       r.chips[key].classList.toggle("on", seg.days.has(key));
     }
-    if (!seg.enabled) r.days.classList.remove("show");
+    if (!seg.enabled && !seg.dynamic) r.days.classList.remove("show");
 
     this._paintTrack(i);
   }
@@ -1341,7 +1513,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         windows.push({
           start: `${fmtHM(seg.startHM)}:00`,
           stop: `${fmtHM(seg.stopHM)}:00`,
-          power: seg.mode === "charge" ? -seg.pct : seg.pct,
+          // Dynamic power is owned by the regulator, so never send a fixed
+          // charge value for it; the next minute re-arms the window.
+          power: seg.dynamic ? 0 : seg.mode === "charge" ? -seg.pct : seg.pct,
           days: days.join(","),
         });
       } else {
@@ -1374,7 +1548,11 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _calc() {
-    const data = { export_min_spread: this._spreadCt / 100 };
+    const data = {
+      export_min_spread: this._spreadCt / 100,
+      battery_cost: this._batteryCostCt / 100,
+      rte: this._rtePct / 100,
+    };
     this._callServiceWithResponse("goodwe_tou", "calculate_cheapest_hours", data)
       .then((response) => {
         const windows = (response && response.windows) || [];
@@ -1392,13 +1570,16 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _applyPlan(windows) {
-    for (const seg of this._segs) {
+    const dynamicIndex = this._segs.findIndex((seg) => seg.dynamic);
+    this._segs.forEach((seg, index) => {
+      if (index === dynamicIndex) return;
       seg.enabled = false;
       seg.mode = "charge";
       seg.pct = 100;
       seg.days = new Set();
-    }
+    });
     windows.slice(0, MAX_WINDOWS).forEach((window, index) => {
+      if (index === dynamicIndex) return;
       const seg = this._segs[index];
       if (!seg) return;
       seg.startHM = parseHM(window.start);

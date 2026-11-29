@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from homeassistant.helpers.event import async_track_time_change, async_track_tim
 
 from .activity import MAX_ENTRIES
 from .const import (
+    CONF_BATTERY_COST,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -93,6 +95,30 @@ _PROFILE_FILE = "goodwe-tou-profile-card.js"
 _COST_FILE = "goodwe-tou-cost-card.js"
 _FRONTEND_KEY = "__frontend__"
 
+
+def _card_version() -> str:
+    """The integration version, used to bust the browser cache for the cards."""
+    try:
+        manifest = Path(__file__).parent / "manifest.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        return str(data.get("version", ""))
+    except (OSError, ValueError):
+        return ""
+
+
+_CARD_VERSION = _card_version()
+
+
+def _versioned_url(filename: str) -> str:
+    """A card URL that changes with the integration version.
+
+    Home Assistant injects the extra JS by URL and browsers may keep serving a
+    cached copy across an upgrade. The version query makes the URL new, so the
+    dashboard picks up the card that was actually deployed.
+    """
+    suffix = f"?v={_CARD_VERSION}" if _CARD_VERSION else ""
+    return f"{_URL_PATH}/{filename}{suffix}"
+
 SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_PRICE_ENTITY): cv.entity_id,
@@ -118,6 +144,9 @@ SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=24)
         ),
         vol.Optional(CONF_EXPORT_MIN_SPREAD): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=1)
+        ),
+        vol.Optional(CONF_BATTERY_COST): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=1)
         ),
         vol.Optional(CONF_EXPORT_LIMIT): vol.All(
@@ -246,13 +275,13 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         await http.async_register_static_paths(
             [StaticPathConfig(_URL_PATH, str(www_dir), cache_headers=False)]
         )
-        add_extra_js_url(hass, f"{_URL_PATH}/{_CARD_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_PLANNER_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_LOG_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_POWER_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_DEVIATION_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_PROFILE_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_COST_FILE}")
+        add_extra_js_url(hass, _versioned_url(_CARD_FILE))
+        add_extra_js_url(hass, _versioned_url(_PLANNER_FILE))
+        add_extra_js_url(hass, _versioned_url(_LOG_FILE))
+        add_extra_js_url(hass, _versioned_url(_POWER_FILE))
+        add_extra_js_url(hass, _versioned_url(_DEVIATION_FILE))
+        add_extra_js_url(hass, _versioned_url(_PROFILE_FILE))
+        add_extra_js_url(hass, _versioned_url(_COST_FILE))
     except Exception:
         _LOGGER.warning(
             "Could not register the GoodWe TOU Lovelace card", exc_info=True
@@ -280,90 +309,95 @@ def _recheck_minutes(entry: ConfigEntry) -> list[int]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up GoodWe Time-of-Use from a config entry."""
-    client = GoodweUdpClient(
-        host=entry.data[CONF_HOST],
-        port=entry.data.get(CONF_PORT, DEFAULT_PORT),
-        comm_addr=entry.data.get(CONF_COMM_ADDR, DEFAULT_COMM_ADDR),
-        timeout=DEFAULT_TIMEOUT,
-        retries=DEFAULT_RETRIES,
-    )
-    coordinator = GoodweTouCoordinator(hass, entry, client)
-
-    await coordinator.async_load_activity()
-    await coordinator.async_load_plan()
-    await coordinator.async_load_retries()
-    await coordinator.async_load_deviation()
-    await coordinator.async_load_profile()
-    await coordinator.async_config_entry_first_refresh()
-
-    # Build the quarter-hour consumption profile from the recorder once at setup,
-    # then refresh it a few times a day. It is only a read of the statistics
-    # database, and a failure leaves the planner on its flat standby load.
+    import traceback
     try:
-        await coordinator.async_refresh_profile()
-    except Exception:  # pragma: no cover - never let the profile block setup
-        _LOGGER.warning("Could not build the consumption profile", exc_info=True)
-
-    # The Tibber price sensor has its own 15-minute coordinator so the price card
-    # keeps working when the inverter is unreachable, and so the cloud is not hit
-    # on every poll. It is created when the user asked for the price sensor *or*
-    # chose Tibber as the planner's price source; the first fetch never fails
-    # setup (a missing Tibber just leaves it empty).
-    price_source = entry.options.get(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE)
-    if entry.options.get(CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES) or (
-        price_source == PRICE_SOURCE_TIBBER
-    ):
-        coordinator.price_coordinator = TibberPriceCoordinator(
-            hass,
-            home=str(entry.options.get(CONF_TIBBER_HOME, DEFAULT_TIBBER_HOME) or ""),
+        client = GoodweUdpClient(
+            host=entry.data[CONF_HOST],
+            port=entry.data.get(CONF_PORT, DEFAULT_PORT),
+            comm_addr=entry.data.get(CONF_COMM_ADDR, DEFAULT_COMM_ADDR),
+            timeout=DEFAULT_TIMEOUT,
+            retries=DEFAULT_RETRIES,
         )
+        coordinator = GoodweTouCoordinator(hass, entry, client)
 
-    # The GoodWe blocks all export when its Feed Power limit is 0, which silently
-    # stops the discharge windows. Push the configured limit on every start and
-    # options change, but never let a failure keep the integration from loading.
-    try:
-        await coordinator.async_apply_export_limit()
-    except Exception:
-        _LOGGER.warning("Could not set the grid export limit", exc_info=True)
+        await coordinator.async_load_activity()
+        await coordinator.async_load_settings()
+        await coordinator.async_load_plan()
+        await coordinator.async_load_retries()
+        await coordinator.async_load_deviation()
+        await coordinator.async_load_profile()
+        await coordinator.async_config_entry_first_refresh()
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    if coordinator.price_coordinator is not None:
-        try:
-            await coordinator.price_coordinator.async_refresh()
-        except Exception:  # pragma: no cover - never let prices block setup
-            _LOGGER.warning("Could not fetch the Tibber prices", exc_info=True)
-
-    await _async_register_frontend(hass)
-    _async_register_services(hass)
-
-    async def _auto_replan(_now: object) -> None:
-        """Quarter-hour re-check: keep the plan on the minimum-cost line."""
-        try:
-            await coordinator.async_auto_replan()
-        except Exception:  # pragma: no cover - never let the scheduler die
-            _LOGGER.warning("Automatic re-planning failed", exc_info=True)
-
-    entry.async_on_unload(
-        async_track_time_change(
-            hass, _auto_replan, minute=_recheck_minutes(entry), second=0
-        )
-    )
-
-    async def _refresh_profile(_now: object) -> None:
-        """Rebuild the consumption profile a few times a day."""
+        # Build the quarter-hour consumption profile from the recorder once at setup,
+        # then refresh it a few times a day. It is only a read of the statistics
+        # database, and a failure leaves the planner on its flat standby load.
         try:
             await coordinator.async_refresh_profile()
-        except Exception:  # pragma: no cover - never let the scheduler die
-            _LOGGER.warning("Could not refresh the consumption profile", exc_info=True)
+        except Exception:  # pragma: no cover - never let the profile block setup
+            _LOGGER.warning("Could not build the consumption profile", exc_info=True)
 
-    entry.async_on_unload(
-        async_track_time_interval(hass, _refresh_profile, dt.timedelta(hours=6))
-    )
+        # The Tibber price sensor has its own 15-minute coordinator so the price card
+        # keeps working when the inverter is unreachable, and so the cloud is not hit
+        # on every poll. It is created when the user asked for the price sensor *or*
+        # chose Tibber as the planner's price source; the first fetch never fails
+        # setup (a missing Tibber just leaves it empty).
+        price_source = entry.options.get(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE)
+        if entry.options.get(CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES) or (
+            price_source == PRICE_SOURCE_TIBBER
+        ):
+            coordinator.price_coordinator = TibberPriceCoordinator(
+                hass,
+                home=str(entry.options.get(CONF_TIBBER_HOME, DEFAULT_TIBBER_HOME) or ""),
+            )
 
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-    return True
+        # The GoodWe blocks all export when its Feed Power limit is 0, which silently
+        # stops the discharge windows. Push the configured limit on every start and
+        # options change, but never let a failure keep the integration from loading.
+        try:
+            await coordinator.async_apply_export_limit()
+        except Exception:
+            _LOGGER.warning("Could not set the grid export limit", exc_info=True)
+
+        hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+        if coordinator.price_coordinator is not None:
+            try:
+                await coordinator.price_coordinator.async_refresh()
+            except Exception:  # pragma: no cover - never let prices block setup
+                _LOGGER.warning("Could not fetch the Tibber prices", exc_info=True)
+
+        await _async_register_frontend(hass)
+        _async_register_services(hass)
+
+        async def _auto_replan(_now: object) -> None:
+            """Quarter-hour re-check: keep the plan on the minimum-cost line."""
+            try:
+                await coordinator.async_auto_replan()
+            except Exception:  # pragma: no cover - never let the scheduler die
+                _LOGGER.warning("Automatic re-planning failed", exc_info=True)
+
+        entry.async_on_unload(
+            async_track_time_change(
+                hass, _auto_replan, minute=_recheck_minutes(entry), second=0
+            )
+        )
+
+        async def _refresh_profile(_now: object) -> None:
+            """Rebuild the consumption profile a few times a day."""
+            try:
+                await coordinator.async_refresh_profile()
+            except Exception:  # pragma: no cover - never let the scheduler die
+                _LOGGER.warning("Could not refresh the consumption profile", exc_info=True)
+
+        entry.async_on_unload(
+            async_track_time_interval(hass, _refresh_profile, dt.timedelta(hours=6))
+        )
+
+        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        return True
+    except Exception:
+        raise
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

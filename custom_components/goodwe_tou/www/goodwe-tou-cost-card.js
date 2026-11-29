@@ -46,14 +46,17 @@
  *   discharge_kw: 6
  *   battery_cost: 0.05                            # €/kWh added to grid charging
  *   rte: 0.85                                     # round-trip efficiency
+ *   battery_cost_entity: number.goodwe_time_of_use_battery_cost   # optional
+ *   rte_entity: number.goodwe_time_of_use_rte                     # optional
  *   slot_minutes: 15                              # price/profile granularity
  *   battery_power_entity: sensor.battery_power    # + discharging, - charging
- *   grid_power_entity: sensor.meter_active_power_total
+ *   grid_power_entity: sensor.meter_active_power_total   # -, importing; +, exporting
  *   invert_grid: false                            # true flips the grid sign
- *   power_idle_w: 25                              # below this the icon is grey
+ *   power_idle_w: 25                              # grid grey band
+ *   battery_idle_w: 150                           # battery grey band (1% ≈ 100 W)
  */
 
-const CARD_VERSION = "1.12.0";
+const CARD_VERSION = "1.13.3";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -100,6 +103,7 @@ const LANGS = {
     gridExport: "teruglevering",
     gridIdle: "rust",
     batteryTitle: "Batterijvermogen: rood = laden, groen = ontladen, grijs = rust",
+    socTitle: "Laadtoestand van de batterij",
     gridTitle: "Netvermogen: paars = afname, blauw = teruglevering, grijs = rust",
   },
   en: {
@@ -125,6 +129,7 @@ const LANGS = {
     gridExport: "exporting",
     gridIdle: "idle",
     batteryTitle: "Battery power: red = charging, green = discharging, grey = idle",
+    socTitle: "Battery state of charge",
     gridTitle: "Grid power: purple = importing, blue = exporting, grey = idle",
   },
 };
@@ -182,7 +187,7 @@ const STYLES = `
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
   .version { font-size: .7rem; color: var(--secondary-text-color); }
-  .power { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--divider-color); }
+  .power { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--divider-color); }
   .powerblock { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
   .ico { width: 72px; height: 72px; display: block; }
   .ico.battery.idle, .ico.grid.idle { color: var(--disabled-text-color, #9e9e9e); }
@@ -196,8 +201,10 @@ const STYLES = `
   .pstate.discharge { color: #16a34a; }
   .pstate.import { color: #9333ea; }
   .pstate.export { color: #2563eb; }
+  .pico { display: flex; align-items: center; justify-content: center; width: 100%; height: 72px; }
+  .psoc { position: absolute; left: 50%; top: 36px; transform: translate(-50%, -50%); z-index: 1; font-size: 1.05rem; font-weight: 700; color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pkw { font-size: 1.05rem; font-weight: 700; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
   .metric { min-width: 0; }
   .label { font-size: .78rem; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
   .value { font-size: 1.75rem; line-height: 1.15; font-weight: 700; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
@@ -209,7 +216,7 @@ const STYLES = `
   .status.worse { background: rgba(239, 68, 68, .12); color: #dc2626; }
   .status .icon { font-size: 1.15rem; line-height: 1; font-weight: 800; }
   .foot { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: .74rem; color: var(--secondary-text-color); }
-  @media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 420px) { .metrics { grid-template-columns: 1fr; } }
 `;
 
 class GoodweTouCostCard extends HTMLElement {
@@ -236,6 +243,10 @@ class GoodweTouCostCard extends HTMLElement {
     this._gridPowerEntity = GRID_POWER_DEFAULT;
     this._invertGrid = false;
     this._idleW = 25;
+    // A 1% charge setting is about 100 W in practice; below this band the
+    // battery is shown as idle instead of red, because nothing meaningful is
+    // flowing.
+    this._batteryIdleW = 150;
 
     this._capacityKwh = 24;
     this._minSoc = 20;
@@ -323,8 +334,20 @@ class GoodweTouCostCard extends HTMLElement {
     this._dischargeKw = number(this._config.discharge_kw, 6, 0, 100);
     this._batteryCost = number(this._config.battery_cost, 0.05, 0, 1);
     this._rte = number(this._config.rte, 0.85, 0.1, 1);
+    // Follow the same economics the planner uses, from the device Controls. An
+    // explicit card option wins; otherwise the number entities are authoritative
+    // and the prediction stays in step when the user tunes them in Controls.
+    this._batteryCostEntity =
+      this._config.battery_cost_entity || `number.${this._prefix}_battery_cost`;
+    this._rteEntity = this._config.rte_entity || `number.${this._prefix}_rte`;
     this._slotMinutes = number(this._config.slot_minutes, 15, 1, 60);
     this._idleW = number(this._config.power_idle_w, 25, 0, 5000);
+    this._batteryIdleW = number(
+      this._config.battery_idle_w,
+      150,
+      0,
+      5000
+    );
     const adder = this._config.import_price_adder;
     this._importAdderOverride =
       adder === undefined || adder === null || adder === ""
@@ -348,6 +371,7 @@ class GoodweTouCostCard extends HTMLElement {
     this._readPrices();
     this._readAllInPrices();
     this._readProfile();
+    this._syncEconomics();
     this._syncWindows();
     this._refreshEnergy();
     this._renderIfChanged();
@@ -399,6 +423,27 @@ class GoodweTouCostCard extends HTMLElement {
     return this._hass && this._hass.states ? this._hass.states[entityId] : undefined;
   }
 
+  // Pull the battery cost and round-trip efficiency from their number entities
+  // (ct/kWh and percent), so the cost prediction matches the planner controls.
+  _syncEconomics() {
+    const read = (entityId) => {
+      const state = this._state(entityId);
+      if (!state || state.state === "unknown" || state.state === "unavailable") {
+        return null;
+      }
+      const value = Number(state.state);
+      return Number.isFinite(value) ? value : null;
+    };
+    if (this._config.battery_cost === undefined) {
+      const cost = read(this._batteryCostEntity);
+      if (cost !== null) this._batteryCost = clamp(cost / 100, 0, 1);
+    }
+    if (this._config.rte === undefined) {
+      const rte = read(this._rteEntity);
+      if (rte !== null) this._rte = clamp(rte / 100, 0.1, 1);
+    }
+  }
+
   _num(entityId) {
     const state = this._state(entityId);
     if (!state) return null;
@@ -430,20 +475,23 @@ class GoodweTouCostCard extends HTMLElement {
   }
 
   // Battery and grid direction, straight from the power sensors. The GoodWe
-  // battery reports positive while discharging and negative while charging; the
-  // meter reports positive while importing and negative while feeding back.
+  // battery reports positive while discharging and negative while charging.
+  // The GoodWe meter is the opposite of a P1 meter: it reports negative while
+  // importing and positive while feeding back. Set `invert_grid: true` for a
+  // meter that reports import as positive.
   _powerInfo() {
     const battery = this._num(this._batteryPowerEntity);
     let grid = this._num(this._gridPowerEntity);
     if (grid !== null && this._invertGrid) grid = -grid;
 
     let batteryKind = "idle";
-    if (battery !== null && battery < -this._idleW) batteryKind = "charge";
-    else if (battery !== null && battery > this._idleW) batteryKind = "discharge";
+    if (battery !== null && battery < -this._batteryIdleW) batteryKind = "charge";
+    else if (battery !== null && battery > this._batteryIdleW)
+      batteryKind = "discharge";
 
     let gridKind = "idle";
-    if (grid !== null && grid > this._idleW) gridKind = "import";
-    else if (grid !== null && grid < -this._idleW) gridKind = "export";
+    if (grid !== null && grid < -this._idleW) gridKind = "import";
+    else if (grid !== null && grid > this._idleW) gridKind = "export";
 
     return { battery, grid, batteryKind, gridKind };
   }
@@ -1194,34 +1242,39 @@ class GoodweTouCostCard extends HTMLElement {
         </div>
         <div class="power">
           <div class="powerblock">
-            <svg id="batIcon" class="ico battery idle" viewBox="0 0 44 44" aria-hidden="true">
-              <rect x="8" y="4" width="24" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2.8"/>
-              <rect x="36" y="15" width="4" height="14" rx="1.5" fill="currentColor"/>
-              <rect id="batFill" x="11.5" y="7.5" width="17" height="29" rx="2" fill="currentColor" opacity=".18"/>
-            </svg>
+            <div class="pico">
+              <svg id="batIcon" class="ico battery idle" viewBox="0 0 44 44" aria-hidden="true">
+                <rect x="8" y="4" width="24" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2.8"/>
+                <rect x="36" y="15" width="4" height="14" rx="1.5" fill="currentColor"/>
+                <rect id="batFill" x="11.5" y="7.5" width="17" height="29" rx="2" fill="currentColor" opacity=".18"/>
+              </svg>
+            </div>
             <div class="ptitle" id="batLabel"></div>
             <div class="pstate" id="batState"></div>
             <div class="pkw" id="batKw"></div>
           </div>
+          <div class="psoc" id="batSoc"></div>
           <div class="powerblock">
-            <svg id="gridIcon" class="ico grid idle" viewBox="0 0 44 44" aria-hidden="true">
-              <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 4 L15 11 L11 40"/>
-                <path d="M22 4 L29 11 L33 40"/>
-                <path d="M15 11 H29"/>
-                <path d="M12 21 H32"/>
-                <path d="M13 31 H31"/>
-                <path d="M18 4 H26"/>
-                <path d="M15.5 21 L28.5 31" stroke-width="1.4" opacity=".55"/>
-                <path d="M28.5 21 L15.5 31" stroke-width="1.4" opacity=".55"/>
-              </g>
-            </svg>
+            <div class="pico">
+              <svg id="gridIcon" class="ico grid idle" viewBox="0 0 44 44" aria-hidden="true">
+                <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 4 L15 11 L11 40"/>
+                  <path d="M22 4 L29 11 L33 40"/>
+                  <path d="M15 11 H29"/>
+                  <path d="M12 21 H32"/>
+                  <path d="M13 31 H31"/>
+                  <path d="M18 4 H26"/>
+                  <path d="M15.5 21 L28.5 31" stroke-width="1.4" opacity=".55"/>
+                  <path d="M28.5 21 L15.5 31" stroke-width="1.4" opacity=".55"/>
+                </g>
+              </svg>
+            </div>
             <div class="ptitle" id="gridLabel"></div>
             <div class="pstate" id="gridState"></div>
             <div class="pkw" id="gridKw"></div>
           </div>
         </div>
-        <div class="grid">
+        <div class="metrics">
           <div class="metric used">
             <div class="label" id="usedLabel"></div>
             <div class="value" id="usedValue">–</div>
@@ -1266,6 +1319,8 @@ class GoodweTouCostCard extends HTMLElement {
       this._priceTodayValues.length,
       this.importAdder().toFixed(4),
       this._profileSig,
+      this._batteryCost.toFixed(4),
+      this._rte.toFixed(4),
       this._windowsKey(this._windows),
       this._socKwh().toFixed(3),
       Math.round(this._num(this._batteryPowerEntity) ?? NaN) || 0,
@@ -1388,16 +1443,31 @@ class GoodweTouCostCard extends HTMLElement {
     }
 
     // The battery symbol is also a state-of-charge gauge: the fill follows the
-    // same SOC the cost model uses.
+    // same SOC the cost model uses, and the percentage is printed between the
+    // two symbols, tinted from red (empty) to green (full).
     const fill = root.querySelector("#batFill");
+    const soc = this._num(this._socEntity);
+    const pct = soc === null ? 0 : clamp(soc, 0, 100);
     if (fill) {
-      const soc = this._num(this._socEntity);
-      const pct = soc === null ? 0 : clamp(soc, 0, 100);
       const height = (29 * pct) / 100;
       fill.setAttribute("height", height.toFixed(2));
       fill.setAttribute("y", (36.5 - height).toFixed(2));
       fill.setAttribute("opacity", pct > 0 ? "0.85" : "0.18");
     }
+    const socText = root.querySelector("#batSoc");
+    if (socText) {
+      socText.textContent = soc === null ? "\u2013" : `${Math.round(pct)}%`;
+      socText.title = this._t("socTitle");
+      socText.style.color =
+        soc === null ? "var(--secondary-text-color)" : this._socColor(pct);
+    }
+  }
+
+  // Tint the SOC number from red (empty) through amber to green (full), so the
+  // figure doubles as a gauge next to the battery fill.
+  _socColor(pct) {
+    const hue = clamp(pct, 0, 100) * 1.2;
+    return `hsl(${Math.round(hue)}, 68%, 45%)`;
   }
 
   _escape(value) {

@@ -29,6 +29,7 @@ from .const import (
     CELL_VOLTAGE_REGISTERS,
     CONF_ADAPTIVE_LOAD,
     CONF_AUTO_REPLAN,
+    CONF_BATTERY_COST,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -36,6 +37,7 @@ from .const import (
     CONF_DEVIATION_SIZE,
     CONF_DISCHARGE_KW,
     CONF_DISCHARGE_WINDOWS,
+    CONF_DYNAMIC_ENABLED,
     CONF_EXPORT_HOURS,
     CONF_EXPORT_MIN_SPREAD,
     CONF_EXPORT_LIMIT,
@@ -43,6 +45,7 @@ from .const import (
     CONF_LOAD_ENTITY,
     CONF_LOG_SIZE,
     CONF_MANUAL_WINDOW,
+    CONF_MAX_CHARGE_POWER_KW,
     CONF_MIN_CELL_VOLTAGE,
     CONF_MIN_SOC,
     CONF_POWER_KW,
@@ -66,6 +69,7 @@ from .const import (
     CONF_WINDOW_POWER,
     DEFAULT_ADAPTIVE_LOAD,
     DEFAULT_AUTO_REPLAN,
+    DEFAULT_BATTERY_COST_PER_KWH,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_CHARGE_KW,
     DEFAULT_CHARGE_WINDOWS,
@@ -73,6 +77,10 @@ from .const import (
     DEFAULT_DEVIATION_SIZE,
     DEFAULT_DISCHARGE_KW,
     DEFAULT_DISCHARGE_WINDOWS,
+    DEFAULT_DYNAMIC_DAYS,
+    DEFAULT_DYNAMIC_ENABLED,
+    DEFAULT_DYNAMIC_START,
+    DEFAULT_DYNAMIC_STOP,
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_MIN_SPREAD,
     DEFAULT_EXPORT_LIMIT,
@@ -80,6 +88,7 @@ from .const import (
     DEFAULT_LOAD_ENTITY,
     DEFAULT_LOG_SIZE,
     DEFAULT_MANUAL_WINDOW,
+    DEFAULT_MAX_CHARGE_POWER_KW,
     DEFAULT_MIN_CELL_VOLTAGE,
     DEFAULT_MIN_SOC,
     DEFAULT_PRICE_ENTITY,
@@ -101,6 +110,9 @@ from .const import (
     DEFAULT_WEATHER_ENTITY,
     DEFAULT_WINDOW_POWER,
     DOMAIN,
+    DYNAMIC_DEADBAND_W,
+    DYNAMIC_WATTS_PER_PERCENT,
+    DYNAMIC_WINDOW,
     ECO_WORK_MODE,
     EXPORT_ENABLE_REGISTER,
     EXPORT_ENABLED,
@@ -108,7 +120,9 @@ from .const import (
     GENERAL_WORK_MODE,
     MAX_DEVIATION_SIZE,
     MAX_LOG_SIZE,
+    MAX_MAX_CHARGE_POWER_KW,
     MAX_PROFILE_DAYS,
+    MIN_MAX_CHARGE_POWER_KW,
     MIN_PROFILE_DAYS,
     PRICE_SOURCE_TIBBER,
     WINDOWS,
@@ -332,6 +346,34 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.auto_replan_enabled: bool = bool(
             entry.options.get(CONF_AUTO_REPLAN, DEFAULT_AUTO_REPLAN)
         )
+        #: Planner economics, tuned from the number entities in Controls. They
+        #: start from the Configure options and are persisted in their own store
+        #: so changing one never has to reload the whole config entry.
+        self.battery_cost_per_kwh: float = float(
+            entry.options.get(CONF_BATTERY_COST, DEFAULT_BATTERY_COST_PER_KWH)
+        )
+        self.rte: float = float(entry.options.get(CONF_RTE, DEFAULT_RTE))
+        self.export_min_spread: float = float(
+            entry.options.get(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)
+        )
+        #: Dynamic zero-export charging. When it is on, the regulator owns the
+        #: power of one reserved window (``DYNAMIC_WINDOW``) and nudges it every
+        #: poll so the grid meter stays at zero. The schedule is that window's
+        #: start/stop/days; the switch and the power cap live in Controls.
+        self.dynamic_enabled: bool = bool(
+            entry.options.get(CONF_DYNAMIC_ENABLED, DEFAULT_DYNAMIC_ENABLED)
+        )
+        self.max_charge_power_kw: float = float(
+            entry.options.get(CONF_MAX_CHARGE_POWER_KW, DEFAULT_MAX_CHARGE_POWER_KW)
+        )
+        #: Accumulates one hourly activity summary instead of logging every
+        #: per-minute adjustment (which would drown the log).
+        self._dynamic_hour: str | None = None
+        self._dynamic_stats: dict[str, Any] = {}
+        self._dynamic_failures: int = 0
+        self._settings_store: Store = Store(
+            hass, 1, f"{DOMAIN}_settings_{entry.entry_id}"
+        )
         #: Optional Tibber price coordinator backing the price sensor.
         self.price_coordinator: TibberPriceCoordinator | None = None
         #: Writes that failed and are waiting to be re-sent (see
@@ -380,6 +422,80 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if isinstance(stored, dict):
             self._plan = stored
+        self._publish(self.data)
+
+    async def async_load_settings(self) -> None:
+        """Load the planner economics tuned from the Controls number entities."""
+        try:
+            stored = await self._settings_store.async_load()
+        except Exception:  # pragma: no cover - corrupt/unreadable store
+            _LOGGER.warning("Could not load the planner settings", exc_info=True)
+            return
+        if not isinstance(stored, Mapping):
+            return
+        for key, attribute, low, high in (
+            ("battery_cost", "battery_cost_per_kwh", 0.0, 1.0),
+            ("rte", "rte", 0.1, 1.0),
+            ("export_min_spread", "export_min_spread", 0.0, 1.0),
+            (
+                "max_charge_power_kw",
+                "max_charge_power_kw",
+                MIN_MAX_CHARGE_POWER_KW,
+                MAX_MAX_CHARGE_POWER_KW,
+            ),
+        ):
+            value = _as_float(stored.get(key))
+            if value is not None:
+                setattr(self, attribute, min(high, max(low, value)))
+        if isinstance(stored.get("dynamic_enabled"), bool):
+            self.dynamic_enabled = stored["dynamic_enabled"]
+        self._publish(self.data)
+
+    def _save_settings(self) -> None:
+        """Persist the planner economics after a Controls change."""
+        self._settings_store.async_delay_save(
+            lambda: {
+                "battery_cost": self.battery_cost_per_kwh,
+                "rte": self.rte,
+                "export_min_spread": self.export_min_spread,
+                "dynamic_enabled": self.dynamic_enabled,
+                "max_charge_power_kw": self.max_charge_power_kw,
+            },
+            2.0,
+        )
+
+    async def async_set_battery_cost(self, cents_per_kwh: float) -> None:
+        """Set the battery wear adder (``ct/kWh``) used by the planner."""
+        self.battery_cost_per_kwh = min(1.0, max(0.0, float(cents_per_kwh) / 100.0))
+        self._save_settings()
+        self._publish(self.data)
+
+    async def async_set_rte(self, percent: float) -> None:
+        """Set the battery round-trip efficiency in percent (0-100)."""
+        self.rte = min(1.0, max(0.1, float(percent) / 100.0))
+        self._save_settings()
+        self._publish(self.data)
+
+    async def async_set_export_min_spread(self, cents_per_kwh: float) -> None:
+        """Set the minimum export spread (``ct/kWh``) used by the planner."""
+        self.export_min_spread = min(
+            1.0, max(0.0, float(cents_per_kwh) / 100.0)
+        )
+        self._save_settings()
+        self._publish(self.data)
+
+    async def async_set_max_charge_power(self, kilowatt: float) -> None:
+        """Set the cap the dynamic zero-export regulator may charge at (kW).
+
+        The GoodWe saturates around 7 kW; asking for more only makes 70-100%
+        look identical. The regulator converts this to a percentage with the
+        inverter's own scale (1% ~ 100 W).
+        """
+        self.max_charge_power_kw = min(
+            MAX_MAX_CHARGE_POWER_KW,
+            max(MIN_MAX_CHARGE_POWER_KW, float(kilowatt)),
+        )
+        self._save_settings()
         self._publish(self.data)
 
     async def async_load_retries(self) -> None:
@@ -965,6 +1081,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data = await self._call(self._read_all)
         except GoodweError as err:
             raise UpdateFailed(str(err)) from err
+        # Dynamic zero-export charging runs on the same minute cadence as the
+        # poll. A failed nudge never fails the whole poll; the next one retries.
+        try:
+            regulated = await self._async_regulate_dynamic(data)
+        except Exception:  # pragma: no cover - never let regulation break polling
+            _LOGGER.warning("Dynamic charge regulation failed", exc_info=True)
+            regulated = None
+        if regulated is not None:
+            data = regulated
         data["activity"] = list(self._activity)
         data["plan"] = self._plan
         data["deviation"] = list(self._deviation)
@@ -1351,6 +1476,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {base_for(number) + relative: window_registers(updated)[relative]}
             ),
             changes=window_changes({number: window}, {number: updated}),
+            windows=[window_summary(number, updated)],
         )
 
     async def async_set_window_power(
@@ -1377,6 +1503,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {base_for(number) + 2: registers[2], base_for(number) + 3: registers[3]}
             ),
             changes=window_changes({number: window}, {number: updated}),
+            windows=[window_summary(number, updated)],
             reason=reason,
         )
 
@@ -1389,6 +1516,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "window_days",
             lambda: self._write_verified({base_for(number) + 3: registers[3]}),
             changes=window_changes({number: window}, {number: updated}),
+            windows=[window_summary(number, updated)],
         )
 
     async def async_set_eco(self, enabled: bool) -> None:
@@ -1474,6 +1602,280 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             action="manual_mode",
             reason=self._t(f"log.manual_{mode}", n=number, power=power),
         )
+
+    # -- dynamic zero-export charging --------------------------------------
+
+    def dynamic_window(self) -> TouWindow | None:
+        """The reserved inverter window the dynamic regulator drives."""
+        return (self.data.get("windows") or {}).get(DYNAMIC_WINDOW)
+
+    @staticmethod
+    def _dynamic_configured(window: TouWindow | None) -> bool:
+        """Whether a window carries a usable dynamic schedule.
+
+        The regulator writes power 0 when there is nothing to absorb (a full
+        battery, a quiet grid), which the inverter reports as an *off* window.
+        The start/stop/days in the switch register survive that, so the schedule
+        is still known; only an empty day mask or a zero-length window means
+        "not configured".
+        """
+        return (
+            window is not None
+            and bool(window.mask)
+            and window.start != window.stop
+        )
+
+    def _dynamic_active(self, window: TouWindow | None, now: dt.datetime) -> bool:
+        """Whether the dynamic schedule is running at ``now``."""
+        if not self._dynamic_configured(window):
+            return False
+        return bool(window.mask & day_bit(now.date())) and (
+            window.start <= now.time() < window.stop  # type: ignore[union-attr]
+        )
+
+    def _dynamic_schedule(self, window: TouWindow) -> TouWindow:
+        """The schedule to keep when dynamic charging is switched on.
+
+        An empty reserved window gets a sensible midday default (the time the
+        panels usually produce a surplus); otherwise the user's own schedule is
+        left untouched.
+        """
+        if self._dynamic_configured(window):
+            return window
+        return TouWindow(
+            start=DEFAULT_DYNAMIC_START,
+            stop=DEFAULT_DYNAMIC_STOP,
+            mode="off",
+            power=0,
+            days=DEFAULT_DYNAMIC_DAYS,
+        )
+
+    async def async_set_dynamic_enabled(self, enabled: bool) -> None:
+        """Turn the dynamic zero-export regulator on or off.
+
+        Enabling writes the reserved window's schedule (with power 0) so the
+        regulator knows where to work; the first poll then starts nudging the
+        power. Disabling leaves the schedule in place but switches the window
+        off, and hands the window back to the planner.
+        """
+        enabled = bool(enabled)
+        if enabled == self.dynamic_enabled:
+            self._publish(self.data)
+            return
+        self.dynamic_enabled = enabled
+        self._save_settings()
+        window = self._window(DYNAMIC_WINDOW)
+        schedule = self._dynamic_schedule(window)
+        updated = TouWindow.from_signed_power(
+            start=schedule.start,
+            stop=schedule.stop,
+            signed_power=0,
+            days=schedule.days,
+        )
+        reason = self._t(
+            "log.dynamic_enabled" if enabled else "log.dynamic_disabled",
+            n=DYNAMIC_WINDOW,
+            start=f"{updated.start:%H:%M}",
+            stop=f"{updated.stop:%H:%M}",
+        )
+        try:
+            await self._logged(
+                "dynamic_switch",
+                "dynamic_switch",
+                lambda: self._write_verified(
+                    self._registers_for({DYNAMIC_WINDOW: updated})
+                ),
+                changes=window_changes(
+                    {DYNAMIC_WINDOW: window}, {DYNAMIC_WINDOW: updated}
+                ),
+                windows=[window_summary(DYNAMIC_WINDOW, updated)],
+                reason=reason,
+            )
+        finally:
+            if not enabled:
+                self._flush_dynamic_summary(inactive=True)
+            self._publish(self.data)
+
+    async def _write_dynamic_power(self, signed_power: int) -> bool:
+        """Write the reserved window's power without logging every nudge."""
+        window = self.dynamic_window()
+        if window is None:
+            return False
+        updated = TouWindow.from_signed_power(
+            start=window.start,
+            stop=window.stop,
+            signed_power=int(signed_power),
+            days=window.days,
+        )
+        if updated.mode == window.mode and updated.power == window.power:
+            return False
+        registers = window_registers(updated)
+        mapping = {
+            base_for(DYNAMIC_WINDOW) + 2: registers[2],
+            base_for(DYNAMIC_WINDOW) + 3: registers[3],
+        }
+        try:
+            await self._write_verified(mapping)
+        except HomeAssistantError as err:
+            self._dynamic_failures += 1
+            if self._dynamic_failures in (1, 10) or self._dynamic_failures % 60 == 0:
+                _LOGGER.warning(
+                    "Dynamic charge could not write %s%% (attempt %s): %s",
+                    signed_power,
+                    self._dynamic_failures,
+                    err,
+                )
+            return False
+        self._dynamic_failures = 0
+        return True
+
+    def _remember_dynamic(self, percent: int, now: dt.datetime) -> None:
+        """Accumulate the hourly summary (no per-write log entries)."""
+        key = now.strftime("%Y-%m-%dT%H")
+        if self._dynamic_hour != key:
+            self._flush_dynamic_summary()
+            self._dynamic_hour = key
+            self._dynamic_stats = {
+                "samples": 0,
+                "min": percent,
+                "max": percent,
+                "kwh": 0.0,
+                "first": now,
+                "last": now,
+            }
+        stats = self._dynamic_stats
+        previous = stats.get("last")
+        if previous is not None:
+            hours = min(
+                1.0, max(0.0, (now - previous).total_seconds() / 3600.0)
+            )
+            stats["kwh"] += (
+                max(0, int(percent))
+                * DYNAMIC_WATTS_PER_PERCENT
+                / 1000.0
+                * hours
+            )
+        stats["samples"] = int(stats.get("samples") or 0) + 1
+        # ``0`` is a real minimum, so do not use ``or`` to fall back here.
+        stats["min"] = min(int(stats.get("min", percent)), int(percent))
+        stats["max"] = max(int(stats.get("max", percent)), int(percent))
+        stats["last"] = now
+
+    def _flush_dynamic_summary(self, *, inactive: bool = False) -> None:
+        """Write one activity entry for the hour that just passed."""
+        stats = self._dynamic_stats
+        self._dynamic_stats = {}
+        if inactive:
+            self._dynamic_hour = None
+        if not stats or not stats.get("samples"):
+            return
+        if int(stats.get("max") or 0) <= 0:
+            # An hour with no charging at all is not worth a log line.
+            return
+        first = stats.get("first")
+        last = stats.get("last")
+        self._record(
+            "dynamic",
+            reason=self._t(
+                "log.dynamic_summary",
+                start=f"{first:%H:%M}" if first else "--:--",
+                stop=f"{last:%H:%M}" if last else "--:--",
+                min=int(stats.get("min") or 0),
+                max=int(stats.get("max") or 0),
+                kwh=float(stats.get("kwh") or 0.0),
+                samples=int(stats.get("samples") or 0),
+            ),
+        )
+
+    async def _async_regulate_dynamic(
+        self, data: dict[str, Any] | None = None
+    ) -> dict[str, Any] | None:
+        """Nudge the reserved window toward zero grid power.
+
+        ``C_new = C_old - grid_import_W / 100``, because one percent is about
+        100 W on this inverter. Export (a negative import reading) raises the
+        charge power, import lowers it; the result is clamped to the configured
+        power cap. Backup loads draw from the inverter directly and never appear
+        on the grid meter, so the regulator only has to cancel what the meter
+        sees — the backup consumption simply reduces the surplus first.
+
+        Returns the freshly published data when a write happened, else ``None``.
+        """
+        if not self.dynamic_enabled:
+            self._flush_dynamic_summary(inactive=True)
+            return None
+        data = data or self.data
+        window = (data.get("windows") or {}).get(DYNAMIC_WINDOW)
+        if window is None:
+            return None
+        now = dt.datetime.now(dt.UTC).astimezone()
+
+        if not self._dynamic_active(window, now):
+            self._flush_dynamic_summary(inactive=True)
+            if window.signed_power != 0:
+                await self._write_dynamic_power(0)
+                return self.data
+            return None
+
+        # Safety stops: a flat cell, a full battery or a paused automation.
+        if self._cell_guard_reason() is not None:
+            self._flush_dynamic_summary(inactive=True)
+            if window.signed_power != 0:
+                await self._write_dynamic_power(0)
+                return self.data
+            return None
+        if data.get("work_mode") != ECO_WORK_MODE:
+            # Windows only run in ECO; leave the register alone in general mode.
+            return None
+        if not self.auto_replan_enabled and self._manual_window() != DYNAMIC_WINDOW:
+            self._flush_dynamic_summary(inactive=True)
+            if window.signed_power != 0:
+                await self._write_dynamic_power(0)
+                return self.data
+            return None
+        soc_entity = self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)
+        soc = self._float_state(soc_entity, 0.0)
+        target_soc = float(self._option(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
+        if target_soc > 0 and soc + 0.5 >= target_soc:
+            self._flush_dynamic_summary(inactive=True)
+            if window.signed_power != 0:
+                await self._write_dynamic_power(0)
+                return self.data
+            return None
+
+        state = self._state(self._profile_grid_entity())
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        try:
+            value = float(state.state)
+        except (TypeError, ValueError):
+            return None
+        # Positive = the house draws from the grid. The GoodWe meter reports the
+        # opposite by default, so ``grid_invert`` flips it for other meters.
+        import_w = value if self._profile_grid_invert() else -value
+        # ``TouWindow.power`` is a magnitude; the charge direction lives in the
+        # mode. The regulator works in positive percentages and writes the
+        # signed register value only at the end.
+        old_pct = abs(window.power) if window.mode == "charge" else 0
+        max_pct = int(
+            round(self.max_charge_power_kw * 1000.0 / DYNAMIC_WATTS_PER_PERCENT)
+        )
+        max_pct = max(0, min(100, max_pct))
+
+        if abs(import_w) < DYNAMIC_DEADBAND_W:
+            self._remember_dynamic(old_pct, now)
+            return None
+
+        target_pct = int(round(old_pct - import_w / DYNAMIC_WATTS_PER_PERCENT))
+        target_pct = max(0, min(max_pct, target_pct))
+        self._remember_dynamic(target_pct, now)
+        if target_pct == old_pct and window.mode == "charge":
+            return None
+        if target_pct == 0 and window.mode == "off":
+            return None
+        if await self._write_dynamic_power(-target_pct):
+            return self.data
+        return None
 
     # -- cheapest hours ----------------------------------------------------
 
@@ -1610,13 +2012,27 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         charge_kw, discharge_kw = self._power_settings(overrides)
         standby_kw = self._standby_setting(overrides)
         export_hours = setting(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)
+        # These three are the planner economics the device Controls expose. A
+        # service override still wins (the planner card sends its own values),
+        # otherwise the number entity is authoritative.
         export_min_spread = float(
-            setting(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)
+            overrides.get(CONF_EXPORT_MIN_SPREAD)
+            if overrides.get(CONF_EXPORT_MIN_SPREAD) is not None
+            else self.export_min_spread
+        )
+        battery_cost = float(
+            overrides.get(CONF_BATTERY_COST)
+            if overrides.get(CONF_BATTERY_COST) is not None
+            else self.battery_cost_per_kwh
         )
         target_soc = float(setting(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         min_soc = float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC))
         pv_factor = float(setting(CONF_PV_FACTOR, DEFAULT_PV_FACTOR))
-        rte = float(setting(CONF_RTE, DEFAULT_RTE))
+        rte = float(
+            overrides.get(CONF_RTE)
+            if overrides.get(CONF_RTE) is not None
+            else self.rte
+        )
         charge_windows = int(setting(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS))
         discharge_windows = int(
             setting(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)
@@ -1632,6 +2048,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         load_profile = self._load_profile_sequence()
 
         now = dt.datetime.now(dt.UTC).astimezone()
+        # Dynamic charging keeps one window for itself. The planner is told to
+        # use the remaining windows so it cannot fight the regulator.
+        window_budget = len(WINDOWS) - (1 if self.dynamic_enabled else 0)
         plan = build_plan(
             slots,
             now,
@@ -1647,6 +2066,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             export_hours=None if export_hours is None else float(export_hours),
             export_min_spread=export_min_spread,
             rte=rte,
+            battery_cost_per_kwh=battery_cost,
+            max_windows=max(1, window_budget),
             charge_windows=charge_windows,
             discharge_windows=discharge_windows,
             power_percent=window_power,
@@ -1731,7 +2152,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         standby_kw = self._standby_setting(overrides)
         target_soc = float(setting(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         min_soc = float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC))
-        rte = float(setting(CONF_RTE, DEFAULT_RTE))
+        # Follow the RTE the user tuned in Controls, unless this call overrides it.
+        rte = (
+            float(overrides[CONF_RTE])
+            if overrides.get(CONF_RTE) is not None
+            else self.rte
+        )
 
         soc = self._float_state(soc_entity, target_soc)
         windows = list(self.data["windows"].values())
@@ -1765,6 +2191,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         plan = self._plan_cheapest_hours(overrides)
         self._remember_plan(plan)
         after = dict(zip(WINDOWS, plan_registers(plan.windows), strict=True))
+        if self.dynamic_enabled:
+            # The reserved window belongs to the regulator; write its schedule
+            # and live power back unchanged instead of the planner's pad.
+            dynamic = self.data["windows"].get(DYNAMIC_WINDOW)
+            if dynamic is not None:
+                after[DYNAMIC_WINDOW] = dynamic
         changes = window_changes(dict(self.data["windows"]), after)
         targets = [window_summary(number, after[number]) for number in WINDOWS]
 
@@ -1814,7 +2246,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             now = dt.datetime.now(dt.UTC).astimezone()
         moment = now.time()
         weekday_bit = day_bit(now.date())
-        for window in current:
+        for number, window in zip(WINDOWS, current, strict=True):
+            # The dynamic window is running whenever the sun is; treating it as
+            # an active scheduled window would pause the re-check all midday.
+            if self.dynamic_enabled and number == DYNAMIC_WINDOW:
+                continue
             if not window.enabled or not (window.mask & weekday_bit):
                 continue
             if window.start <= moment < window.stop:
@@ -1845,6 +2281,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> str:
         """Explain why the freshly planned windows differ from the current ones."""
         target = plan_registers(plan.windows)
+        if self.dynamic_enabled and len(current) >= DYNAMIC_WINDOW:
+            # Leave the regulator's window out of the comparison and the cost.
+            target[DYNAMIC_WINDOW - 1] = current[DYNAMIC_WINDOW - 1]
         changed: list[str] = []
         for number, (old, new) in enumerate(
             zip(current, target, strict=True), start=1
@@ -1949,6 +2388,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
         target = plan_registers(plan.windows)
+        if self.dynamic_enabled and len(current) >= DYNAMIC_WINDOW:
+            # The dynamic regulator owns its window; never compare or rewrite
+            # the live power it is nudging every minute.
+            target[DYNAMIC_WINDOW - 1] = current[DYNAMIC_WINDOW - 1]
         if self._same_windows(current, target):
             # Nothing to write, but the plan still explains the windows that are
             # already on the inverter, so keep its reasons for the status card.

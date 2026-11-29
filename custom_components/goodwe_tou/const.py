@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Final
 
 DOMAIN: Final = "goodwe_tou"
@@ -39,6 +40,9 @@ CONF_STANDBY_KW: Final = "standby_kw"
 CONF_EXPORT_HOURS: Final = "export_hours"
 CONF_EXPORT_MIN_SPREAD: Final = "export_min_spread"
 CONF_EXPORT_LIMIT: Final = "export_limit"
+#: Battery wear added to every purchased kWh (€/kWh). Exposed as a number
+#: entity so it can be tuned from the device Controls, not only in Configure.
+CONF_BATTERY_COST: Final = "battery_cost"
 CONF_TARGET_SOC: Final = "target_soc"
 CONF_MIN_SOC: Final = "min_soc"
 CONF_PV_FACTOR: Final = "pv_factor"
@@ -77,6 +81,13 @@ CONF_PROFILE_DAYS: Final = "profile_days"
 CONF_PROFILE_LOAD_ENTITY: Final = "profile_load_entity"
 CONF_PROFILE_GRID_ENTITY: Final = "profile_grid_entity"
 CONF_PROFILE_GRID_INVERT: Final = "profile_grid_invert"
+#: Dynamic zero-export charging: every minute the integration nudges the power
+#: of one reserved inverter window so the grid meter sits at zero. The switch
+#: lives in Controls and the schedule is the reserved window's start/stop/days.
+CONF_DYNAMIC_ENABLED: Final = "dynamic_charge_enabled"
+#: Maximum charge power the dynamic regulator may ask for, in kW. Purely a
+#: runtime setting (a Controls number entity), persisted in the settings store.
+CONF_MAX_CHARGE_POWER_KW: Final = "max_charge_power_kw"
 
 DEFAULT_PRICE_ENTITY: Final = "sensor.average_electricity_price"
 #: Where the planner reads its forecast: an existing price entity ("entity",
@@ -130,6 +141,26 @@ DEFAULT_CHARGE_WINDOWS: Final = 2
 DEFAULT_DISCHARGE_WINDOWS: Final = 2
 #: Power percentage written into the planned windows.
 DEFAULT_WINDOW_POWER: Final = 100
+#: Dynamic zero-export charging is off until the user turns it on in Controls.
+DEFAULT_DYNAMIC_ENABLED: Final = False
+#: The window the dynamic regulator drives. When dynamic charging is on, the
+#: planner leaves this window alone and the regulator owns its power percentage.
+DYNAMIC_WINDOW: Final = 4
+#: One power percentage point is about 100 W on the GoodWe, so a 7 kW cap is
+#: 70%. The hardware saturates around 7 kW, which is why 70-100% all look alike.
+DYNAMIC_WATTS_PER_PERCENT: Final = 100.0
+#: Below this grid power (W) the regulator leaves the window alone, so meter
+#: noise does not make it rewrite the register every minute.
+DYNAMIC_DEADBAND_W: Final = 25.0
+#: The highest charge power the dynamic regulator may ask for (kW).
+DEFAULT_MAX_CHARGE_POWER_KW: Final = 7.0
+MIN_MAX_CHARGE_POWER_KW: Final = 0.0
+MAX_MAX_CHARGE_POWER_KW: Final = 10.0
+#: Schedule written to the reserved window when dynamic charging is switched on
+#: while that window is still empty. The user can move it in the planner.
+DEFAULT_DYNAMIC_START: Final = dt.time(10, 0)
+DEFAULT_DYNAMIC_STOP: Final = dt.time(16, 0)
+DEFAULT_DYNAMIC_DAYS: Final = "all"
 #: Which window the manual charge/discharge buttons flip.
 DEFAULT_MANUAL_WINDOW: Final = 4
 #: How often the plan is re-checked, in minutes (has to divide an hour).

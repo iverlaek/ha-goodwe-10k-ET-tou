@@ -21,7 +21,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: GoodweTouCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([TouEcoSwitch(coordinator), TouAutoReplanSwitch(coordinator)])
+    async_add_entities(
+        [
+            TouEcoSwitch(coordinator),
+            TouAutoReplanSwitch(coordinator),
+            TouDynamicChargeSwitch(coordinator),
+        ]
+    )
 
 
 class TouEcoSwitch(GoodweTouEntity, SwitchEntity):
@@ -90,4 +96,36 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self.coordinator.auto_replan_enabled = False
+        self.async_write_ha_state()
+
+
+class TouDynamicChargeSwitch(GoodweTouEntity, SwitchEntity):
+    """Turns dynamic zero-export charging on or off.
+
+    When it is on, one reserved inverter window follows the grid meter: the
+    regulator raises the charge power while the house exports and lowers it
+    while it imports, so the surplus disappears into the battery instead of the
+    grid. The window's start/stop/days are its schedule in the planner.
+    """
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "dynamic_charge",
+            coordinator._t("entity.dynamic_charge"),
+            "mdi:solar-power-variant",
+            domain="switch",
+            object_id="dynamic_charge",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.dynamic_enabled
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_dynamic_enabled(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_dynamic_enabled(False)
         self.async_write_ha_state()

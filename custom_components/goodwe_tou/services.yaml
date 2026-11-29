@@ -124,6 +124,19 @@ set_cheapest_hours:
           max: 1
           step: 0.01
           unit_of_measurement: €/kWh
+    battery_cost:
+      name: Battery cost per kWh (€/kWh)
+      description: >-
+        Wear added to every kWh the battery cycles, on top of the purchase
+        price. The default is 0.05 (5 ct/kWh). It is what makes a cheap hour
+        worth charging and an export only worth it above the spread.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.005
+          unit_of_measurement: €/kWh
     target_soc:
       name: Target state of charge (%)
       description: State of charge to charge up to and discharge down from.
@@ -293,6 +306,19 @@ calculate_cheapest_hours:
           min: 0
           max: 1
           step: 0.01
+          unit_of_measurement: €/kWh
+    battery_cost:
+      name: Battery cost per kWh (€/kWh)
+      description: >-
+        Wear added to every kWh the battery cycles, on top of the purchase
+        price. The default is 0.05 (5 ct/kWh). It is what makes a cheap hour
+        worth charging and an export only worth it above the spread.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.005
           unit_of_measurement: €/kWh
     target_soc:
       name: Target state of charge (%)

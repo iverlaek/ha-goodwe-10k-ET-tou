@@ -34,6 +34,8 @@ ACTIONS = (
     "export_limit",
     "guard",
     "mode",
+    "dynamic",
+    "dynamic_switch",
 )
 
 

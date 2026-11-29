@@ -21,9 +21,16 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "1.12.0";
+const CARD_VERSION = "1.13.3";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
+
+// Edit actions that touch exactly one window; their change line is the summary.
+const SINGLE_WINDOW_ACTIONS = new Set([
+  "window_time",
+  "window_power",
+  "window_days",
+]);
 
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
@@ -51,9 +58,6 @@ const LANGS = {
     allWindowsOff: "Alle vensters uit",
     loadFailed: "Kon het logboek niet laden",
     haUnavailable: "Home Assistant is niet beschikbaar",
-    charge: "laden",
-    discharge: "ontladen",
-    off: "uit",
     powerCharge: (n) => `${n}% laden`,
     powerDischarge: (n) => `+${n}% ontladen`,
     powerOff: "0% uit",
@@ -84,6 +88,8 @@ const LANGS = {
       eco: "ECO-modus",
       mode: "Auto/ECO of override",
       manual_mode: "Handmatig laden/ontladen",
+      dynamic: "Dynamisch laden",
+      dynamic_switch: "Dynamisch laden aan/uit",
     },
   },
   en: {
@@ -108,9 +114,6 @@ const LANGS = {
     allWindowsOff: "All windows off",
     loadFailed: "Could not load the log",
     haUnavailable: "Home Assistant is not available",
-    charge: "charge",
-    discharge: "discharge",
-    off: "off",
     powerCharge: (n) => `${n}% charging`,
     powerDischarge: (n) => `+${n}% discharging`,
     powerOff: "0% off",
@@ -141,6 +144,8 @@ const LANGS = {
       eco: "ECO mode",
       mode: "Auto/ECO or override",
       manual_mode: "Manual charge/discharge",
+      dynamic: "Dynamic charging",
+      dynamic_switch: "Dynamic charging on/off",
     },
   },
 };
@@ -290,17 +295,15 @@ class GoodweTouLogCard extends HTMLElement {
   // -- formatting --------------------------------------------------------
 
   _formatPower(value) {
-    const n = Number(value) || 0;
-    if (n < 0) return this._t("powerCharge", n);
-    if (n > 0) return this._t("powerDischarge", n);
+    const raw = Number(value) || 0;
+    const n = Math.abs(raw);
+    if (raw < 0) return this._t("powerCharge", n);
+    if (raw > 0) return this._t("powerDischarge", n);
     return this._t("powerOff");
   }
 
-  _formatAction(value) {
-    const n = Number(value) || 0;
-    if (n < 0) return this._t("charge");
-    if (n > 0) return this._t("discharge");
-    return this._t("off");
+  _hasPower(value) {
+    return value !== null && value !== undefined && !Number.isNaN(Number(value));
   }
 
   _formatDays(text) {
@@ -555,9 +558,12 @@ class GoodweTouLogCard extends HTMLElement {
       row.appendChild(box);
     }
 
+    // A single-window edit already carries the window's power, time and days
+    // in its change lines, so the summary box would only repeat them.
     const windows = entry.windows || [];
+    const single = SINGLE_WINDOW_ACTIONS.has(entry.action);
     const active = windows.filter((window) => Number(window.power) !== 0);
-    if (active.length) {
+    if (active.length && !single) {
       const box = document.createElement("div");
       box.className = "wins";
       for (const window of active) {
@@ -569,7 +575,7 @@ class GoodweTouLogCard extends HTMLElement {
         line.appendChild(label);
         line.appendChild(
           document.createTextNode(
-            `${this._formatAction(window.power)} ${window.start}\u2013${
+            `${this._formatPower(window.power)} ${window.start}\u2013${
               window.stop
             } \u00b7 ${this._formatDays(window.days)}`
           )
@@ -577,7 +583,7 @@ class GoodweTouLogCard extends HTMLElement {
         box.appendChild(line);
       }
       row.appendChild(box);
-    } else if (windows.length && !changes.length) {
+    } else if (windows.length && !changes.length && !single) {
       const box = document.createElement("div");
       box.className = "wins";
       const line = document.createElement("div");
@@ -632,28 +638,48 @@ class GoodweTouLogCard extends HTMLElement {
     const stopC = fields.stop;
     const powerC = fields.power;
     const daysC = fields.days;
-
-    const newStart = startC ? startC.new : win.start;
-    const oldStart = startC ? startC.old : newStart;
-    const newStop = stopC ? stopC.new : win.stop;
-    const oldStop = stopC ? stopC.old : newStop;
-    const power = powerC ? powerC.new : win.power;
+    const hasPower = powerC
+      ? this._hasPower(powerC.new)
+      : this._hasPower(win.power);
 
     line.appendChild(this._valueSpan("f", `${n}: `));
-    line.appendChild(this._valueSpan("act", `${this._formatAction(power)} `));
+
+    // Show the power once. A power edit shows old -> new with the percentage;
+    // a time or day edit shows the window's current power. Older entries have
+    // no window snapshot, so leave the power out instead of claiming "0% off".
+    if (powerC) {
+      line.appendChild(this._valueSpan("old", this._formatPower(powerC.old)));
+      line.appendChild(this._valueSpan("arrow", "\u2192"));
+      line.appendChild(this._valueSpan("new", this._formatPower(powerC.new)));
+    } else if (hasPower) {
+      line.appendChild(this._valueSpan("act", `${this._formatPower(win.power)} `));
+    }
 
     if (startC || stopC) {
-      line.appendChild(this._valueSpan("old", `${oldStart}\u2013${oldStop}`));
-      line.appendChild(this._valueSpan("arrow", "\u2192"));
-      line.appendChild(this._valueSpan("new", `${newStart}\u2013${newStop}`));
-    } else if (powerC) {
-      line.appendChild(this._valueSpan("old", this._formatAction(powerC.old)));
-      line.appendChild(this._valueSpan("arrow", "\u2192"));
-      line.appendChild(this._valueSpan("new", this._formatAction(powerC.new)));
+      const newStart = startC ? startC.new : win.start;
+      const oldStart = startC ? startC.old : newStart;
+      const newStop = stopC ? stopC.new : win.stop;
+      const oldStop = stopC ? stopC.old : newStop;
+      const hasStart = newStart !== undefined && newStart !== null;
+      const hasStop = newStop !== undefined && newStop !== null;
+      if (powerC) line.appendChild(this._valueSpan("arrow", " \u00b7 "));
+      if (hasStart && hasStop) {
+        line.appendChild(this._valueSpan("old", `${oldStart}\u2013${oldStop}`));
+        line.appendChild(this._valueSpan("arrow", "\u2192"));
+        line.appendChild(this._valueSpan("new", `${newStart}\u2013${newStop}`));
+      } else {
+        // Older entries have no window snapshot, so the unchanged end of the
+        // range is unknown; show the time that did change instead.
+        const oldValue = hasStart ? oldStart : oldStop;
+        const newValue = hasStart ? newStart : newStop;
+        line.appendChild(this._valueSpan("old", String(oldValue ?? "")));
+        line.appendChild(this._valueSpan("arrow", "\u2192"));
+        line.appendChild(this._valueSpan("new", String(newValue ?? "")));
+      }
     }
 
     if (daysC) {
-      if (startC || stopC || powerC) {
+      if (powerC || startC || stopC) {
         line.appendChild(this._valueSpan("arrow", " \u00b7 "));
       }
       line.appendChild(this._valueSpan("old", this._formatDays(daysC.old)));
