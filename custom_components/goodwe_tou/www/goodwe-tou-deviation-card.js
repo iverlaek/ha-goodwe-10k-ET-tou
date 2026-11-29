@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.16";
+const CARD_VERSION = "2.18";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 

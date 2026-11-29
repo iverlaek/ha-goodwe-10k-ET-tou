@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "2.16";
+const CARD_VERSION = "2.18";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -52,6 +52,7 @@ const LANGS = {
     powerCharge: (pct) => `${pct}% laden`,
     powerDischarge: (pct) => `${pct}% ontladen`,
     powerPause: (pct) => `${pct}% pauze`,
+    planned: "gepland voor morgen",
     today: "vandaag",
     tomorrow: "morgen",
     computing: "wordt berekend \u2026",
@@ -72,6 +73,7 @@ const LANGS = {
     powerCharge: (pct) => `${pct}% charging`,
     powerDischarge: (pct) => `${pct}% discharging`,
     powerPause: (pct) => `${pct}% pause`,
+    planned: "planned for tomorrow",
     today: "today",
     tomorrow: "tomorrow",
     computing: "computing \u2026",
@@ -159,6 +161,7 @@ const STYLES = `
   .witem.charge { background: rgba(198, 40, 40, .14); }
   .witem.discharge { background: rgba(46, 125, 50, .16); }
   .witem.pause { background: rgba(21, 101, 192, .14); }
+  .witem.planned { outline: 1px dashed var(--primary-color); }
   .wtime { font-size: .82rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--primary-text-color); }
   .wpow { font-size: .72rem; color: var(--secondary-text-color); }
   .witem.charge .wpow { color: #c62828; }
@@ -361,6 +364,36 @@ class GoodweTouCard extends HTMLElement {
         days: expandDays(daysState ? daysState.state : "all"),
       });
     }
+    // Tomorrow's optimum is staged until the 23:59 swap, so the inverter
+    // entities alone would show an empty calendar for tomorrow.
+    const plan = this._state(this._entity("sensor", "plan"));
+    const staged = (plan && plan.attributes && plan.attributes.tomorrow) || {};
+    const tomorrowKey = weekdayKey(addDays(new Date(), 1));
+    for (const item of staged.windows || []) {
+      const startHM = parseHM(item.start);
+      const stopHM = parseHM(item.stop);
+      const signed = Number(item.power) || 0;
+      if (!signed || minutesOf(stopHM) <= minutesOf(startHM)) continue;
+      const mode = signed < 0 ? (Math.abs(signed) <= PAUSE_MAX_PCT ? "pause" : "charge") : "discharge";
+      const pct = clamp(Math.round(Math.abs(signed)), 1, 100);
+      const duplicate = windows.some(
+        (w) =>
+          w.days.has(tomorrowKey) &&
+          minutesOf(w.startHM) === minutesOf(startHM) &&
+          minutesOf(w.stopHM) === minutesOf(stopHM) &&
+          w.mode === mode
+      );
+      if (duplicate) continue;
+      windows.push({
+        n: 0,
+        mode,
+        pct,
+        startHM,
+        stopHM,
+        days: new Set([tomorrowKey]),
+        planned: true,
+      });
+    }
     return windows;
   }
 
@@ -469,8 +502,8 @@ class GoodweTouCard extends HTMLElement {
       }
       for (const window of items) {
         const item = document.createElement("div");
-        item.className = `witem ${window.mode}`;
-        item.title = this._t("windowN", window.n);
+        item.className = `witem ${window.mode}${window.planned ? " planned" : ""}`;
+        item.title = window.planned ? this._t("planned") : this._t("windowN", window.n);
         const time = document.createElement("span");
         time.className = "wtime";
         time.textContent = `${fmtHM(window.startHM)}\u2013${fmtHM(window.stopHM)}`;

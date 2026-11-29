@@ -1982,6 +1982,49 @@ async def test_tibber_source_without_the_price_sensor(hass: HomeAssistant, store
 
 
 @pytest.mark.asyncio
+async def test_tibber_prices_fetched_on_demand_after_late_service(
+    hass: HomeAssistant, store: list[int]
+):
+    """A cold start without Tibber still plans when the service appears later."""
+    from homeassistant.core import SupportsResponse
+
+    now = dt.datetime.now(dt.UTC).astimezone()
+    base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+    records = [
+        {
+            "start_time": (base + dt.timedelta(minutes=15 * i)).isoformat(),
+            "price": 0.10 if i < 8 else 0.40,
+        }
+        for i in range(192)
+    ]
+    hass.states.async_set(
+        "sensor.average_electricity_price", "0.1", {"prices": [], "unit_of_measurement": "€/kWh"}
+    )
+    hass.states.async_set("sensor.battery_state_of_charge", "40")
+    hass.states.async_set("sensor.energy_production_today_remaining", "0")
+    entry = _entry_with_options(hass, **{CONF_PRICE_SOURCE: "tibber"})
+
+    with patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = hass.data[DOMAIN][entry.entry_id].price_coordinator
+        assert not (coordinator.data or {}).get("prices")
+
+        async def _get_prices(call):
+            return {"prices": {"akkerv5": records}}
+
+        hass.services.async_register(
+            "tibber", "get_prices", _get_prices, supports_response=SupportsResponse.ONLY
+        )
+        response = await hass.services.async_call(
+            DOMAIN, "calculate_cheapest_hours", {}, blocking=True, return_response=True
+        )
+
+    assert response["windows"] + response["tomorrow"]["windows"]
+    assert len(coordinator.data["prices"]) == 192
+
+
+@pytest.mark.asyncio
 async def test_config_flow_success(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}

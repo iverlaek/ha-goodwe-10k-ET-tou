@@ -385,6 +385,12 @@ class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
             configuration_url=f"http://{coordinator.client.host}",
         )
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Tibber may load after us; start the price list and its polling once
+        # this entity is listening, not only during config entry setup.
+        await self.coordinator.async_request_refresh()
+
     @property
     def native_value(self) -> float | None:
         data = self.coordinator.data or {}

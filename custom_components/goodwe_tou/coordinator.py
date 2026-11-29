@@ -1994,6 +1994,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return self._price_slots(entity)
         return self._price_slots(entity)
 
+    async def _async_refresh_tibber_prices(self) -> None:
+        """Fetch prices on demand if the Tibber coordinator is still empty.
+
+        Tibber can load after us on a cold start; without this the planner would
+        silently fall back to a price entity that has no data either.
+        """
+        prices = self.price_coordinator
+        if prices is None or (prices.data or {}).get("prices"):
+            return
+        await prices.async_refresh()
+
     def _float_state(self, entity_id: str, default: float) -> float:
         state = self._state(entity_id)
         if state is None or state.state in ("unknown", "unavailable"):
@@ -2250,6 +2261,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # The last re-check before midnight uses the newest prices and SoC,
             # so an error in an earlier forecast cannot survive the whole day.
             try:
+                await self._async_refresh_tibber_prices()
                 fresh = self._plan_cheapest_hours().tomorrow
             except HomeAssistantError as err:  # pragma: no cover - best effort
                 _LOGGER.debug("23:59 swap could not recalculate: %s", err)
@@ -2283,6 +2295,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Used by the planner card, which fills its windows with the result so the
         user can review and adjust the plan before applying it.
         """
+        await self._async_refresh_tibber_prices()
         return self._plan_cheapest_hours(overrides)
 
     async def async_forecast_soc(
@@ -2341,6 +2354,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         reason: str | None = None,
     ) -> Plan:
         """Plan and apply the cheapest charging / most expensive discharging hours."""
+        await self._async_refresh_tibber_prices()
         plan = self._plan_cheapest_hours(overrides)
         self._remember_plan(plan)
         after = dict(zip(WINDOWS, plan_registers(plan.windows), strict=True))
@@ -2532,6 +2546,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
         try:
+            await self._async_refresh_tibber_prices()
             plan = self._plan_cheapest_hours()
             slots = self._price_slots_for({})
         except HomeAssistantError as err:
