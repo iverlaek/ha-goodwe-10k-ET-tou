@@ -43,7 +43,9 @@ CONF_TARGET_SOC: Final = "target_soc"
 CONF_MIN_SOC: Final = "min_soc"
 CONF_PV_FACTOR: Final = "pv_factor"
 CONF_RTE: Final = "rte"
+CONF_BATTERY_COST_PER_KWH: Final = "battery_cost"
 CONF_AUTO_REPLAN: Final = "auto_replan"
+CONF_AUTO_WRITE: Final = "auto_write"
 CONF_CHARGE_WINDOWS: Final = "charge_windows"
 CONF_DISCHARGE_WINDOWS: Final = "discharge_windows"
 CONF_WINDOW_POWER: Final = "window_power"
@@ -61,6 +63,7 @@ CONF_TIBBER_HOME: Final = "tibber_home"
 CONF_WEATHER_ENTITY: Final = "weather_entity"
 CONF_LOAD_ENTITY: Final = "load_entity"
 CONF_PV_POWER_ENTITY: Final = "pv_power_entity"
+CONF_SOLCAST_ENTITY: Final = "solcast_entity"
 CONF_ADAPTIVE_LOAD: Final = "adaptive_load"
 CONF_TEMP_COEFF: Final = "temp_coeff"
 CONF_DEGREE_BASE_C: Final = "degree_base_c"
@@ -156,6 +159,12 @@ DEFAULT_WEATHER_ENTITY: Final = "weather.forecast_home"
 DEFAULT_LOAD_ENTITY: Final = "sensor.house_consumption"
 #: The PV power sensor, for the forecast-error part of the deviation log.
 DEFAULT_PV_POWER_ENTITY: Final = "sensor.pv_power"
+#: Optional second solar forecast. It is scored alongside ``pv_entity`` when the
+#: Solcast integration is installed; a missing entity simply yields no score.
+DEFAULT_SOLCAST_ENTITY: Final = "sensor.solcast_pv_forecast_forecast_today"
+#: The quarter-hour re-check recalculates a preview. Writing it is opt-in and
+#: deliberately off: the user applies plans by hand until they say otherwise.
+DEFAULT_AUTO_WRITE: Final = False
 #: Adjust the planner's house load for the weather and learn it from the log.
 DEFAULT_ADAPTIVE_LOAD: Final = True
 #: Extra house load (kW) per degree the feels-like temperature is below the

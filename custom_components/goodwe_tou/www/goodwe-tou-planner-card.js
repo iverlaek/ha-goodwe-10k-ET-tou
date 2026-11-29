@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "1.12.0";
+const CARD_VERSION = "2.0.1";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -111,6 +111,10 @@ const LANGS = {
     activate: "activeren",
     notActiveOn: (d) => `niet actief op ${d}`,
     greyGeneral: "Grijs = algemene modus (buiten de vensters)",
+    gridCharge: "Laden vanaf net",
+    solarCharge: "Laden vanaf zon",
+    noCharge: "Geen laden",
+    markerLegend: "Paars = net · groen = zon",
     nowPrefix: "Nu: ",
     price: "Prijs",
     whyTimes: "Waarom deze tijden",
@@ -176,6 +180,10 @@ const LANGS = {
     activate: "activate",
     notActiveOn: (d) => `not active on ${d}`,
     greyGeneral: "Grey = general mode (outside the windows)",
+    gridCharge: "Charging from grid",
+    solarCharge: "Charging from solar",
+    noCharge: "Not charging",
+    markerLegend: "Purple = grid · green = solar",
     nowPrefix: "Now: ",
     price: "Price",
     whyTimes: "Why these times",
@@ -295,7 +303,11 @@ const STYLES = `
   .band .seg { position: absolute; top: 0; bottom: 0; }
   .band .seg.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .band .seg.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
-  .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); }
+  .band .tick { position: absolute; bottom: 0; height: 5px; width: 2px; opacity: .85; pointer-events: none; }
+  .band .tick.grid { background: #9c27b0; }
+  .band .tick.solar { background: #00c853; }
+  .band .tick.none { background: var(--disabled-color, #9e9e9e); opacity: .35; }
+  .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; }
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
   .bandcap .nowmode { font-weight: 600; color: var(--primary-text-color); }
 
@@ -430,6 +442,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._langOverride = this._config.language || null;
     this._title = this._config.title || null;
     this._priceEntity = this._config.price_entity || null;
+    this._solarEntity = this._config.solar_entity || "sensor.power_production_now";
     const spreadCt = Number(this._config.spread_ct);
     if (Number.isFinite(spreadCt) && spreadCt >= 0) {
       this._spreadCt = clamp(Math.round(spreadCt), 0, 100);
@@ -1268,9 +1281,39 @@ class GoodweTouPlannerCard extends HTMLElement {
     return this._t("generalMode");
   }
 
+  _chargeSourceAt(minutes) {
+    const charging = this._activeDayIndices().some((i) => {
+      const seg = this._segs[i];
+      return (
+        seg.mode === "charge" &&
+        minutesOf(seg.startHM) <= minutes &&
+        minutes < minutesOf(seg.stopHM)
+      );
+    });
+    if (!charging) return "none";
+    const state = this._state(this._solarEntity);
+    const pvKw = state ? Number(state.state) / 1000 : 0;
+    const daylight = minutes >= 7 * 60 && minutes < 19 * 60;
+    return daylight && pvKw > 0.1 ? "solar" : "grid";
+  }
+
   _renderBand() {
     const host = this._bandEl;
     host.innerHTML = "";
+    for (let minute = 0; minute < DAY_MINUTES; minute += 15) {
+      const source = this._chargeSourceAt(minute);
+      const tick = document.createElement("div");
+      tick.className = `tick ${source}`;
+      tick.style.left = `${(minute / DAY_MINUTES) * 100}%`;
+      tick.title = `${fmtHM({ h: Math.floor(minute / 60), m: minute % 60 })} ${
+        source === "grid"
+          ? this._t("gridCharge")
+          : source === "solar"
+            ? this._t("solarCharge")
+            : this._t("noCharge")
+      }`;
+      host.appendChild(tick);
+    }
     for (const i of this._activeDayIndices()) {
       const seg = this._segs[i];
       const from = minutesOf(seg.startHM);
@@ -1292,7 +1335,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       host.appendChild(now);
     }
     this._bandcapEl.innerHTML =
-      `<span>${escapeHtml(this._t("greyGeneral"))}</span>` +
+      `<span>${escapeHtml(this._t("greyGeneral"))} · ${escapeHtml(
+        this._t("markerLegend")
+      )}</span>` +
       `<span class="nowmode">${escapeHtml(
         this._t("nowPrefix") + this._nowModeText()
       )}</span>`;

@@ -236,6 +236,8 @@ def test_build_plan_explains_every_window():
     assert "charge" in modes
     assert "discharge" in modes
     assert plan.summary
+    # The log field shows each note as its own paragraph.
+    assert plan.paragraphs.count("\n\n") == len(plan.notes) - 1
 
 
 def test_build_plan_export_cap_limits_discharge():

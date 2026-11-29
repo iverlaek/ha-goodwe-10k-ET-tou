@@ -43,6 +43,10 @@ async def async_setup_entry(
         TouDeviationSensor(coordinator),
         TouRetrySensor(coordinator),
         TouProfileSensor(coordinator),
+        TouTrustSensor(coordinator),
+        TouTrustSensor(coordinator, "meteo"),
+        TouTrustSensor(coordinator, "solcast"),
+        TouTrustSensor(coordinator, "solar"),
     ]
     if coordinator.price_coordinator is not None and coordinator.config_entry.options.get(
         CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES
@@ -252,6 +256,55 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
             "load_entity": summary.get("load_entity"),
             "grid_entity": summary.get("grid_entity"),
             "updated": summary.get("updated"),
+            # The cards read the language from here when they have no override.
+            "language": self.coordinator.language,
+        }
+
+
+class TouTrustSensor(GoodweTouEntity, SensorEntity):
+    """Forecast accuracy, either for the chosen source or for one named source.
+
+    The state is a percentage, so the recorder can graph each source over time.
+    ``sources`` carries the per-metric scores and ``price_availability`` tells the
+    dashboard whether tomorrow's prices have been published yet.
+    """
+
+    _attr_native_unit_of_measurement = "%"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"sources", "price_availability"})
+
+    def __init__(
+        self, coordinator: GoodweTouCoordinator, source: str | None = None
+    ) -> None:
+        self._source = source
+        suffix = "" if source is None else f"_{source}"
+        name = coordinator._t("entity.trust")
+        super().__init__(
+            coordinator,
+            f"trust{suffix}",
+            name if source is None else f"{name} \u00b7 {source}",
+            "mdi:target",
+            domain="sensor",
+            object_id=f"vertrouwen{suffix}",
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        trust = self.coordinator.data.get("trust") or {}
+        sources = trust.get("sources") or {}
+        source = self._source or trust.get("chosen")
+        score = sources.get(source) if source else None
+        accuracy = (score or {}).get("accuracy")
+        return round(float(accuracy), 1) if accuracy is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        trust = self.coordinator.data.get("trust") or {}
+        return {
+            "chosen": trust.get("chosen"),
+            "sources": trust.get("sources") or {},
+            "updated": trust.get("updated"),
+            "price_availability": self.coordinator.price_availability(),
             # The cards read the language from here when they have no override.
             "language": self.coordinator.language,
         }

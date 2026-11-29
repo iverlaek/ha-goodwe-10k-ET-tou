@@ -29,6 +29,8 @@ from .const import (
     CELL_VOLTAGE_REGISTERS,
     CONF_ADAPTIVE_LOAD,
     CONF_AUTO_REPLAN,
+    CONF_AUTO_WRITE,
+    CONF_BATTERY_COST_PER_KWH,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -58,6 +60,7 @@ from .const import (
     CONF_PROFILE_LOAD_ENTITY,
     CONF_RTE,
     CONF_SCAN_INTERVAL,
+    CONF_SOLCAST_ENTITY,
     CONF_SOC_ENTITY,
     CONF_STANDBY_KW,
     CONF_TARGET_SOC,
@@ -66,6 +69,8 @@ from .const import (
     CONF_WINDOW_POWER,
     DEFAULT_ADAPTIVE_LOAD,
     DEFAULT_AUTO_REPLAN,
+    DEFAULT_AUTO_WRITE,
+    DEFAULT_BATTERY_COST_PER_KWH,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_CHARGE_KW,
     DEFAULT_CHARGE_WINDOWS,
@@ -95,6 +100,7 @@ from .const import (
     DEFAULT_RTE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SOC_ENTITY,
+    DEFAULT_SOLCAST_ENTITY,
     DEFAULT_STANDBY_KW,
     DEFAULT_TARGET_SOC,
     DEFAULT_TEMP_COEFF,
@@ -121,6 +127,13 @@ from .deviation import (
     make_sample,
 )
 from .deviation import trim as trim_deviation
+from .forecast import (
+    as_local,
+    deviation_reason,
+    scores_summary,
+    tomorrow_available,
+    visible_slots,
+)
 from .goodwe_udp import (
     GoodweError,
     GoodweProtocolError,
@@ -286,6 +299,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "deviation": [],
             "learned": None,
             "profile": None,
+            "trust": {"sources": {}, "chosen": None, "updated": None},
+            "baseline": None,
             "retries": {"total": 0, "today": 0, "last_attempts": None, "last_time": None},
         }
         #: How often a write had to be re-sent because the flaky dongle did not
@@ -327,6 +342,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._profile: dict[str, Any] | None = None
         self._profile_store: Store = Store(
             hass, 1, f"{DOMAIN}_profile_{entry.entry_id}"
+        )
+        #: Forecast predictions and the trust scores derived from them. Only the
+        #: derived records are stored; the raw states stay in the recorder.
+        self._trust_records: list[dict[str, Any]] = []
+        self._trust: dict[str, Any] = {
+            "sources": {},
+            "chosen": None,
+            "updated": None,
+        }
+        self._trust_store: Store = Store(
+            hass, 1, f"{DOMAIN}_trust_{entry.entry_id}"
         )
         #: Whether the quarter-hour re-check may write a new plan by itself.
         self.auto_replan_enabled: bool = bool(
@@ -875,6 +901,290 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         summary.setdefault("export", [])
         return summary
 
+    # -- forecast trust ----------------------------------------------------
+
+    async def async_load_trust(self) -> None:
+        """Load the recorded forecast scores (if any) into memory."""
+        try:
+            stored = await self._trust_store.async_load()
+        except Exception:  # pragma: no cover - corrupt/unreadable store
+            _LOGGER.warning("Could not load the forecast trust log", exc_info=True)
+            return
+        if isinstance(stored, dict):
+            records = stored.get("records")
+            if isinstance(records, list):
+                self._trust_records = [
+                    record for record in records if isinstance(record, dict)
+                ]
+            summary = stored.get("summary")
+            if isinstance(summary, dict):
+                self._trust = summary
+        self._publish(self.data)
+
+    def _schedule_save_trust(self) -> None:
+        self._trust_store.async_delay_save(
+            lambda: {
+                "records": list(self._trust_records),
+                "summary": dict(self._trust),
+            },
+            2.0,
+        )
+
+    def price_availability(self) -> dict[str, Any]:
+        """Tomorrow-price gate for the planner and the forecast tab."""
+        now = dt.datetime.now(dt.UTC).astimezone()
+        return {
+            "tomorrow_available": tomorrow_available(now),
+            "today": "defined",
+            "tomorrow": "predicted",
+            "window": "13:00-15:00",
+            "checked_at": now.isoformat(),
+        }
+
+    @staticmethod
+    def _moment(value: Any) -> dt.datetime | None:
+        """Parse a datetime/ISO value and normalise it to local time."""
+        if isinstance(value, dt.datetime):
+            return as_local(value).astimezone()
+        if isinstance(value, str):
+            try:
+                return as_local(dt.datetime.fromisoformat(value)).astimezone()
+            except ValueError:
+                return None
+        return None
+
+    @classmethod
+    def _record_moment(cls, record: Mapping[str, Any]) -> dt.datetime | None:
+        return cls._moment(
+            record.get("time", record.get("datetime", record.get("period_start")))
+        )
+
+    def _remember_forecast(
+        self,
+        source: str,
+        metric: str,
+        moment: dt.datetime,
+        predicted: float | None,
+    ) -> None:
+        """Store one forecast point, replacing an earlier snapshot of the same slot."""
+        if predicted is None:
+            return
+        key = (source, metric, moment.isoformat())
+        for record in self._trust_records:
+            other = self._record_moment(record)
+            if (
+                record.get("source") == source
+                and record.get("metric") == metric
+                and other is not None
+                and other.isoformat() == key[2]
+            ):
+                record["predicted"] = predicted
+                return
+        self._trust_records.append(
+            {
+                "time": key[2],
+                "source": source,
+                "metric": metric,
+                "predicted": predicted,
+                "actual": None,
+            }
+        )
+
+    async def _capture_weather_forecast(self, now: dt.datetime) -> None:
+        """Snapshot the Met.no hourly forecast that backs the Meteogram card."""
+        entity = str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY))
+        if not self.hass.services.has_service("weather", "get_forecasts"):
+            return
+        response = await self.hass.services.async_call(
+            "weather",
+            "get_forecasts",
+            {"entity_id": entity, "type": "hourly"},
+            blocking=True,
+            return_response=True,
+        )
+        payload = response.get(entity) or response.get("service_response", {}).get(
+            entity, {}
+        )
+        forecast = payload.get("forecast") if isinstance(payload, Mapping) else None
+        fields = {"cloud": "cloud_coverage", "uv": "uv_index", "rain": "precipitation"}
+        for item in forecast or []:
+            if not isinstance(item, Mapping):
+                continue
+            moment = self._record_moment(item)
+            if moment is None:
+                continue
+            for metric, field in fields.items():
+                self._remember_forecast(
+                    "meteo", metric, moment, _as_float(item.get(field))
+                )
+
+    def _capture_solar_forecast(self, now: dt.datetime) -> None:
+        """Snapshot forecast_solar / Solcast daily and hourly PV predictions."""
+        for offset, suffix in ((0, "today"), (1, "tomorrow")):
+            day = now.date() + dt.timedelta(days=offset)
+            moment = as_local(dt.datetime.combine(day, dt.time(hour=12)))
+            state = self._state(f"sensor.energy_production_{suffix}")
+            if state is not None:
+                self._remember_forecast("solar", "pv_kwh", moment, _as_float(state.state))
+
+        entity = str(self._option(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY))
+        state = self._state(entity)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return
+        hourly = (state.attributes or {}).get("detailedHourly")
+        if isinstance(hourly, (list, tuple)):
+            for item in hourly:
+                if not isinstance(item, Mapping):
+                    continue
+                moment = self._moment(item.get("period_start"))
+                if moment is None:
+                    continue
+                value = _as_float(
+                    item.get("pv_estimation", item.get("forecast"))
+                )
+                self._remember_forecast("solcast", "pv_kwh", moment, value)
+        else:
+            day = now.date()
+            moment = as_local(dt.datetime.combine(day, dt.time(hour=12)))
+            self._remember_forecast(
+                "solcast", "pv_kwh", moment, _as_float(state.state)
+            )
+
+    def _fill_forecast_actuals(self, now: dt.datetime) -> None:
+        """Fill past forecast points from the recorder (executor, one read each)."""
+        try:
+            from homeassistant.components.recorder.history import (
+                state_changes_during_period,
+            )
+        except Exception:  # pragma: no cover - recorder is always present in HA
+            return
+        start = now - dt.timedelta(days=10)
+        weather_entity = str(
+            self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY)
+        )
+        pv_entity = str(self._option(CONF_PV_POWER_ENTITY, DEFAULT_PV_POWER_ENTITY))
+        fields = {"cloud": "cloud_coverage", "uv": "uv_index", "rain": "precipitation"}
+
+        def states_for(entity: str) -> list[Any]:
+            try:
+                return state_changes_during_period(
+                    self.hass, start, now, entity, no_attributes=False
+                ).get(entity.lower(), [])
+            except Exception:
+                _LOGGER.debug("Could not read %s history for forecast trust", entity)
+                return []
+
+        weather_states = states_for(weather_entity)
+        pv_states = states_for(pv_entity)
+        pv_hours: dict[str, float] = {}
+        previous: tuple[dt.datetime, float] | None = None
+        for state in pv_states:
+            value = _as_float(state.state)
+            if value is None:
+                previous = None
+                continue
+            if previous is not None:
+                elapsed = (state.last_updated - previous[0]).total_seconds() / 3600.0
+                if 0 < elapsed <= 1:
+                    hour = as_local(previous[0]).astimezone().replace(
+                        minute=0, second=0, microsecond=0
+                    )
+                    pv_hours[hour.isoformat()] = (
+                        pv_hours.get(hour.isoformat(), 0.0)
+                        + previous[1] * elapsed / 1000.0
+                    )
+            previous = (state.last_updated, value)
+
+        for record in self._trust_records:
+            if record.get("actual") is not None:
+                continue
+            moment = self._record_moment(record)
+            if moment is None or not start <= moment <= now:
+                continue
+            source = record.get("source")
+            metric = record.get("metric")
+            if source == "meteo" and metric in fields:
+                field = fields[metric]
+                closest = None
+                distance = None
+                for state in weather_states:
+                    gap = abs((state.last_updated - moment).total_seconds())
+                    if gap > 5400:
+                        continue
+                    if distance is None or gap < distance:
+                        closest, distance = state, gap
+                if closest is not None:
+                    record["actual"] = _as_float(
+                        (closest.attributes or {}).get(field)
+                    )
+            elif source in ("solar", "solcast") and metric == "pv_kwh":
+                if moment.date() >= now.date():
+                    continue
+                if moment.hour == 12 and moment.minute == 0:
+                    day = moment.date().isoformat()
+                    actual = sum(
+                        value
+                        for hour, value in pv_hours.items()
+                        if hour.startswith(day)
+                    )
+                else:
+                    hour = moment.replace(minute=0, second=0, microsecond=0)
+                    actual = pv_hours.get(hour.isoformat(), 0.0)
+                record["actual"] = round(actual, 3)
+
+        cutoff = now.date() - dt.timedelta(days=13)
+        horizon = now.date() + dt.timedelta(days=2)
+        self._trust_records = [
+            record
+            for record in self._trust_records
+            if (moment := self._record_moment(record)) is not None
+            and cutoff <= moment.date() <= horizon
+        ][:5000]
+
+    async def async_refresh_trust(self) -> dict[str, Any]:
+        """Refresh forecasts, fill in measured values and rescore the sources."""
+        now = dt.datetime.now(dt.UTC).astimezone()
+        try:
+            await self._capture_weather_forecast(now)
+        except Exception:  # pragma: no cover - the weather service is best effort
+            _LOGGER.debug("Could not fetch the hourly weather forecast", exc_info=True)
+        self._capture_solar_forecast(now)
+        await self.hass.async_add_executor_job(self._fill_forecast_actuals, now)
+        self._trust = scores_summary(self._trust_records, now)
+        self._schedule_save_trust()
+        self._publish(self.data)
+        return dict(self._trust)
+
+    def forecast_reason(self) -> str:
+        """Explain the latest deviation in plain English for the activity log."""
+        latest = self._deviation[0] if self._deviation else {}
+        now = dt.datetime.now(dt.UTC).astimezone()
+        weather = self._state(
+            str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY))
+        )
+        attributes = (weather.attributes or {}) if weather else {}
+        cloud_actual = _as_float(attributes.get("cloud_coverage"))
+        rain_actual = _as_float(attributes.get("precipitation"))
+        cloud_forecast = rain_forecast = None
+        for record in self._trust_records:
+            moment = self._record_moment(record)
+            if moment is None or abs((moment - now).total_seconds()) > 3600:
+                continue
+            if record.get("metric") == "cloud":
+                cloud_forecast = _as_float(record.get("predicted"))
+            elif record.get("metric") == "rain":
+                rain_forecast = _as_float(record.get("predicted"))
+        return deviation_reason(
+            _as_float(latest.get("actual_kwh")),
+            _as_float(latest.get("planned_kwh")),
+            _as_float(latest.get("pv_kwh")),
+            _as_float(latest.get("pv_forecast_kwh")),
+            cloud_actual,
+            cloud_forecast,
+            rain_actual,
+            rain_forecast,
+        )
+
     def _publish(self, data: dict[str, Any]) -> None:
         """Push fresh data to the entities, including the current activity log."""
         data["activity"] = list(self._activity)
@@ -882,6 +1192,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["deviation"] = list(self._deviation)
         data["learned"] = self._learned
         data["profile"] = self.profile_summary()
+        data["trust"] = dict(self._trust)
+        data["price_availability"] = self.price_availability()
         data["retries"] = self.retry_summary()
         self.async_set_updated_data(data)
 
@@ -970,6 +1282,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["deviation"] = list(self._deviation)
         data["learned"] = self._learned
         data["profile"] = self.profile_summary()
+        data["trust"] = dict(self._trust)
+        data["price_availability"] = self.price_availability()
         data["retries"] = self.retry_summary()
         return data
 
@@ -1540,6 +1854,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raw = list(attributes.get("raw_today") or []) + list(
                 attributes.get("raw_tomorrow") or []
             )
+        raw = visible_slots(raw, dt.datetime.now(dt.UTC).astimezone())
         slots = slots_from_prices(raw)
         if not slots:
             raise HomeAssistantError(
@@ -1557,6 +1872,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         records = (coordinator.data or {}).get("prices") if coordinator else None
         if not records:
             raise HomeAssistantError(self._t("error.tibber_not_fetched"))
+        records = visible_slots(records, dt.datetime.now(dt.UTC).astimezone())
         slots = slots_from_prices(records)
         if not slots:
             raise HomeAssistantError(self._t("error.tibber_no_values"))
@@ -1617,6 +1933,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         min_soc = float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC))
         pv_factor = float(setting(CONF_PV_FACTOR, DEFAULT_PV_FACTOR))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
+        battery_cost_per_kwh = float(
+            setting(
+                CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH
+            )
+        )
         charge_windows = int(setting(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS))
         discharge_windows = int(
             setting(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)
@@ -1647,10 +1968,49 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             export_hours=None if export_hours is None else float(export_hours),
             export_min_spread=export_min_spread,
             rte=rte,
+            battery_cost_per_kwh=battery_cost_per_kwh,
             charge_windows=charge_windows,
             discharge_windows=discharge_windows,
             power_percent=window_power,
             lang=self.language,
+        )
+        baseline = self._current_windows()
+        if baseline:
+            parts = [
+                f"W{i} {window.start:%H:%M}\u2013{window.stop:%H:%M} "
+                f"{window.signed_power:+d}% ({window.days})"
+                for i, window in enumerate(baseline, start=1)
+                if window.enabled and window.signed_power
+            ]
+            plan.notes.append(
+                "Baseline read from inverter: "
+                + ("; ".join(parts) if parts else "all windows off")
+            )
+
+        chosen = (self._trust or {}).get("chosen")
+        if chosen:
+            accuracy = (
+                (self._trust.get("sources") or {})
+                .get(chosen, {})
+                .get("accuracy")
+            )
+            plan.notes.append(
+                f"Most trusted forecast: {chosen} "
+                f"({accuracy}% accuracy)." if accuracy is not None
+                else f"Most trusted forecast: {chosen}."
+            )
+        else:
+            plan.notes.append(
+                "Forecast trust is still learning; using the configured solar forecast."
+            )
+        availability = self.price_availability()
+        plan.notes.append(
+            "Today's prices are defined; tomorrow's prices are "
+            + (
+                "available but still predicted."
+                if availability["tomorrow_available"]
+                else "not available yet."
+            )
         )
         # Explain the weather adjustment, so the number in the standby note does
         # not look like a mystery. Skipped when the user pinned standby_kw or when
@@ -1778,7 +2138,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # plan's explanation. That is where the battery-cost and export-spread
         # calculation lives, and it makes the activity log show why the windows
         # were chosen (the auto-replan path passes its own, larger reason).
-        logged_reason = reason if reason is not None else plan.summary
+        logged_reason = reason if reason is not None else plan.paragraphs
         await self._logged(
             "set_windows",
             action,
@@ -1873,7 +2233,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         new_stop=f"{new.stop:%H:%M}",
                     )
                 )
-        parts = [plan.summary]
+        parts = [plan.paragraphs, self.forecast_reason()]
         if changed:
             parts.append(self._t("log.replan_changed", changes="; ".join(changed)))
         try:
@@ -1887,7 +2247,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 parts.append(self._t("log.replan_benefit", amount=before - after))
         except Exception:  # pragma: no cover - cost estimate is best effort
             pass
-        return " ".join(part for part in parts if part)
+        return "\n\n".join(part for part in parts if part)
 
     def _cell_guard_reason(self) -> str | None:
         """Why the automation must stop because a battery cell is (nearly) flat.

@@ -19,6 +19,7 @@ from homeassistant.helpers.event import async_track_time_change, async_track_tim
 
 from .activity import MAX_ENTRIES
 from .const import (
+    CONF_BATTERY_COST_PER_KWH,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -134,6 +135,9 @@ SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_RTE): vol.All(
             vol.Coerce(float), vol.Range(min=0.1, max=1)
+        ),
+        vol.Optional(CONF_BATTERY_COST_PER_KWH): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=10)
         ),
         vol.Optional(CONF_CHARGE_WINDOWS): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=4)
@@ -294,6 +298,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_load_retries()
     await coordinator.async_load_deviation()
     await coordinator.async_load_profile()
+    await coordinator.async_load_trust()
     await coordinator.async_config_entry_first_refresh()
 
     # Build the quarter-hour consumption profile from the recorder once at setup,
@@ -338,6 +343,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_register_frontend(hass)
     _async_register_services(hass)
 
+    try:
+        await coordinator.async_refresh_trust()
+    except Exception:  # pragma: no cover - forecasts must never block setup
+        _LOGGER.warning("Could not refresh the forecast trust", exc_info=True)
+
     async def _auto_replan(_now: object) -> None:
         """Quarter-hour re-check: keep the plan on the minimum-cost line."""
         try:
@@ -360,6 +370,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(
         async_track_time_interval(hass, _refresh_profile, dt.timedelta(hours=6))
+    )
+
+    async def _refresh_trust(_now: object) -> None:
+        """Score yesterday's forecasts once a day."""
+        try:
+            await coordinator.async_refresh_trust()
+        except Exception:  # pragma: no cover - never let the scheduler die
+            _LOGGER.warning("Could not refresh the forecast trust", exc_info=True)
+
+    entry.async_on_unload(
+        async_track_time_change(hass, _refresh_trust, hour=1, minute=5, second=0)
     )
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

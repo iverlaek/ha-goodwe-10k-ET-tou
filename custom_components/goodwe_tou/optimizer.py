@@ -112,6 +112,11 @@ class Plan:
             self.lang, "plan.summary_empty"
         )
 
+    @property
+    def paragraphs(self) -> str:
+        """The same summary with each note on its own paragraph."""
+        return "\n\n".join(self.notes) if self.notes else self.summary
+
     def reason_texts(self) -> list[dict[str, object]]:
         return [reason.as_dict() for reason in self.reasons]
 
