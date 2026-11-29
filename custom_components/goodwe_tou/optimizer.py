@@ -726,7 +726,9 @@ def build_plan(
     choice: _ChargeChoice | None = None
     usable_kwh = max(0.0, (target_soc - min_soc) / 100.0 * capacity_kwh)
     soc_above_min = max(0.0, (soc - min_soc) / 100.0 * capacity_kwh)
-    hold_kw = charge_power_kw * DEFAULT_HOLD_WINDOW_PERCENT / 100.0
+    # No trickle-charge at peak prices: the battery must cover the house load
+    # in general (self-consumption) mode instead of being held back for a peak.
+    hold_kw = 0.0
 
     simulate = (profile is not None or standby_kw > 0.0) and capacity_kwh > 0
     if simulate and soc < target_soc:

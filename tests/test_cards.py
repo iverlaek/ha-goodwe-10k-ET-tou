@@ -288,9 +288,9 @@ def test_planner_card_shows_eco_message_for_an_empty_optimum() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     assert (
         'optimized.length\n      ? this._formatWindowList(optimized)\n'
-        '      : "24 hour scheduled eco mode";'
+        '      : "24 hour self consumption mode";'
     ) in text
-    assert '24 hour scheduled eco mode"' in text  # also in the hint above the rows
+    assert '24 hour self consumption mode"' in text  # also in the hint above the rows
     assert 'programmed: "Programmed with the optimal schedule"' in text
     assert 'this._t(differs ? "applyOpt" : "programmed")' in text
     # An empty optimum can be applied: no "calcFirst" guard in _applyOptimized.

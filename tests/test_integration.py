@@ -309,10 +309,10 @@ async def test_set_windows_service_writes_a_whole_plan(
 
 
 @pytest.mark.asyncio
-async def test_set_windows_with_no_windows_switches_to_eco(
+async def test_set_windows_with_no_windows_switches_to_self_consumption(
     hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
 ):
-    """Applying an empty optimum writes all-off windows plus 24h ECO."""
+    """Applying an empty optimum writes all-off windows plus general mode."""
     writes: list[tuple[int, int]] = []
 
     def _write(register: int, value: int) -> None:
@@ -320,7 +320,9 @@ async def test_set_windows_with_no_windows_switches_to_eco(
         _write_to(store)(register, value)
 
     with (
-        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(
+            GoodweUdpClient, "read_registers", side_effect=_read_from(store, work_mode=0)
+        ),
         patch.object(GoodweUdpClient, "write_register", side_effect=_write),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -332,7 +334,7 @@ async def test_set_windows_with_no_windows_switches_to_eco(
         )
         await hass.async_block_till_done()
 
-    assert (47000, 3) in writes
+    assert (47000, 0) in writes
     for number in range(1, 5):
         assert (
             hass.states.get(f"number.goodwe_time_of_use_window_{number}_power").state
@@ -342,7 +344,9 @@ async def test_set_windows_with_no_windows_switches_to_eco(
     # The manual button sends four explicit off rows rather than an empty list.
     writes.clear()
     with (
-        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(
+            GoodweUdpClient, "read_registers", side_effect=_read_from(store, work_mode=0)
+        ),
         patch.object(GoodweUdpClient, "write_register", side_effect=_write),
     ):
         await hass.services.async_call(
@@ -357,7 +361,7 @@ async def test_set_windows_with_no_windows_switches_to_eco(
             blocking=True,
         )
         await hass.async_block_till_done()
-    assert (47000, 3) in writes
+    assert (47000, 0) in writes
 
 
 @pytest.mark.asyncio
@@ -2376,10 +2380,10 @@ async def test_tibber_falls_back_to_entso_prices(hass: HomeAssistant, store: lis
 
 
 @pytest.mark.asyncio
-async def test_no_window_forces_eco_and_shows_message(
+async def test_no_window_forces_self_consumption_and_shows_message(
     hass: HomeAssistant, store: list[int]
 ):
-    """No planned window means 24h ECO, with the exact message in the plan."""
+    """No planned window means general mode, with the exact message in the plan."""
     now = dt.datetime.now(dt.UTC).astimezone()
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
@@ -2401,7 +2405,9 @@ async def test_no_window_forces_eco_and_shows_message(
         _write_to(store)(register, value)
 
     with (
-        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(
+            GoodweUdpClient, "read_registers", side_effect=_read_from(store, work_mode=0)
+        ),
         patch.object(GoodweUdpClient, "write_register", side_effect=_write),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -2409,8 +2415,8 @@ async def test_no_window_forces_eco_and_shows_message(
         coordinator = hass.data[DOMAIN][entry.entry_id]
         plan = coordinator._plan_cheapest_hours()
         assert plan.windows == []
-        assert "24 hour scheduled eco mode" in plan.paragraphs
+        assert "24 hour self consumption mode" in plan.paragraphs
         writes.clear()
         await coordinator.async_set_cheapest_hours()
 
-    assert (47000, 3) in writes
+    assert (47000, 0) in writes

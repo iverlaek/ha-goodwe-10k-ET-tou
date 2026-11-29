@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.5";
+const CARD_VERSION = "2.6";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1012,7 +1012,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     }`;
     this._hintEl.className = "hint";
     const eco = this._optimized && !this._optimized.windows.length
-      ? " \u00b7 24 hour scheduled eco mode"
+      ? " \u00b7 24 hour self consumption mode"
       : "";
     this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}`;
   }
@@ -1428,7 +1428,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._currentSchedEl.textContent = this._formatWindowList(current);
     this._optSchedEl.textContent = optimized.length
       ? this._formatWindowList(optimized)
-      : "24 hour scheduled eco mode";
+      : "24 hour self consumption mode";
     this._currentCostEl.textContent = this._formatCost(this._costCurrent);
     this._optCostEl.textContent = this._formatCost(this._costOptimal);
     this._acceptEl.checked = this._accepted;

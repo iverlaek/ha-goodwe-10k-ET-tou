@@ -749,8 +749,8 @@ def test_build_plan_profile_changes_the_charge_sizing():
 
 
 
-def test_hold_keeps_the_battery_for_the_evening_peak():
-    """With a measured load the planner holds the battery instead of charging."""
+def test_no_trickle_charge_at_the_evening_peak():
+    """The battery covers the house; it is never held with a peak charge window."""
     start = dt.datetime(2026, 11, 16, 0, 0)
     prices = [0.05] * 68 + [0.45] * 4 + [0.05] * 24
     plan = optimizer.build_plan(
@@ -769,13 +769,10 @@ def test_hold_keeps_the_battery_for_the_evening_peak():
         export_min_spread=0.0,
         lang="nl",
     )
-    # The hold is a physical charge window at 1%: enough to stop the inverter
-    # from covering the house from the battery before the peak.
     holds = [w for w in plan.windows if w.mode == "charge" and w.power <= 2]
-    assert holds, "the battery is held with a trickle charge window"
+    assert not holds, "no 1% hold window at the expensive hours"
     assert any(w.mode == "discharge" for w in plan.windows)
-    assert any("vasthouden" in note for note in plan.notes)
-    assert any("goedkoper" in note for note in plan.notes)
+    assert not any("vasthouden" in note for note in plan.notes)
 
 
 def test_charge_decision_reports_the_euro_comparison():

@@ -1669,9 +1669,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         targets = [window_summary(number, after[number]) for number in WINDOWS]
         mapping = self._registers_for(after)
         if all(window.power == 0 for window in plan):
-            # No active windows means 24h ECO, so both apply buttons and auto
-            # recalc end in the same state as the no-window fallback.
-            mapping[WORK_MODE_REGISTER] = ECO_WORK_MODE
+            # No active windows: let the battery cover the house in general
+            # (self-consumption) mode instead of reserving it in ECO mode.
+            mapping[WORK_MODE_REGISTER] = GENERAL_WORK_MODE
         await self._logged(
             "set_windows",
             "set_windows",
@@ -2102,7 +2102,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                 )
         if not plan.windows:
-            plan.notes.insert(0, "24 hour scheduled eco mode")
+            plan.notes.insert(0, "24 hour self consumption mode")
         return plan
 
     def _remember_plan(self, plan: Plan) -> None:
@@ -2204,9 +2204,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         mapping = self._registers_for(after)
         mapping.update(self._export_registers(overrides))
         if not plan.windows:
-            # No window means ECO covers the whole day; keep the all-off windows
-            # so a stale charge window cannot survive, and force ECO work mode.
-            mapping[WORK_MODE_REGISTER] = ECO_WORK_MODE
+            # No window means self-consumption covers the whole day; keep the
+            # all-off windows so a stale charge window cannot survive.
+            mapping[WORK_MODE_REGISTER] = GENERAL_WORK_MODE
         if self.write_blocked:
             return plan
         # A manual "Set cheapest hours" has no reason of its own, so log the
