@@ -13,6 +13,18 @@ views:
     path: tou
     icon: mdi:battery-clock-outline
     cards:
+      # Daily and monthly savings: actual P1 import/export cost versus the same
+      # measured house load bought at the all-in Tibber price without a battery.
+      - type: custom:goodwe-tou-savings-card
+        title: Besparing met batterij
+        language: nl
+        import_entity: sensor.p1_meter_energy_import
+        export_entity: sensor.p1_meter_energy_export
+        usage_entity: sensor.house_consumption
+        price_entity: sensor.goodwe_time_of_use_stroomprijzen
+        fallback_price_entity: sensor.akkerv5_electricity_price
+        export_price_entity: sensor.average_electricity_price
+
       # What today has cost so far and what today is expected to cost in total,
       # based on the P1 meter and the measured consumption profile. It shows a
       # green check or red cross when a change to the four planner windows makes
