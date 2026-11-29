@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.4";
+const CARD_VERSION = "2.5";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -75,6 +75,7 @@ const LANGS = {
     apply: "write to inverter",
     applyOpt: "Apply settings",
     notProgrammed: "Not programmed with the optimal schedule",
+    programmed: "Programmed with the optimal schedule",
     spread: "min. spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
     batteryCost: "batt.verlies",
@@ -145,6 +146,7 @@ const LANGS = {
     apply: "write to inverter",
     applyOpt: "Apply settings",
     notProgrammed: "Not programmed with the optimal schedule",
+    programmed: "Programmed with the optimal schedule",
     spread: "min. spread",
     spreadTitle: "Minimum export spread over the purchase price, in cents per kWh. Change it and then click \u201cCalculate cheapest hours\u201d.",
     batteryCost: "batt. loss",
@@ -986,7 +988,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const differs = !!this._differs;
     opt.textContent = blocked
       ? "write is blocked"
-      : this._t(differs ? "applyOpt" : "notProgrammed");
+      : this._t(differs ? "applyOpt" : "programmed");
     opt.classList.toggle("primary", differs && !blocked);
     opt.disabled = blocked;
   }
@@ -1009,7 +1011,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._isToday() ? this._t("todaySuffix") : ""
     }`;
     this._hintEl.className = "hint";
-    this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}`;
+    const eco = this._optimized && !this._optimized.windows.length
+      ? " \u00b7 24 hour scheduled eco mode"
+      : "";
+    this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}`;
   }
 
   _renderAxis() {
@@ -1712,7 +1717,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._reasons = (response && response.reasons) || [];
         this._notes = (response && response.notes) || [];
         this._summary = (response && response.summary) || "";
-        // The optimum is a preview: the hand-editable rows keep their values.
+        // Keep the inverter snapshot for the comparison before the calculated
+        // plan replaces the editable rows. With no windows those rows go off
+        // and the hint says ECO covers the whole day.
         this._currentWindows = this._collectWindows();
         this._optimized = { windows };
         this._differs = this._compareWindows(this._currentWindows, windows);
@@ -1720,8 +1727,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._reason = "";
         this._costCurrent = this._estimateCost(this._currentWindows);
         this._costOptimal = this._estimateCost(windows);
-        this._renderCompare();
-        this._renderReasons();
+        this._applyPlan(windows);
+        this._dirty = true;
+        this._render();
       })
       .catch((err) => this._showError(err));
   }
@@ -1784,10 +1792,6 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _applyOptimized() {
     const windows = (this._optimized && this._optimized.windows) || [];
-    if (!windows.length) {
-      this._showError(this._t("calcFirst"));
-      return;
-    }
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
@@ -1848,7 +1852,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _showError(err) {
     if (!this._errorEl) return;
-    this._errorEl.textContent = (err && err.message) || this._t("actionFailed");
+    this._errorEl.textContent =
+      typeof err === "string" ? err : (err && err.message) || this._t("actionFailed");
     clearTimeout(this._errorTimer);
     this._errorTimer = setTimeout(() => {
       this._errorEl.textContent = "";

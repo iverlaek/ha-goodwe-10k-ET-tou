@@ -1667,10 +1667,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         after = dict(zip(WINDOWS, plan, strict=True))
         changes = window_changes(dict(self.data["windows"]), after)
         targets = [window_summary(number, after[number]) for number in WINDOWS]
+        mapping = self._registers_for(after)
+        if all(window.power == 0 for window in plan):
+            # No active windows means 24h ECO, so both apply buttons and auto
+            # recalc end in the same state as the no-window fallback.
+            mapping[WORK_MODE_REGISTER] = ECO_WORK_MODE
         await self._logged(
             "set_windows",
             "set_windows",
-            lambda: self._write_verified(self._registers_for(after)),
+            lambda: self._write_verified(mapping),
             changes=changes,
             windows=targets,
             reason=reason,

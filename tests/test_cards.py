@@ -158,9 +158,9 @@ def test_planner_card_has_side_by_side_planning_buttons() -> None:
     assert 'id="compare"' in text
     assert 'id="accept"' in text
     assert 'id="reason"' in text
-    # Calculation is a preview; only the explicit apply buttons write.
+    # Calculation fills the editable rows; only the apply buttons write to HA.
     assert "this._optimized = { windows };" in text
-    assert text.count("this._applyPlan(windows);") == 1
+    assert text.count("this._applyPlan(windows);") == 2
     assert "this._compareWindows(this._currentWindows, windows)" in text
     assert "this._estimateCost(this._currentWindows)" in text
     assert "this._estimateCost(windows)" in text
@@ -290,3 +290,9 @@ def test_planner_card_shows_eco_message_for_an_empty_optimum() -> None:
         'optimized.length\n      ? this._formatWindowList(optimized)\n'
         '      : "24 hour scheduled eco mode";'
     ) in text
+    assert '24 hour scheduled eco mode"' in text  # also in the hint above the rows
+    assert 'programmed: "Programmed with the optimal schedule"' in text
+    assert 'this._t(differs ? "applyOpt" : "programmed")' in text
+    # An empty optimum can be applied: no "calcFirst" guard in _applyOptimized.
+    apply_opt = text.split("_applyOptimized() {")[1].split("_applyChecks(")[0]
+    assert 'this._t("calcFirst")' not in apply_opt

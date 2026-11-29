@@ -309,6 +309,58 @@ async def test_set_windows_service_writes_a_whole_plan(
 
 
 @pytest.mark.asyncio
+async def test_set_windows_with_no_windows_switches_to_eco(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
+):
+    """Applying an empty optimum writes all-off windows plus 24h ECO."""
+    writes: list[tuple[int, int]] = []
+
+    def _write(register: int, value: int) -> None:
+        writes.append((register, value))
+        _write_to(store)(register, value)
+
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        writes.clear()
+
+        await hass.services.async_call(
+            DOMAIN, "set_windows", {"windows": []}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    assert (47000, 3) in writes
+    for number in range(1, 5):
+        assert (
+            hass.states.get(f"number.goodwe_time_of_use_window_{number}_power").state
+            == "0.0"
+        )
+
+    # The manual button sends four explicit off rows rather than an empty list.
+    writes.clear()
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write),
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_windows",
+            {
+                "windows": [
+                    {"start": "00:00", "stop": "00:00", "power": 0, "days": "none"}
+                ]
+                * 4
+            },
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    assert (47000, 3) in writes
+
+
+@pytest.mark.asyncio
 async def test_set_time_writes_single_register(
     hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
 ):
