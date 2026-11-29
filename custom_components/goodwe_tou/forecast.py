@@ -17,8 +17,8 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: Local hours during which tomorrow's data is published (13:00-15:00).
-TOMORROW_HOURS = (13, 14)
+#: Local hour from which tomorrow's published data stays visible (13:00 onward).
+TOMORROW_HOUR = 13
 #: Absolute error of 100% for each metric's normalisation scale.
 METRIC_SCALES = {"cloud": 100.0, "uv": 10.0, "rain": 5.0, "pv_kwh": 2.0}
 #: Source preference when two sources have the same accuracy.
@@ -26,8 +26,8 @@ SOURCE_ORDER = ("meteo", "solcast", "solar")
 
 
 def tomorrow_available(now: dt.datetime) -> bool:
-    """Whether tomorrow's slots are published at ``now`` (local 13:00-15:00)."""
-    return now.hour in TOMORROW_HOURS
+    """Whether tomorrow's slots are published at ``now`` (local 13:00 onward)."""
+    return now.hour >= TOMORROW_HOUR
 
 
 def _moment(value: Any) -> dt.datetime | None:

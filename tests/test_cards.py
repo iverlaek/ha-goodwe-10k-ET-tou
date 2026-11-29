@@ -281,3 +281,12 @@ def test_planner_card_shows_write_is_blocked() -> None:
     assert 'blocked ? "write is blocked"' in text
     assert 'manual.disabled = blocked' in text
     assert 'opt.disabled = blocked' in text
+
+
+def test_planner_card_shows_eco_message_for_an_empty_optimum() -> None:
+    """An empty calculation says why in the comparison, not only in the notes."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert (
+        'optimized.length\n      ? this._formatWindowList(optimized)\n'
+        '      : "24 hour scheduled eco mode";'
+    ) in text

@@ -24,8 +24,15 @@ def _record(source, metric, time, predicted, actual):
 # -- tomorrow gate and slot visibility ---------------------------------------
 
 
-def test_tomorrow_gate_is_the_local_afternoon_only():
-    for hour, expected in ((12, False), (13, True), (14, True), (15, False)):
+def test_tomorrow_gate_stays_open_after_publication():
+    for hour, expected in (
+        (0, False),
+        (12, False),
+        (13, True),
+        (14, True),
+        (15, True),
+        (23, True),
+    ):
         assert forecast.tomorrow_available(NOW.replace(hour=hour)) is expected
     # The gate uses local hour as given; it never converts an aware datetime.
     aware = dt.datetime(2026, 11, 29, 13, tzinfo=dt.UTC)
@@ -50,6 +57,7 @@ def test_visible_slots_hide_future_days_until_the_gate():
         {"time": start, "price": 2.0},
     ]
     assert len(forecast.visible_slots(slots, NOW.replace(hour=13))) == 4
+    assert len(forecast.visible_slots(slots, NOW.replace(hour=23))) == 4
 
 
 # -- scoring -----------------------------------------------------------------
