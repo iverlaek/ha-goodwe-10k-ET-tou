@@ -27,7 +27,7 @@ views:
         all_in_price_entity: sensor.goodwe_time_of_use_stroomprijzen
         all_in_average_entity: sensor.akkerv5_electricity_price
         profile_entity: sensor.goodwe_time_of_use_verbruiksprofiel
-        soc_entity: sensor.battery_state_of_charge
+        soc_entity: sensor.goodwe_effective_soc
         capacity_kwh: 24
         min_soc: 20
         charge_kw: 6
@@ -35,7 +35,7 @@ views:
 
       - type: custom:goodwe-tou-card
         title: GoodWe Time-of-Use
-        soc_entity: sensor.battery_state_of_charge
+        soc_entity: sensor.goodwe_effective_soc
         hours_back: 24
 
       # Battery state of charge over the last two days. A built-in card, so no
@@ -44,7 +44,10 @@ views:
         title: Batterij SOC
         hours_to_show: 48
         entities:
+          - entity: sensor.goodwe_effective_soc
+            name: Effectieve SOC
           - entity: sensor.battery_state_of_charge
+            name: Gerapporteerde SOC
 
       - type: custom:goodwe-tou-planner-card
         title: Laadplanning
@@ -59,7 +62,7 @@ views:
         title: GoodWe vermogen
         grid_entity: sensor.meter_active_power_total
         invert_grid: false
-        soc_entity: sensor.battery_state_of_charge
+        soc_entity: sensor.goodwe_effective_soc
         min_temp_entity: sensor.battery_min_cell_temperature
         max_temp_entity: sensor.battery_max_cell_temperature
         min_volt_entity: sensor.battery_min_cell_voltage
@@ -99,7 +102,7 @@ views:
         grid_power_entity: sensor.meter_active_power_total
         invert_grid_power: false
         forecast_entity: sensor.power_production_now
-        battery_soc_entity: sensor.battery_state_of_charge
+        battery_soc_entity: sensor.goodwe_effective_soc
         battery_power_entity: sensor.battery_power
         invert_battery_power: true
         battery_capacity: 24
@@ -276,7 +279,10 @@ views:
           - entity: switch.goodwe_time_of_use_eco_mode
             name: ECO mode (Time-of-Use active)
           - entity: sensor.goodwe_time_of_use_laagste_celspanning
+          - entity: sensor.goodwe_effective_soc
+            name: Effectieve SOC
           - entity: sensor.battery_state_of_charge
+            name: Gerapporteerde SOC
           - entity: sensor.battery_power
           - entity: sensor.average_electricity_price
           - entity: sensor.energy_production_today_remaining

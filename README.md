@@ -666,9 +666,11 @@ last 20% of the charge curve is slow, so the longer window is needed to finish,
 and those hours are still among the cheapest. The inverter's reported SoC is
 left untouched: when it is optimistic, configure a separate SOC entity (for
 example `sensor.goodwe_adjusted_soc`) in the integration options and the planner
-uses that value instead. The fourth battery mode in the planner is zero-power
-**self consumption** (general mode on the inverter); the other three are charge,
-discharge and a manual 1% pause.
+uses that value instead. The dashboard's planning and status cards use the same
+separate entity; the history graph labels the inverter value as reported. The
+fourth battery mode in the planner is zero-power **self consumption** (general
+mode on the inverter); the other three are charge, discharge and a manual 1%
+pause.
 
 The plan notes and the activity log state the outcome in euros, for example
 "charging is expected to save €0.52: €4.44 instead of €4.96", so you can see
