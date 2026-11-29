@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.2.0";
+const CARD_VERSION = "2.3";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -563,6 +563,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     return !!state && state.state === "on";
   }
 
+  _writeBlocked() {
+    const state = this._state(this._entity("switch", "block_write"));
+    return !!state && state.state === "on";
+  }
+
   _dynamicIndex() {
     return this._dynamicEnabled() ? MAX_WINDOWS - 1 : -1;
   }
@@ -969,11 +974,21 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderApplyButtons() {
-    const opt = this.shadowRoot && this.shadowRoot.querySelector("#apply_opt");
+    const root = this.shadowRoot;
+    const opt = root && root.querySelector("#apply_opt");
     if (!opt) return;
+    const blocked = this._writeBlocked();
+    const manual = root.querySelector("#apply");
+    if (manual) {
+      manual.textContent = blocked ? "write is blocked" : this._t("apply");
+      manual.disabled = blocked;
+    }
     const differs = !!this._differs;
-    opt.textContent = this._t(differs ? "applyOpt" : "notProgrammed");
-    opt.classList.toggle("primary", differs);
+    opt.textContent = blocked
+      ? "write is blocked"
+      : this._t(differs ? "applyOpt" : "notProgrammed");
+    opt.classList.toggle("primary", differs && !blocked);
+    opt.disabled = blocked;
   }
 
   _renderWeek() {

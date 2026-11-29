@@ -379,6 +379,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.auto_replan_enabled: bool = bool(
             entry.options.get(CONF_AUTO_REPLAN, DEFAULT_AUTO_REPLAN)
         )
+        #: Per-instance write block, driven by the restored block_write switch.
+        self.write_blocked: bool = False
         #: Optional Tibber price coordinator backing the price sensor.
         self.price_coordinator: TibberPriceCoordinator | None = None
         #: Writes that failed and are waiting to be re-sent (see
@@ -1360,6 +1362,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         :data:`_APPLY_ATTEMPTS` times. Returns how many sends were needed (``1``
         when it stuck immediately); the caller logs that as the retry count.
         """
+        if self.write_blocked:
+            return 0
         last: dict[str, Any] | None = None
         last_error: Exception | None = None
         for attempt in range(1, _APPLY_ATTEMPTS + 1):
@@ -1941,11 +1945,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         source = overrides.get(CONF_PRICE_SOURCE) or self._option(
             CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE
         )
-        if source == PRICE_SOURCE_TIBBER:
-            return self._tibber_slots()
         entity = overrides.get(CONF_PRICE_ENTITY) or self._option(
             CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY
         )
+        if source == PRICE_SOURCE_TIBBER:
+            try:
+                return self._tibber_slots()
+            except HomeAssistantError:
+                # Tibber missing/empty still leaves the ENTSO-e price entity usable.
+                return self._price_slots(entity)
         return self._price_slots(entity)
 
     def _float_state(self, entity_id: str, default: float) -> float:
@@ -2088,6 +2096,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         base_temp=self._degree_base_c(),
                     )
                 )
+        if not plan.windows:
+            plan.notes.insert(0, "24 hour scheduled eco mode")
         return plan
 
     def _remember_plan(self, plan: Plan) -> None:
@@ -2188,6 +2198,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # quarter-hour re-check sees the difference and sends the plan again.
         mapping = self._registers_for(after)
         mapping.update(self._export_registers(overrides))
+        if not plan.windows:
+            # No window means ECO covers the whole day; keep the all-off windows
+            # so a stale charge window cannot survive, and force ECO work mode.
+            mapping[WORK_MODE_REGISTER] = ECO_WORK_MODE
+        if self.write_blocked:
+            return plan
         # A manual "Set cheapest hours" has no reason of its own, so log the
         # plan's explanation. That is where the battery-cost and export-spread
         # calculation lives, and it makes the activity log show why the windows

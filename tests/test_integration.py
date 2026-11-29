@@ -36,6 +36,7 @@ from custom_components.goodwe_tou.const import (
     CONF_RECHECK_MINUTES,
     CONF_STANDBY_KW,
     CONF_TEMP_COEFF,
+    CONF_TIBBER_HOME,
     CONF_TIBBER_PRICES,
     CONF_WINDOW_POWER,
     DOMAIN,
@@ -2247,3 +2248,117 @@ async def test_profile_can_be_disabled(
     coordinator = hass.data[DOMAIN][entry.entry_id]
     assert coordinator._load_profile_sequence() is None
     assert coordinator.profile_summary()["enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_block_write_switch_stops_manual_and_auto_writes(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
+):
+    """The restored block_write switch gates every inverter write."""
+    now = dt.datetime.now(dt.UTC).astimezone()
+    base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+    prices = [
+        {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
+        for i in range(96)
+    ]
+    hass.states.async_set(
+        "sensor.average_electricity_price", "0.1", {"prices": prices}
+    )
+    hass.states.async_set("sensor.battery_state_of_charge", "50")
+    hass.states.async_set("sensor.energy_production_today_remaining", "0")
+
+    writes: list[tuple[int, int]] = []
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write_to(store)),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        switch = hass.states.get("switch.goodwe_time_of_use_block_write")
+        assert switch is not None and switch.state == "off"
+
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": "switch.goodwe_time_of_use_block_write"},
+            blocking=True,
+        )
+        writes.clear()
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        await coordinator.async_set_cheapest_hours()
+        await coordinator.async_auto_replan(force=True)
+
+    assert writes == []
+    assert hass.states.get("switch.goodwe_time_of_use_block_write").state == "on"
+
+
+@pytest.mark.asyncio
+async def test_tibber_falls_back_to_entso_prices(hass: HomeAssistant, store: list[int]):
+    """A missing Tibber service must not hide usable ENTSO-e prices."""
+    now = dt.datetime.now(dt.UTC).astimezone()
+    base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+    prices = [
+        {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
+        for i in range(96)
+    ]
+    hass.states.async_set(
+        "sensor.average_electricity_price", "0.1", {"prices": prices}
+    )
+    hass.states.async_set("sensor.battery_state_of_charge", "50")
+    hass.states.async_set("sensor.energy_production_today_remaining", "0")
+    entry = _entry_with_options(
+        hass,
+        **{
+            CONF_PRICE_SOURCE: "tibber",
+            CONF_TIBBER_PRICES: True,
+            CONF_TIBBER_HOME: "akkerv5",
+        },
+    )
+    with patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        response = await hass.services.async_call(
+            DOMAIN, "calculate_cheapest_hours", {}, blocking=True, return_response=True
+        )
+
+    assert response["windows"]
+    assert "tibber" not in str(response.get("error", "")).lower()
+
+
+@pytest.mark.asyncio
+async def test_no_window_forces_eco_and_shows_message(
+    hass: HomeAssistant, store: list[int]
+):
+    """No planned window means 24h ECO, with the exact message in the plan."""
+    now = dt.datetime.now(dt.UTC).astimezone()
+    base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+    prices = [
+        {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
+        for i in range(96)
+    ]
+    hass.states.async_set(
+        "sensor.average_electricity_price", "0.1", {"prices": prices}
+    )
+    hass.states.async_set("sensor.battery_state_of_charge", "50")
+    hass.states.async_set("sensor.energy_production_today_remaining", "0")
+    entry = _entry_with_options(
+        hass, **{CONF_CHARGE_WINDOWS: 0, CONF_DISCHARGE_WINDOWS: 0}
+    )
+    writes: list[tuple[int, int]] = []
+
+    def _write(register: int, value: int) -> None:
+        writes.append((register, value))
+        _write_to(store)(register, value)
+
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        plan = coordinator._plan_cheapest_hours()
+        assert plan.windows == []
+        assert "24 hour scheduled eco mode" in plan.paragraphs
+        writes.clear()
+        await coordinator.async_set_cheapest_hours()
+
+    assert (47000, 3) in writes

@@ -271,3 +271,13 @@ def test_cost_card_shows_large_battery_and_grid_direction_symbols() -> None:
     # Named placeholders in the translations are filled in by _t().
     assert "value.replace(/\\{(\\w+)\\}/g" in text
     assert "usedSub.textContent" in text
+
+
+def test_planner_card_shows_write_is_blocked() -> None:
+    """The restored block_write switch relabels and disables both write buttons."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert '_writeBlocked()' in text
+    assert '_entity("switch", "block_write")' in text
+    assert 'blocked ? "write is blocked"' in text
+    assert 'manual.disabled = blocked' in text
+    assert 'opt.disabled = blocked' in text

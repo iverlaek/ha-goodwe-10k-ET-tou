@@ -33,6 +33,7 @@
 - **Trust metric:** weighted MAE blend per source, weighting recent days and solar-relevant hours more heavily.
 - **Solar sources:** score both Solcast and `forecast_solar`; trust decides which one the optimizer uses.
 - **Writes:** for now, manual apply only after a preview. The 15-minute recalculation stays a preview/toggle; automatic writes are a later change. Every deviation from the plan must be logged with a human-readable reason, e.g. “house consumed more than expected” or “predicted sunshine did not reach the house”.
+- **Superseded 2026-11-29:** the 15-minute recalculation must also write to the inverter, but only when the local “block write to inverter” setting is off. See the next-iteration note below; the read → write → validated read check, single-manager rule, charging-off rule and readable deviation logging still apply.
 - **Chart markers:** charge source only — purple = grid charge, green = solar charge, neutral = no charge or discharge. The target is the planner's whole-day `.band` bar, which already has the small vertical current-time line on today.
 
 ## UI requirements
@@ -71,7 +72,7 @@ The user's numbering is kept, including the missing step 6.
 
 ## Implementation notes from the current code
 
-- `goodwe_tou.calculate_cheapest_hours` already returns a preview and does not write; `goodwe_tou.set_cheapest_hours` is the verified write path. Keep that split for “manual apply only after preview”.
+- `goodwe_tou.calculate_cheapest_hours` already returns a preview and does not write; `goodwe_tou.set_cheapest_hours` is the verified write path. Keep that split for “manual apply only after preview”. **Superseded 2026-11-29:** the 15-minute recalculation must now use the same validated write path, gated by the block-write setting; see the next-iteration note.
 - `_price_slots` already understands `prices`, `prices_today + prices_tomorrow`, and `raw_today + raw_tomorrow`. The new work is the 13:00–15:00 availability gate and the defined/predicted label, not a new price parser.
 - `_weather_now()` currently reads only temperature, humidity and wind speed. `cloud_coverage` is available on the weather entity but unused; `weather.get_forecasts` supplies the hourly cloud/UV/precipitation series the Meteogram card shows. That is the hook for the meteo input.
 - The optimizer's PV input is a note/discount only (`pv_entity × pv_factor`). Rain, radar and forecast scoring do not exist yet and must be added as new inputs.
@@ -94,10 +95,25 @@ The user's numbering is kept, including the missing step 6.
 3. Tomorrow stays *predicted* after it appears; only today is *defined*.
 4. Trust is a weighted MAE blend, with recent days and solar-relevant hours weighted more heavily.
 5. Score both Solcast and `forecast_solar`; let trust pick the better source.
-6. Writes stay manual after preview; automatic 15-minute writes are later. Every deviation must be logged with a readable reason.
+6. Writes stay manual after preview; automatic 15-minute writes are later. Every deviation must be logged with a readable reason. **Superseded 2026-11-29:** see the next-iteration note — automatic 15-minute writes are required when the block-write setting is off.
 7. Markers cover charge source only: purple grid, green solar, neutral otherwise.
 
 ## Remaining implementation detail
 
 - Solcast currently exists on `.55` but not `.20`. Decide whether to install/configure Solcast on `.20` or read the `.55` Solcast values read-only over HA's API before the scoring work starts.
 - The authoritative price entity for the availability gate still needs to be fixed in code: `sensor.goodwe_time_of_use_stroomprijzen` already carries quarter-hour slots, while Akkerv5/Tibber/ENTSO-e/Nordpool entities are also present.
+
+## Next-iteration note — 2026-11-29
+
+Every iteration must ship as a new version: bump the manifest and cards from `2.2.0` to `2.3`, deploy to `.20.112`, verify, and publish a release. Do not change an already-deployed version in place. **Drop the last digit from now on:** use two-part versions `2.3` / `v2.3` in the manifest, `CARD_VERSION`, resource cache-bust URLs, tag and release title — not `2.3.0` / `v2.3.0`.
+
+1. **Auto recalc writes, unless blocked.** Add a per-HA-instance **block write to inverter** setting. With it off, the 15-minute recalculation registers its optimum on the inverter through the validated read → write → validated read path (`✓ ✓ ✓`). With it on, no writes happen at all — neither auto recalc nor the manual write button — and the write button shows the exact text `write is blocked` instead of `write to inverter`. This lets the user choose the single writer (for example `.20` unblocked, `.55` blocked) and prevents two HA instances writing at once. Charging stays off, deviations stay logged, and the old “manual apply only after preview” decision is superseded.
+2. **Proxy write allow-list.** Add a configurable option to the `ha_inverter_proxy` server for the IP address(es) allowed to write. If more than one address is entered, generate a warning that multiple write clients are configured; do not silently accept multiple writers. This is the server-side guard and complements the block-write setting above.
+3. **Accepted.** The previous explanation stands: until item 1 is implemented, auto recalc still does not write; `.55.112` stays passive; and `capacity_kwh` is nominal (`30` for a 3 × 10 kWh pack with a 20% floor = 24 kWh usable).
+4. **Instellingen button size.** The earlier 75%-of-current target is still too big. Reduce the two blue buttons (**Apply settings** and **revert settings**) much further — target about 25% of their current rendered size — while keeping them tappable; if that is too small to tap, use the smallest tappable size. Labels/actions stay as specified, including `write is blocked` when writes are blocked.
+5. **Log tab order.** Move the `logboek` (**Show log**) tab to the last position on `.20.112`, after `planning`. Current order is `tou, instellingen, goodwe-tou-diagnostics, weer-radar, zon-vertrouwen, logboek, meteogram, accu, herberekening, planning`; target order, with items 6 and 7 applied, is `tou, planning, instellingen, goodwe-tou-diagnostics, weer-radar, meteogram, accu, herberekening, logboek`. Save via the WebSocket `lovelace/config/save` flow with a rollback JSON first.
+6. **Combine Zon & vertrouwen with Weer & radar.** Merge the `zon-vertrouwen` tab's solar and trust/accuracy cards into the `weer-radar` tab and remove the separate `zon-vertrouwen` view. Keep the existing Buienradar card there; the result is one tab with path `weer-radar`. This is why the target order in item 5 no longer lists `zon-vertrouwen`.
+7. **Planning tab position.** Make `planning` the second tab, immediately after `tou`. This supersedes the earlier instruction that `Instellingen` was the second tab; `instellingen` moves to third. Item 5's target order already reflects this.
+8. **No-window fallback.** When the optimizer produces no planned window, switch the inverter to ECO mode instead of leaving an empty/all-off TOU schedule, and show the exact message `24 hour scheduled eco mode` in the plan/message shown to the user. This applies to manual apply and to auto recalc, but still respects the block-write setting: if writes are blocked, show the message without writing. Charging stays off.
+9. **Instellingen layout.** Put the explanation markdown on the **right** and the **Condities** entities card on the **left** of the page. Move the two blue buttons out of their separate right-hand card and directly below the conditions, inside that same left card/column area (beneath the four entity rows).
+10. **Price-source fallback.** Clicking **Calculate optimal prices** currently shows `the tibber prices have not been published`, which is wrong while ENTSO-e prices are available. If the Tibber integration is missing, unavailable, or has no prices, fall back automatically to the ENTSO-e price entity (for example `sensor.average_electricity_price`, exposed as `sensor.goodwe_time_of_use_stroomprijzen`) and calculate normally. Only show a not-published message when no usable price source exists. This relates to the authoritative price-entity note above.
