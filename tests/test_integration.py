@@ -144,6 +144,7 @@ async def test_setup_creates_entities(
     assert "button.goodwe_time_of_use_read_from_inverter" in ids
     assert "button.goodwe_time_of_use_apply_to_inverter" in ids
     assert "button.goodwe_time_of_use_set_cheapest_hours" in ids
+    assert "button.goodwe_time_of_use_remove_schedule" in ids
     assert "button.goodwe_time_of_use_manual_charge" in ids
     assert "button.goodwe_time_of_use_manual_discharge" in ids
 
@@ -1433,6 +1434,67 @@ async def test_manual_override_button_pauses_the_automation(
         "sensor.goodwe_time_of_use_activity_log"
     ).attributes["entries"][0]
     assert latest["action"] == "mode"
+
+
+@pytest.mark.asyncio
+async def test_remove_schedule_button_clears_today_and_tomorrow(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
+):
+    """The manual handoff empties the inverter plan and the staged tomorrow."""
+
+    mode = {"value": 3}
+
+    def _read(offset: int, count: int):
+        if offset == 47000:
+            return [mode["value"]]
+        if offset == 47509:
+            return [1, 10000]
+        if offset == 37022:
+            return [3300, 3300]
+        if offset == BASE:
+            return list(store)
+        raise AssertionError(f"unexpected read at {offset}")
+
+    def _write(register: int, value: int) -> None:
+        writes.append((register, value))
+        if register == 47000:
+            mode["value"] = value
+        _write_to(store)(register, value)
+
+    writes: list[tuple[int, int]] = []
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        await coordinator.async_stage_tomorrow(
+            [{"start": "02:00", "stop": "05:00", "power": -80}], reason="old plan"
+        )
+        writes.clear()
+
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": "button.goodwe_time_of_use_remove_schedule"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    assert (47000, 0) in writes  # general work mode
+    for register in (47517, 47521, 47525, 47529):
+        assert (register, 0) in writes  # all four window powers cleared
+    assert coordinator.auto_replan_enabled is False
+    assert coordinator._plan["tomorrow"]["windows"] == []
+    assert hass.states.get("switch.goodwe_time_of_use_eco_mode").state == "off"
+
+    entries = hass.states.get(
+        "sensor.goodwe_time_of_use_activity_log"
+    ).attributes["entries"]
+    assert entries[0]["action"] == "mode"
+    assert entries[1]["action"] == "set_windows"
+    assert entries[1]["reason"] == "24 hour self consumption mode"
 
 
 @pytest.mark.asyncio

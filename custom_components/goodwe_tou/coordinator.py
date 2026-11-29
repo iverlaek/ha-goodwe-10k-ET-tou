@@ -1799,6 +1799,22 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             reason=self._t("log.manual_override"),
         )
 
+    async def async_remove_schedule(self) -> None:
+        """Leave Time-of-Use entirely and hand control back to the user.
+
+        Pauses the re-check, empties tomorrow's staged plan so the 23:59 job
+        cannot re-arm it, and writes four empty windows through the validated
+        path. An empty plan also sets general work mode, so the battery covers
+        the house load until Auto/ECO mode is pressed again.
+        """
+        reason = "24 hour self consumption mode"
+        self.auto_replan_enabled = False
+        self._cancel_plan_retries()
+        await self.async_stage_tomorrow([], reason=reason)
+        await self.async_set_windows([], reason=reason)
+        if not self.write_blocked:
+            self._record("mode", reason=self._t("log.remove_schedule"))
+
     def _manual_window(self) -> int:
         """The window the manual charge/discharge buttons flip."""
         value = int(self._option(CONF_MANUAL_WINDOW, DEFAULT_MANUAL_WINDOW))

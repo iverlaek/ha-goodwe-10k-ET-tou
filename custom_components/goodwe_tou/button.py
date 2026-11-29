@@ -25,6 +25,7 @@ async def async_setup_entry(
             TouCheapestHoursButton(coordinator),
             TouAutoEcoButton(coordinator),
             TouManualOverrideButton(coordinator),
+            TouRemoveScheduleButton(coordinator),
             TouManualChargeButton(coordinator),
             TouManualDischargeButton(coordinator),
         ]
@@ -114,6 +115,23 @@ class TouManualOverrideButton(GoodweTouEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_set_manual_override()
+
+
+class TouRemoveScheduleButton(GoodweTouEntity, ButtonEntity):
+    """Clear every window and leave the inverter in manual/general mode."""
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "remove_schedule",
+            coordinator._t("entity.remove_schedule"),
+            "mdi:calendar-remove",
+            domain="button",
+            object_id="remove_schedule",
+        )
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_remove_schedule()
 
 
 class TouManualChargeButton(GoodweTouEntity, ButtonEntity):

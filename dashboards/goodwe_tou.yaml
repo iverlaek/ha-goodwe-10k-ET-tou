@@ -271,6 +271,8 @@ views:
             name: Auto/ECO Mode (automatisch)
           - entity: button.goodwe_time_of_use_manual_override
             name: Manual override (pauzeer automatisering)
+          - entity: button.goodwe_time_of_use_remove_schedule
+            name: Verwijder schema (handmatig / algemeen)
           - entity: switch.goodwe_time_of_use_eco_mode
             name: ECO mode (Time-of-Use active)
           - entity: sensor.goodwe_time_of_use_laagste_celspanning

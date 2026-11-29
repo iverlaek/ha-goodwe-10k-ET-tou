@@ -216,6 +216,7 @@ With the default device name the entities are:
 | `button.goodwe_time_of_use_set_cheapest_hours` | Plan + apply the cheapest hours |
 | `button.goodwe_time_of_use_auto_eco_mode` | Resume the automation (ECO + re-check on) |
 | `button.goodwe_time_of_use_manual_override` | Pause the automation, keep the windows |
+| `button.goodwe_time_of_use_remove_schedule` | Clear the schedule and leave the inverter in general/manual mode (verified) |
 | `button.goodwe_time_of_use_manual_charge` | Make the manual window charge now |
 | `button.goodwe_time_of_use_manual_discharge` | Make the manual window discharge now |
 | `sensor.goodwe_time_of_use_activity_log` | Activity log: number of writes, newest entries as attributes |
@@ -264,6 +265,16 @@ the automatic re-check, so the next quarter-hour cannot undo your choice; pick
 
 On the dashboard they only appear while the automation is paused. See the
 [manual buttons](#manual-charge--discharge-buttons) example below.
+
+### Removing the schedule
+
+`button.goodwe_time_of_use_remove_schedule` is the full manual handoff. It pauses
+the automatic re-check, empties tomorrow's staged plan so the 23:59 swap cannot
+re-arm it, and writes four empty windows through the validated path. An empty
+plan also sets `work_mode = 0` (general), so the battery covers the house load
+until **Auto/ECO mode** is pressed again. The write respects the block-write
+setting; when writing is blocked, the HA-side pause and staging still happen and
+the activity log records that nothing was sent.
 
 ## The bundled card
 
@@ -1200,6 +1211,8 @@ views:
             name: Auto/ECO Mode (automatisch)
           - entity: button.goodwe_time_of_use_manual_override
             name: Manual override (pauzeer automatisering)
+          - entity: button.goodwe_time_of_use_remove_schedule
+            name: Verwijder schema (handmatig / algemeen)
           - entity: switch.goodwe_time_of_use_eco_mode
             name: ECO mode (Time-of-Use active)
           - entity: sensor.goodwe_time_of_use_laagste_celspanning

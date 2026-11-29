@@ -67,6 +67,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "entity.cheapest_hours": "Optimale prijzen berekenen",
         "entity.auto_eco": "Auto/ECO-modus",
         "entity.manual_override": "Handmatige override",
+        "entity.remove_schedule": "Verwijder schema (handmatig)",
         "entity.manual_charge": "Handmatig laden",
         "entity.manual_discharge": "Handmatig ontladen",
         # -- days and modes ------------------------------------------------
@@ -207,6 +208,11 @@ CATALOG: dict[str, dict[str, str]] = {
             "vensters op de omvormer blijven staan; kies Auto/ECO-modus om de "
             "automatisering te hervatten."
         ),
+        "log.remove_schedule": (
+            "Schema verwijderd: geen vensters, algemene modus. De batterij dekt "
+            "het huisverbruik; kies Auto/ECO-modus om de automatisering te "
+            "hervatten."
+        ),
         "log.guard": (
             "Automatisering gestopt: laagste celspanning {voltage} mV is onder de "
             "drempel van {threshold} mV. Laad de batterij bij via de SEMS/SolarGo "
@@ -276,6 +282,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "entity.cheapest_hours": "Set cheapest hours",
         "entity.auto_eco": "Auto/ECO mode",
         "entity.manual_override": "Manual override",
+        "entity.remove_schedule": "Remove schedule (manual)",
         "entity.manual_charge": "Manual charge",
         "entity.manual_discharge": "Manual discharge",
         # -- days and modes ------------------------------------------------
@@ -408,6 +415,10 @@ CATALOG: dict[str, dict[str, str]] = {
             "Manual override: automatic re-check paused. The windows on the "
             "inverter stay as they are; pick Auto/ECO mode to resume the "
             "automation."
+        ),
+        "log.remove_schedule": (
+            "Schedule removed: no windows, general mode. The battery covers "
+            "the house load; pick Auto/ECO mode to resume the automation."
         ),
         "log.guard": (
             "Automation stopped: the lowest cell voltage {voltage} mV is below "
