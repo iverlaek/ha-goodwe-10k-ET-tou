@@ -18,6 +18,22 @@ def _slots(start: dt.datetime, count: int, step_minutes: int = 15):
     ]
 
 
+def test_cost_horizon_runs_through_tomorrow_midnight():
+    """The 15-minute re-check prices today *and* tomorrow's staged windows."""
+    start = dt.datetime(2026, 11, 16, 0, 0, tzinfo=dt.UTC)
+    slots = _slots(start, 192)
+    window = optimizer.TouWindow(
+        start=dt.time(0, 0), stop=dt.time(23, 59), mode="charge", power=100
+    )
+    today_end = start + dt.timedelta(days=1)
+    both = optimizer.windows_cost([window], slots, start, battery_cost_per_kwh=0.0)
+    today = optimizer.windows_cost(
+        [window], slots, start, battery_cost_per_kwh=0.0, end=today_end
+    )
+    assert optimizer.horizon_end(start).date() == start.date() + dt.timedelta(days=1)
+    assert both > today
+
+
 def test_slots_from_prices_parses_and_skips_bad_items():
     slots = optimizer.slots_from_prices(
         [
@@ -749,8 +765,8 @@ def test_build_plan_profile_changes_the_charge_sizing():
 
 
 
-def test_no_trickle_charge_at_the_evening_peak():
-    """The battery covers the house; it is never held with a peak charge window."""
+def test_pause_keeps_the_battery_for_the_evening_peak():
+    """A 1% trickle charge stands in for a battery pause before the peak."""
     start = dt.datetime(2026, 11, 16, 0, 0)
     prices = [0.05] * 68 + [0.45] * 4 + [0.05] * 24
     plan = optimizer.build_plan(
@@ -770,9 +786,9 @@ def test_no_trickle_charge_at_the_evening_peak():
         lang="nl",
     )
     holds = [w for w in plan.windows if w.mode == "charge" and w.power <= 2]
-    assert not holds, "no 1% hold window at the expensive hours"
+    assert holds, "the battery is paused with a trickle charge window"
     assert any(w.mode == "discharge" for w in plan.windows)
-    assert not any("vasthouden" in note for note in plan.notes)
+    assert any("vasthouden" in note for note in plan.notes)
 
 
 def test_charge_decision_reports_the_euro_comparison():

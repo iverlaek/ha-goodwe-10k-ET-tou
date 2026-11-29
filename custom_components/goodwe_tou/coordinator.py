@@ -152,8 +152,10 @@ from .profile import (
 )
 from .optimizer import (
     Plan,
+    PlanReason,
     build_plan,
     forecast_soc,
+    horizon_end,
     plan_registers,
     slots_from_prices,
     windows_cost,
@@ -211,6 +213,15 @@ def window_to_dict(window: TouWindow) -> dict[str, Any]:
         "mode": window.mode,
         "enabled": window.enabled,
     }
+
+
+def _as_time(value: Any) -> dt.time:
+    """Accept both service strings (``HH:MM``) and entity times."""
+    if isinstance(value, dt.datetime):
+        return value.time()
+    if isinstance(value, dt.time):
+        return value
+    return dt.time.fromisoformat(str(value)[:5])
 
 
 def _as_float(value: Any) -> float | None:
@@ -1653,12 +1664,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         passes the plan summary, including the battery-cost and export-spread
         calculation); it is stored in the activity log.
         """
+        if self.write_blocked:
+            self._record(
+                "guard", result="error", reason="Write blocked: nothing sent"
+            )
+            self._publish(self.data)
+            return
         plan: list[TouWindow] = []
         for item in windows:
             plan.append(
                 TouWindow.from_signed_power(
-                    start=item["start"],
-                    stop=item["stop"],
+                    start=_as_time(item["start"]),
+                    stop=_as_time(item["stop"]),
                     signed_power=int(item["power"]),
                     days=str(item.get("days") or "all"),
                 )
@@ -2020,26 +2037,62 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         load_profile = self._load_profile_sequence()
 
         now = dt.datetime.now(dt.UTC).astimezone()
-        plan = build_plan(
-            slots,
-            now,
-            soc=soc,
-            capacity_kwh=capacity_kwh,
-            charge_power_kw=charge_kw,
-            discharge_power_kw=discharge_kw,
-            target_soc=target_soc,
-            min_soc=min_soc,
-            pv_credit_kwh=pv_remaining * pv_factor,
-            standby_kw=standby_kw,
-            load_profile=load_profile,
-            export_hours=None if export_hours is None else float(export_hours),
-            export_min_spread=export_min_spread,
-            rte=rte,
-            battery_cost_per_kwh=battery_cost_per_kwh,
-            charge_windows=charge_windows,
-            discharge_windows=discharge_windows,
-            power_percent=window_power,
-            lang=self.language,
+        tomorrow_start = (now + dt.timedelta(days=1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        limit = horizon_end(now)
+
+        def build(window_slots, moment, current_soc, end):
+            return build_plan(
+                window_slots,
+                moment,
+                soc=current_soc,
+                capacity_kwh=capacity_kwh,
+                charge_power_kw=charge_kw,
+                discharge_power_kw=discharge_kw,
+                target_soc=target_soc,
+                min_soc=min_soc,
+                pv_credit_kwh=pv_remaining * pv_factor,
+                standby_kw=standby_kw,
+                load_profile=load_profile,
+                export_hours=None if export_hours is None else float(export_hours),
+                export_min_spread=export_min_spread,
+                rte=rte,
+                battery_cost_per_kwh=battery_cost_per_kwh,
+                charge_windows=charge_windows,
+                discharge_windows=discharge_windows,
+                power_percent=window_power,
+                lang=self.language,
+                end=end,
+            )
+
+        # One optimisation over the whole published horizon (now to tomorrow's
+        # midnight), split into the two columns the user can edit. Charging today
+        # is judged against tomorrow's prices too, and the 15-minute re-check
+        # keeps both columns on the minimum-cost line.
+        full = build(slots, now, soc, limit)
+        pairs = list(zip(full.windows, full.reasons, strict=False))
+        tomorrow_bit = day_bit(tomorrow_start)
+        today_pairs = [pair for pair in pairs if not pair[0].mask & tomorrow_bit]
+        tomorrow_pairs = [pair for pair in pairs if pair[0].mask & tomorrow_bit]
+
+        def split(selected, notes):
+            return Plan(
+                windows=[window for window, _ in selected],
+                reasons=[
+                    PlanReason(number, reason.mode, reason.text)
+                    for number, (_, reason) in enumerate(selected, start=1)
+                ],
+                notes=list(notes),
+                lang=full.lang,
+                export_min_spread=full.export_min_spread,
+            )
+
+        plan = split(today_pairs, full.notes)
+        plan.tomorrow = (
+            split(tomorrow_pairs, ["Tomorrow's predicted prices."])
+            if tomorrow_pairs
+            else Plan(lang=full.lang, notes=["24 hour self consumption mode"])
         )
         baseline = self._current_windows()
         if baseline:
@@ -2112,16 +2165,97 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         the *why* lives in the planner. Storing the last computed plan here lets
         the dashboard show the reason next to each window without recomputing it.
         """
+        staged = self._plan.get("tomorrow") if self._plan else None
+        if plan.tomorrow is not None:
+            staged = {
+                "windows": [window_to_dict(window) for window in plan.tomorrow.windows],
+                "reasons": plan.tomorrow.reason_texts(),
+                "summary": plan.tomorrow.summary,
+                "notes": list(plan.tomorrow.notes),
+            }
         self._plan = {
             "windows": [window_to_dict(window) for window in plan.windows],
             "reasons": plan.reason_texts(),
             "summary": plan.summary,
             "notes": list(plan.notes),
             "export_min_spread": plan.export_min_spread,
+            "tomorrow": staged,
             "planned_at": dt.datetime.now(dt.UTC)
             .astimezone()
             .isoformat(timespec="seconds"),
         }
+        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._publish(self.data)
+
+    @staticmethod
+    def _windows_from_staged(staged: Sequence[Mapping[str, Any]]) -> list[TouWindow]:
+        """Turn service-shaped windows back into inverter windows."""
+        return [
+            TouWindow.from_signed_power(
+                start=_as_time(item["start"]),
+                stop=_as_time(item["stop"]),
+                signed_power=int(item["power"]),
+                days=str(item.get("days") or "all"),
+            )
+            for item in staged
+        ]
+
+    async def async_stage_tomorrow(
+        self,
+        windows: Sequence[Mapping[str, Any]],
+        *,
+        reason: str | None = None,
+    ) -> None:
+        """Keep tomorrow's four windows ready for the 23:59 write without writing."""
+        staged = [window_to_dict(window) for window in self._windows_from_staged(windows)]
+        if self._plan is None:
+            self._plan = {}
+        self._plan["tomorrow"] = {
+            "windows": staged,
+            "reasons": [],
+            "summary": reason or "",
+            "notes": [],
+        }
+        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._publish(self.data)
+
+    async def async_swap_to_tomorrow(self) -> None:
+        """At 23:59, put tomorrow's plan into the single inverter window bank."""
+        if self.write_blocked:
+            self._record(
+                "guard", result="error", reason="23:59 swap skipped: write is blocked"
+            )
+            self._publish(self.data)
+            return
+        staged = (self._plan or {}).get("tomorrow") or {}
+        windows = list(staged.get("windows") or [])
+        reason = staged.get("summary") or "Tomorrow's staged plan"
+        if self.auto_replan_enabled:
+            # The last re-check before midnight uses the newest prices and SoC,
+            # so an error in an earlier forecast cannot survive the whole day.
+            try:
+                fresh = self._plan_cheapest_hours().tomorrow
+            except HomeAssistantError as err:  # pragma: no cover - best effort
+                _LOGGER.debug("23:59 swap could not recalculate: %s", err)
+            else:
+                if fresh is not None:
+                    windows = [window_to_dict(window) for window in fresh.windows]
+                    reason = fresh.summary or reason
+        if not windows:
+            reason = "24 hour self consumption mode"
+        await self.async_set_windows(windows, reason=reason)
+
+    async def async_rotate_plans(self) -> None:
+        """After midnight, promote tomorrow's plan and clear the new tomorrow."""
+        if self._plan is None:
+            return
+        staged = self._plan.get("tomorrow")
+        if staged:
+            self._plan["windows"] = staged.get("windows") or []
+            self._plan["reasons"] = staged.get("reasons") or []
+            self._plan["summary"] = staged.get("summary") or ""
+            self._plan["notes"] = staged.get("notes") or []
+        self._plan["tomorrow"] = None
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
         self._publish(self.data)
 
@@ -2368,6 +2502,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self.auto_replan_enabled and not force:
             return None
         if self._apply_cell_guard():
+            return None
+        now = dt.datetime.now(dt.UTC).astimezone()
+        # The dedicated 23:59 job owns the last write of the day; a quarter-hour
+        # re-check must not replace the staged tomorrow plan at that moment.
+        if now.hour == 23 and now.minute >= 59:
             return None
         if not force and self._active_window() is not None:
             _LOGGER.debug("Auto-replan skipped: a Time-of-Use window is running")

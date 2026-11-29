@@ -549,7 +549,7 @@ async def test_cheapest_hours_service(
             "time": (base + dt.timedelta(minutes=15 * i)).isoformat(),
             "price": i / 100.0,
         }
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -574,7 +574,17 @@ async def test_cheapest_hours_service(
         for n in range(1, 5)
     ]
     assert any(p < 0 for p in powers), powers
-    assert any(p > 0 for p in powers), powers
+    # The best export window may fall on tomorrow; the planner stages it in the
+    # second column instead of writing it today.
+    planned = await hass.services.async_call(
+        DOMAIN,
+        "calculate_cheapest_hours",
+        {},
+        blocking=True,
+        return_response=True,
+    )
+    both = planned["windows"] + planned["tomorrow"]["windows"]
+    assert any(w["power"] > 0 for w in both), both
 
     # The manual "set cheapest hours" write logs the plan's explanation, which
     # includes the battery-cost and export-spread calculation.
@@ -628,7 +638,7 @@ async def test_calculate_cheapest_hours_service_returns_without_writing(
             "time": (base + dt.timedelta(minutes=15 * i)).isoformat(),
             "price": i / 100.0,
         }
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -665,8 +675,11 @@ async def test_calculate_cheapest_hours_service_returns_without_writing(
     assert response["windows"], response
     first = response["windows"][0]
     assert set(first) >= {"start", "stop", "power", "days", "mode", "enabled"}
-    assert any(window["power"] < 0 for window in response["windows"])
-    assert any(window["power"] > 0 for window in response["windows"])
+    # The horizon spans today and tomorrow; together the two columns still
+    # contain both a cheap charge and an expensive discharge window.
+    both = response["windows"] + response["tomorrow"]["windows"]
+    assert any(window["power"] < 0 for window in both), both
+    assert any(window["power"] > 0 for window in both), both
 
     # Nothing was written and the entities still show the inverter's own schedule.
     assert writes == []
@@ -1131,7 +1144,7 @@ async def test_calculate_cheapest_hours_returns_reasons(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -1184,7 +1197,7 @@ async def test_plan_sensor_exposes_the_reasons_behind_the_windows(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -1246,7 +1259,7 @@ async def test_auto_replan_writes_and_logs_the_reason(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -1292,7 +1305,7 @@ async def test_auto_replan_is_paused_by_the_switch(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -1674,7 +1687,7 @@ async def test_planner_structure_options_are_used(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -1702,7 +1715,7 @@ async def test_planner_can_leave_windows_unused(hass: HomeAssistant, store: list
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -1807,7 +1820,7 @@ async def test_price_source_tibber_plans_from_tibber_prices(
             "start_time": (base + dt.timedelta(minutes=15 * i)).isoformat(),
             "price": 0.10 if i < 8 else 0.40,
         }
-        for i in range(96)
+        for i in range(192)
     ]
 
     async def _get_prices(call):
@@ -2254,7 +2267,7 @@ async def test_profile_feeds_the_planner(
             "time": (base + dt.timedelta(minutes=15 * i)).isoformat(),
             "price": i / 100.0,
         }
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price",
@@ -2315,7 +2328,7 @@ async def test_block_write_switch_stops_manual_and_auto_writes(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price", "0.1", {"prices": prices}
@@ -2347,13 +2360,130 @@ async def test_block_write_switch_stops_manual_and_auto_writes(
 
 
 @pytest.mark.asyncio
+async def test_tomorrow_is_staged_then_written_with_verification(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int], fast_retries
+):
+    """Only one window bank exists, so tomorrow waits for the validated 23:59 write."""
+    staged = [
+        {"start": "02:00", "stop": "03:00", "power": -100, "days": "tue"},
+        {"start": "12:00", "stop": "13:00", "power": 0, "days": "none"},
+        {"start": "00:00", "stop": "00:00", "power": 0, "days": "none"},
+        {"start": "00:00", "stop": "00:00", "power": 0, "days": "none"},
+    ]
+    writes: list[tuple[int, int]] = []
+    mutate = _write_to(store)
+
+    def _write(register: int, value: int) -> None:
+        writes.append((register, value))
+        mutate(register, value)
+
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.services.async_call(
+            "switch",
+            "turn_off",
+            {"entity_id": "switch.goodwe_time_of_use_auto_herberekening"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            DOMAIN,
+            "stage_tomorrow",
+            {"windows": staged, "reason": "Staged for tomorrow"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+        sensor = hass.states.get("sensor.goodwe_time_of_use_plan")
+        assert sensor is not None
+        assert sensor.attributes["tomorrow"]["windows"][0]["start"] == "02:00"
+        assert sensor.attributes["tomorrow"]["windows"][0]["power"] == -100
+
+        writes.clear()
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        await coordinator.async_swap_to_tomorrow()
+
+    assert writes
+    assert store[0] == 0x0200
+    assert store[2] & 0xFFFF != 0  # window 1 now charges
+    log = hass.states.get("sensor.goodwe_time_of_use_activity_log").attributes["entries"]
+    assert log[0]["action"] == "set_windows"
+    assert "Staged for tomorrow" in log[0]["reason"]
+
+
+@pytest.mark.asyncio
+async def test_2359_swap_respects_block_write(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
+):
+    """A blocked write must not be sneaked in by the midnight swap either."""
+    writes: list[tuple[int, int]] = []
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(
+            GoodweUdpClient,
+            "write_register",
+            side_effect=lambda register, value: writes.append((register, value)),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.services.async_call(
+            "switch",
+            "turn_on",
+            {"entity_id": "switch.goodwe_time_of_use_block_write"},
+            blocking=True,
+        )
+        writes.clear()
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        await coordinator.async_swap_to_tomorrow()
+
+    assert writes == []
+    log = hass.states.get("sensor.goodwe_time_of_use_activity_log").attributes["entries"]
+    assert any("write is blocked" in item.get("reason", "") for item in log[:2])
+
+
+@pytest.mark.asyncio
+async def test_midnight_rotation_promotes_tomorrow_and_clears_it(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
+):
+    """After midnight the staged plan becomes today and tomorrow starts empty."""
+    staged = [
+        {"start": "02:00", "stop": "03:00", "power": -100, "days": "tue"},
+        {"start": "12:00", "stop": "13:00", "power": 0, "days": "none"},
+        {"start": "00:00", "stop": "00:00", "power": 0, "days": "none"},
+        {"start": "00:00", "stop": "00:00", "power": 0, "days": "none"},
+    ]
+    with patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.services.async_call(
+            DOMAIN,
+            "stage_tomorrow",
+            {"windows": staged, "reason": "Staged for tomorrow"},
+            blocking=True,
+        )
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        await coordinator.async_rotate_plans()
+        await hass.async_block_till_done()
+
+    sensor = hass.states.get("sensor.goodwe_time_of_use_plan")
+    assert sensor is not None
+    assert sensor.attributes["windows"][0]["start"] == "02:00"
+    assert sensor.attributes["summary"] == "Staged for tomorrow"
+    assert sensor.attributes["tomorrow"] is None
+
+
+@pytest.mark.asyncio
 async def test_tibber_falls_back_to_entso_prices(hass: HomeAssistant, store: list[int]):
     """A missing Tibber service must not hide usable ENTSO-e prices."""
     now = dt.datetime.now(dt.UTC).astimezone()
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price", "0.1", {"prices": prices}
@@ -2388,7 +2518,7 @@ async def test_no_window_forces_self_consumption_and_shows_message(
     base = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     prices = [
         {"time": (base + dt.timedelta(minutes=15 * i)).isoformat(), "price": i / 100.0}
-        for i in range(96)
+        for i in range(192)
     ]
     hass.states.async_set(
         "sensor.average_electricity_price", "0.1", {"prices": prices}

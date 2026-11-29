@@ -158,12 +158,73 @@ def test_planner_card_has_side_by_side_planning_buttons() -> None:
     assert 'id="compare"' in text
     assert 'id="accept"' in text
     assert 'id="reason"' in text
-    # Calculation fills the editable rows; only the apply buttons write to HA.
-    assert "this._optimized = { windows };" in text
-    assert text.count("this._applyPlan(windows);") == 2
-    assert "this._compareWindows(this._currentWindows, windows)" in text
+    # Calculation fills both days' editable rows; only the apply buttons write to HA.
+    assert "this._optimized = { windows, tomorrow: { windows: tomorrowWindows } };" in text
+    assert "this._withPlan(\"today\", () => this._applyPlan(windows))" in text
+    assert "this._withPlan(\"tomorrow\", () => this._applyPlan(tomorrowWindows))" in text
+    assert "this._compareWindows(this._currentWindows, optimum)" in text
     assert "this._estimateCost(this._currentWindows)" in text
-    assert "this._estimateCost(windows)" in text
+    assert "this._estimateCost(optimum)" in text
+
+
+def test_planner_card_shows_two_fixed_days_and_stages_tomorrow() -> None:
+    """Today and tomorrow are fixed columns; only today can be written now."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert '["today", "tomorrow"]' in text
+    assert 'id="head-${key}"' in text
+    assert 'querySelector(`#head-${key}`)' in text
+    assert "tomorrowColumn: \"Tomorrow\"" in text
+    assert "predicted: \"predicted prices\"" in text
+    assert "this._plans[key].plotEl" in text
+    assert 'this._withPlan(key, () => this._onPriceMove(event))' in text
+    assert '"goodwe_tou", "stage_tomorrow"' in text
+    assert "this._dayStart()" in text
+    assert "id=\"week\"" not in text
+    assert "daysBtn" not in text
+    assert "chips" not in text
+
+
+def test_planner_card_costs_through_tomorrow_midnight() -> None:
+    """The comparison prices the whole horizon, not just the current day."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    estimate = text.split("_estimateCost(windows) {")[1].split("_renderModes() {")[0]
+    assert "limit.setDate(limit.getDate() + 1);" in estimate
+    assert "limit.setHours(23, 59, 59, 999);" in estimate
+    assert "if (slot.t > limit) break;" in estimate
+
+
+def test_planner_card_labels_a_trickle_charge_as_pause() -> None:
+    """A 1% hold is a battery pause in the UI, not a cheap charging window."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'pause: "pauze"' in text
+    assert 'pause: "pause"' in text
+    assert "PAUSE_MAX_PCT = 2" in text
+    assert '.band .seg.pause {' in text
+    assert 'button.mode.pause {' in text
+    assert '-signed <= PAUSE_MAX_PCT ? "pause" : "charge"' in text
+    assert '-power <= PAUSE_MAX_PCT ? "pause" : "charge"' in text
+    assert 'reason.mode === "charge"' in text
+    assert ': "pause";' in text
+
+
+def test_overview_card_labels_a_trickle_charge_as_pause() -> None:
+    """The week overview agrees with the planner about pause windows."""
+    text = (_WWW / "goodwe-tou-card.js").read_text(encoding="utf-8")
+    assert 'powerPause: (pct) => `${pct}% pauze`' in text
+    assert 'powerPause: (pct) => `${pct}% pause`' in text
+    assert "PAUSE_MAX_PCT = 2" in text
+    assert '-signed <= PAUSE_MAX_PCT ? "pause" : "charge"' in text
+    assert 'window.mode === "pause"' in text
+
+
+def test_log_card_labels_a_trickle_charge_as_pause() -> None:
+    """The activity log calls a 1% charge a pause as well."""
+    text = (_WWW / "goodwe-tou-log-card.js").read_text(encoding="utf-8")
+    assert 'pause: "pauze"' in text
+    assert 'pause: "pause"' in text
+    assert "PAUSE_MAX_PCT = 2" in text
+    assert '-n <= PAUSE_MAX_PCT) return this._t("powerPause", n)' in text
+    assert '-n <= PAUSE_MAX_PCT) return this._t("pause")' in text
 
 
 def test_cost_card_prices_the_p1_meter_and_listens_for_planner_edits() -> None:

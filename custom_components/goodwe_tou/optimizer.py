@@ -68,6 +68,13 @@ def _day_label(day: dt.date, today: dt.date, lang: str = DEFAULT_LANGUAGE) -> st
     return _i18n_day_label(lang, day, today)
 
 
+def horizon_end(now: dt.datetime) -> dt.datetime:
+    """End of tomorrow: the cost horizon always stops at the next midnight."""
+    return (now + dt.timedelta(days=1)).replace(
+        hour=23, minute=59, second=59, microsecond=999999
+    )
+
+
 @dataclass(frozen=True)
 class PriceSlot:
     """One quarter-hour price slot."""
@@ -104,6 +111,8 @@ class Plan:
     #: The export-spread threshold this plan was computed with, so the dashboard
     #: can show the same value in its selector.
     export_min_spread: float | None = None
+    #: The plan for the following day, when the horizon spans two days.
+    tomorrow: "Plan | None" = None
 
     @property
     def summary(self) -> str:
@@ -615,11 +624,13 @@ def build_plan(
     slot_minutes: int = SLOT_MINUTES,
     power_percent: int = 100,
     lang: str = DEFAULT_LANGUAGE,
+    end: dt.datetime | None = None,
 ) -> Plan:
     """Plan Time-of-Use windows from prices and the battery state, with reasons.
 
     ``prices`` is the full list of quarter-hourly slots (today and, when
-    available, tomorrow). Only slots at or after ``now`` are considered.
+    available, tomorrow). Only slots at or after ``now`` and before ``end`` are
+    considered; ``end`` keeps a two-column plan on its own day.
 
     ``pv_credit_kwh`` is the forecast PV that will be produced; it is reported as
     a discount on the energy the house would otherwise buy, so it explains why
@@ -648,7 +659,11 @@ def build_plan(
     if not prices:
         return Plan(notes=[translate(lang, "plan.no_prices")], lang=lang)
 
-    future = [slot for slot in prices if slot.time >= now]
+    future = [
+        slot
+        for slot in prices
+        if slot.time >= now and (end is None or slot.time < end)
+    ]
     if not future:
         return Plan(notes=[translate(lang, "plan.no_future_prices")], lang=lang)
 
@@ -726,9 +741,7 @@ def build_plan(
     choice: _ChargeChoice | None = None
     usable_kwh = max(0.0, (target_soc - min_soc) / 100.0 * capacity_kwh)
     soc_above_min = max(0.0, (soc - min_soc) / 100.0 * capacity_kwh)
-    # No trickle-charge at peak prices: the battery must cover the house load
-    # in general (self-consumption) mode instead of being held back for a peak.
-    hold_kw = 0.0
+    hold_kw = charge_power_kw * DEFAULT_HOLD_WINDOW_PERCENT / 100.0
 
     simulate = (profile is not None or standby_kw > 0.0) and capacity_kwh > 0
     if simulate and soc < target_soc:
@@ -1207,8 +1220,9 @@ def windows_cost(
     discharge_power_kw: float = DEFAULT_DISCHARGE_KW,
     slot_minutes: int = SLOT_MINUTES,
     battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
+    end: dt.datetime | None = None,
 ) -> float:
-    """Net grid cost of a set of windows over the slots from ``now`` on.
+    """Net grid cost of a set of windows from ``now`` until tomorrow midnight.
 
     Charging costs money (positive), discharging earns it (negative). The
     purchase price includes ``battery_cost_per_kwh`` so the estimate accounts for
@@ -1217,9 +1231,10 @@ def windows_cost(
     right now.
     """
     slot_hours = slot_minutes / 60.0
+    limit = horizon_end(now) if end is None else end
     total = 0.0
     for slot in prices:
-        if slot.time < now:
+        if slot.time < now or slot.time > limit:
             continue
         moment = slot.time.time()
         weekday_bit = day_bit(slot.time)

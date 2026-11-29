@@ -25,11 +25,13 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "2.6";
+const CARD_VERSION = "2.7";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
 const WINDOW_COUNT = 4;
+// The inverter has no pause mode; a 1% trickle charge stands in for one.
+const PAUSE_MAX_PCT = 2;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const SVG_NS = "http://www.w3.org/2000/svg";
 const CHART_HEIGHT = 190;
@@ -49,6 +51,7 @@ const LANGS = {
     windowN: (n) => `Venster ${n}`,
     powerCharge: (pct) => `${pct}% laden`,
     powerDischarge: (pct) => `${pct}% ontladen`,
+    powerPause: (pct) => `${pct}% pauze`,
     today: "vandaag",
     tomorrow: "morgen",
     computing: "wordt berekend \u2026",
@@ -68,6 +71,7 @@ const LANGS = {
     windowN: (n) => `Window ${n}`,
     powerCharge: (pct) => `${pct}% charging`,
     powerDischarge: (pct) => `${pct}% discharging`,
+    powerPause: (pct) => `${pct}% pause`,
     today: "today",
     tomorrow: "tomorrow",
     computing: "computing \u2026",
@@ -154,10 +158,12 @@ const STYLES = `
   .witem:last-child { margin-bottom: 0; }
   .witem.charge { background: rgba(198, 40, 40, .14); }
   .witem.discharge { background: rgba(46, 125, 50, .16); }
+  .witem.pause { background: rgba(21, 101, 192, .14); }
   .wtime { font-size: .82rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--primary-text-color); }
   .wpow { font-size: .72rem; color: var(--secondary-text-color); }
   .witem.charge .wpow { color: #c62828; }
   .witem.discharge .wpow { color: #2e7d32; }
+  .witem.pause .wpow { color: #1565c0; }
   .wempty { font-size: .72rem; color: var(--secondary-text-color); text-align: center; padding: 4px 0; }
 
   .charthead { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 0 4px; }
@@ -341,12 +347,14 @@ class GoodweTouCard extends HTMLElement {
       if (!startState || !stopState || !powerState) continue;
       const signed = Number(powerState.state) || 0;
       if (signed === 0) continue;
+      let mode = "discharge";
+      if (signed < 0) mode = -signed <= PAUSE_MAX_PCT ? "pause" : "charge";
       const startHM = parseHM(startState.state);
       let stopHM = parseHM(stopState.state);
       if (minutesOf(stopHM) <= minutesOf(startHM)) continue;
       windows.push({
         n,
-        mode: signed < 0 ? "charge" : "discharge",
+        mode,
         pct: clamp(Math.round(Math.abs(signed)), 1, 100),
         startHM,
         stopHM,
@@ -469,9 +477,11 @@ class GoodweTouCard extends HTMLElement {
         const power = document.createElement("span");
         power.className = "wpow";
         power.textContent =
-          window.mode === "charge"
-            ? this._t("powerCharge", window.pct)
-            : this._t("powerDischarge", window.pct);
+          window.mode === "pause"
+            ? this._t("powerPause", window.pct)
+            : window.mode === "charge"
+              ? this._t("powerCharge", window.pct)
+              : this._t("powerDischarge", window.pct);
         item.appendChild(time);
         item.appendChild(power);
         day.appendChild(item);

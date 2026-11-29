@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.6";
+const CARD_VERSION = "2.7";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -60,6 +60,8 @@ const DAY_MINUTES = 1440;
 const CHARGE_KW = 6;
 const DISCHARGE_KW = 6;
 const BATTERY_COST = 0.05;
+// The inverter has no pause mode; a 1% trickle charge stands in for one.
+const PAUSE_MAX_PCT = 2;
 
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
@@ -101,9 +103,13 @@ const LANGS = {
     weekdays: "ma\u2013vr",
     weekend: "za\u2013zo",
     todaySuffix: " (vandaag)",
+    todayColumn: "Vandaag",
+    tomorrowColumn: "Morgen",
+    predicted: "voorspelde prijzen",
     hint: "sleep een balk om de tijd te wijzigen; vensters mogen elkaar niet overlappen.",
     charge: "laden",
     discharge: "ontladen",
+    pause: "pauze",
     generalMode: "algemene modus",
     windowN: (n) => `venster ${n}`,
     notOn: (d) => `niet op ${d}`,
@@ -172,9 +178,13 @@ const LANGS = {
     weekdays: "Mon\u2013Fri",
     weekend: "Sat\u2013Sun",
     todaySuffix: " (today)",
+    todayColumn: "Today",
+    tomorrowColumn: "Tomorrow",
+    predicted: "predicted prices",
     hint: "drag a bar to change the time; windows may not overlap.",
     charge: "charge",
     discharge: "discharge",
+    pause: "pause",
     generalMode: "general mode",
     windowN: (n) => `window ${n}`,
     notOn: (d) => `not on ${d}`,
@@ -272,11 +282,9 @@ const STYLES = `
   .modebtn { font: inherit; font-size: .78rem; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   .modebtn.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
 
-  .week { display: flex; gap: 4px; margin-bottom: 8px; }
-  .daybtn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 4px; border: 1px solid var(--divider-color); border-radius: 8px; background: transparent; color: var(--secondary-text-color); font: inherit; font-size: .74rem; cursor: pointer; }
-  .daybtn .dcount { font-size: .62rem; opacity: .85; }
-  .daybtn.today { border-color: var(--primary-color); color: var(--primary-color); }
-  .daybtn.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
+  @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
 
   .hint { font-size: .76rem; color: var(--secondary-text-color); margin-bottom: 8px; min-height: 1.1em; }
 
@@ -307,6 +315,7 @@ const STYLES = `
   .band .seg { position: absolute; top: 0; bottom: 0; }
   .band .seg.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .band .seg.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
+  .band .seg.pause { background: linear-gradient(180deg, #42a5f5, #1565c0); }
   .band .tick { position: absolute; bottom: 0; height: 5px; width: 2px; opacity: .85; pointer-events: none; }
   .band .tick.grid { background: #9c27b0; }
   .band .tick.solar { background: #00c853; }
@@ -327,6 +336,7 @@ const STYLES = `
   button.mode { font: inherit; font-size: .72rem; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   button.mode.charge { background: #c62828; border-color: #c62828; color: #fff; }
   button.mode.discharge { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  button.mode.pause { background: #1565c0; border-color: #1565c0; color: #fff; }
   button.mode:disabled { cursor: default; }
   .pct { width: 50px; background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 4px; text-align: right; }
   .wmeta input[type=time] { background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 3px; }
@@ -343,17 +353,13 @@ const STYLES = `
   .wtrack .bar { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; background: var(--disabled-color, #9e9e9e); min-width: 8px; }
   .wtrack .bar.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .wtrack .bar.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
+  .wtrack .bar.pause { background: linear-gradient(180deg, #42a5f5, #1565c0); }
   .wtrack .bar.expired { filter: grayscale(.75); opacity: .7; }
   .wtrack .blabel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: .62rem; font-weight: 600; color: #fff; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.5); overflow: hidden; }
   .wtrack .handle { position: absolute; top: 0; bottom: 0; width: 10px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); cursor: ew-resize; touch-action: none; }
   .wtrack .handle.left { left: 0; }
   .wtrack .handle.right { right: 0; }
   .wtrack .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: .68rem; color: var(--secondary-text-color); }
-
-  .wdays { display: none; gap: 3px; margin-top: 6px; }
-  .wdays.show { display: flex; }
-  .chip { flex: 1; padding: 3px 0; border-radius: 5px; border: 1px solid var(--divider-color); background: transparent; color: var(--secondary-text-color); font: inherit; font-size: .66rem; cursor: pointer; }
-  .chip.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
 
   .compare { display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
   .compare.show { display: block; }
@@ -391,6 +397,7 @@ const STYLES = `
   .reasons .pill { flex: none; font-size: .7rem; font-weight: 600; padding: 2px 7px; border-radius: 10px; color: var(--text-primary-color, #fff); background: var(--disabled-color, #9e9e9e); }
   .reasons .pill.charge { background: var(--primary-color); }
   .reasons .pill.discharge { background: var(--warning-color, #ff9800); }
+  .reasons .pill.pause { background: #1565c0; }
   .reasons .why { flex: 1 1 auto; }
 `;
 
@@ -403,8 +410,31 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._built = false;
     this._dirty = false;
     this._drag = null;
-    this._segs = [];
-    this._rows = [];
+    this._plan = "today";
+    this._plans = {};
+    for (const key of ["today", "tomorrow"]) {
+      this._plans[key] = {
+        segs: [],
+        rows: [],
+        day: 0,
+        order: [],
+        orderKey: "",
+        rowsEl: null,
+        hintEl: null,
+        rulerEl: null,
+        pricesEl: null,
+        axisEl: null,
+        plotEl: null,
+        tipEl: null,
+        bandEl: null,
+        bandcapEl: null,
+        crossEl: null,
+        dotEl: null,
+        priceGeom: null,
+        priceHoverPos: null,
+        priceUnit: "",
+      };
+    }
     this._priceSlots = [];
     this._priceGeom = null;
     this._priceHoverPos = null;
@@ -413,7 +443,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._now = new Date();
     this._todayIdx = weekdayIndex(this._now);
     this._day = this._todayIdx;
-    this._dayChosen = false;
     this._order = [];
     this._orderKey = "";
     this._reasons = [];
@@ -485,7 +514,6 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     this._now = new Date();
     this._todayIdx = weekdayIndex(this._now);
-    if (!this._dayChosen) this._day = this._todayIdx;
 
     const priceState = this._priceEntity ? this._state(this._priceEntity) : undefined;
     const priceSig = priceState ? priceState.last_updated : null;
@@ -493,10 +521,22 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._priceSig = priceSig;
       this._priceSlots = this._detectPrices();
     }
-    if (!this._dirty) this._readWindows();
+    for (const key of ["today", "tomorrow"]) {
+      this._plan = key;
+      this._day = key === "today" ? this._todayIdx : (this._todayIdx + 1) % 7;
+      if (key === "today") {
+        if (!this._dirty) this._readWindows();
+      } else {
+        this._readTomorrowWindows();
+      }
+      this._render();
+    }
+    this._plan = "today";
     this._syncEconomics();
     this._renderModes();
-    this._render();
+    this._renderCompare();
+    this._renderReasons();
+    this._renderApplyButtons();
   }
 
   get hass() {
@@ -630,17 +670,26 @@ class GoodweTouPlannerCard extends HTMLElement {
             <button id="auto_recalc" class="modebtn" type="button"></button>
           </div>
         </div>
-        <div class="week" id="week"></div>
-        <div class="hint" id="hint"></div>
-        <div class="ruler" id="ruler"></div>
-        <div class="prices" id="prices">
-          <div class="yaxis" id="yaxis"></div>
-          <div class="plot" id="priceplot"></div>
-          <div class="tooltip" id="ptip"></div>
+        <div class="plans">
+          ${["today", "tomorrow"]
+            .map(
+              (key) => `
+          <div class="plan ${key}">
+            <h3 class="planhead" id="head-${key}"></h3>
+            <div class="hint" id="hint-${key}"></div>
+            <div class="ruler" id="ruler-${key}"></div>
+            <div class="prices" id="prices-${key}">
+              <div class="yaxis" id="yaxis-${key}"></div>
+              <div class="plot" id="priceplot-${key}"></div>
+              <div class="tooltip" id="ptip-${key}"></div>
+            </div>
+            <div class="band" id="band-${key}"></div>
+            <div class="bandcap" id="bandcap-${key}"></div>
+            <div class="rows" id="rows-${key}"></div>
+          </div>`
+            )
+            .join("")}
         </div>
-        <div class="band" id="band"></div>
-        <div class="bandcap" id="bandcap"></div>
-        <div class="rows" id="rows"></div>
         <div class="compare" id="compare">
           <h4>${this._t("compareTitle")}</h4>
           <div class="cols">
@@ -676,17 +725,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
     } (V.${CARD_VERSION})`;
-    this._weekEl = root.querySelector("#week");
-    this._hintEl = root.querySelector("#hint");
-    this._rulerEl = root.querySelector("#ruler");
-    this._pricesEl = root.querySelector("#prices");
-    this._axisEl = root.querySelector("#yaxis");
-    this._plotEl = root.querySelector("#priceplot");
-    this._tipEl = root.querySelector("#ptip");
     this._cardEl = root.querySelector("ha-card");
-    this._bandEl = root.querySelector("#band");
-    this._bandcapEl = root.querySelector("#bandcap");
-    this._rowsEl = root.querySelector("#rows");
     this._compareEl = root.querySelector("#compare");
     this._currentSchedEl = root.querySelector("#currentSched");
     this._currentCostEl = root.querySelector("#currentCost");
@@ -698,31 +737,25 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._reasonsEl = root.querySelector("#reasons");
     this._errorEl = root.querySelector("#error");
 
-    this._dayBtns = [];
-    for (let d = 0; d < DAY_KEYS.length; d++) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "daybtn";
-      const label = document.createElement("span");
-      label.textContent = this._dayLabel(d);
-      const count = document.createElement("span");
-      count.className = "dcount";
-      btn.appendChild(label);
-      btn.appendChild(count);
-      btn.title = this._dayFull(d);
-      btn.addEventListener("click", () => {
-        this._day = d;
-        this._dayChosen = true;
-        this._render();
-      });
-      this._weekEl.appendChild(btn);
-      this._dayBtns.push({ btn, count });
+    for (const key of ["today", "tomorrow"]) {
+      this._plan = key;
+      const plan = this._plans[key];
+      plan.headEl = root.querySelector(`#head-${key}`);
+      plan.hintEl = root.querySelector(`#hint-${key}`);
+      plan.rulerEl = root.querySelector(`#ruler-${key}`);
+      plan.pricesEl = root.querySelector(`#prices-${key}`);
+      plan.axisEl = root.querySelector(`#yaxis-${key}`);
+      plan.plotEl = root.querySelector(`#priceplot-${key}`);
+      plan.tipEl = root.querySelector(`#ptip-${key}`);
+      plan.bandEl = root.querySelector(`#band-${key}`);
+      plan.bandcapEl = root.querySelector(`#bandcap-${key}`);
+      plan.rowsEl = root.querySelector(`#rows-${key}`);
+      plan.rows = [];
+      for (let n = 1; n <= MAX_WINDOWS; n++) {
+        plan.rows.push(this._makeRow(plan.rowsEl, n, key));
+      }
     }
-
-    this._rows = [];
-    for (let n = 1; n <= MAX_WINDOWS; n++) {
-      this._rows.push(this._makeRow(this._rowsEl, n));
-    }
+    this._plan = "today";
 
     root.querySelector("#auto_recalc").addEventListener("click", () =>
       this._callService("switch", "toggle", {
@@ -753,21 +786,33 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     this._syncEconomics();
 
-    // Hover: read the price under the pointer on the price graph.
-    this._plotEl.addEventListener("mousemove", (event) => this._onPriceMove(event));
-    this._plotEl.addEventListener("mouseleave", () => this._onPriceLeave());
-    this._plotEl.addEventListener(
-      "touchmove",
-      (event) => this._onPriceMove(event.touches && event.touches[0]),
-      { passive: true }
-    );
-    this._plotEl.addEventListener("touchend", () => this._onPriceLeave());
+    // Hover: read the price under the pointer on either price graph.
+    for (const key of ["today", "tomorrow"]) {
+      const plot = this._plans[key].plotEl;
+      plot.addEventListener("mousemove", (event) =>
+        this._withPlan(key, () => this._onPriceMove(event))
+      );
+      plot.addEventListener("mouseleave", () =>
+        this._withPlan(key, () => this._onPriceLeave())
+      );
+      plot.addEventListener(
+        "touchmove",
+        (event) =>
+          this._withPlan(key, () => this._onPriceMove(event.touches && event.touches[0])),
+        { passive: true }
+      );
+      plot.addEventListener("touchend", () =>
+        this._withPlan(key, () => this._onPriceLeave())
+      );
+    }
 
     this._built = true;
   }
 
-  _makeRow(host, n) {
+  _makeRow(host, n, plan) {
     const index = n - 1;
+    const inPlan = (fn) => (...args) =>
+      this._withPlan(plan, () => fn(...args));
     const row = document.createElement("div");
     row.className = "wrow";
     row.innerHTML = `
@@ -779,13 +824,11 @@ class GoodweTouPlannerCard extends HTMLElement {
         <input class="start" type="time" step="900">
         <span class="dash">&ndash;</span>
         <input class="stop" type="time" step="900">
-        <button class="daysbtn" type="button"></button>
         <span class="spacer"></span>
         <span class="wtag"></span>
         <button class="toggle" type="button">${this._t("active")}</button>
       </div>
       <div class="wtrack"><div class="empty"></div></div>
-      <div class="wdays"></div>
     `;
     const refs = {
       row,
@@ -794,39 +837,84 @@ class GoodweTouPlannerCard extends HTMLElement {
       pctInput: row.querySelector(".pct"),
       startInput: row.querySelector(".start"),
       stopInput: row.querySelector(".stop"),
-      daysBtn: row.querySelector(".daysbtn"),
       tag: row.querySelector(".wtag"),
       toggleBtn: row.querySelector(".toggle"),
       track: row.querySelector(".wtrack"),
       empty: row.querySelector(".empty"),
-      days: row.querySelector(".wdays"),
-      chips: {},
     };
 
-    refs.modeBtn.addEventListener("click", () => this._toggleMode(index));
-    refs.pctInput.addEventListener("change", () => this._setPct(index));
-    refs.startInput.addEventListener("change", () => this._setStart(index));
-    refs.stopInput.addEventListener("change", () => this._setStop(index));
-    refs.daysBtn.addEventListener("click", () => refs.days.classList.toggle("show"));
-    refs.toggleBtn.addEventListener("click", () => this._toggleActive(index));
-    refs.track.addEventListener("pointerdown", (event) => this._startDrag(event, index));
+    refs.modeBtn.addEventListener("click", inPlan(() => this._toggleMode(index)));
+    refs.pctInput.addEventListener("change", inPlan(() => this._setPct(index)));
+    refs.startInput.addEventListener("change", inPlan(() => this._setStart(index)));
+    refs.stopInput.addEventListener("change", inPlan(() => this._setStop(index)));
+    refs.toggleBtn.addEventListener("click", inPlan(() => this._toggleActive(index)));
+    refs.track.addEventListener(
+      "pointerdown",
+      inPlan((event) => this._startDrag(event, index))
+    );
 
-    DAY_KEYS.forEach((key, dayIndex) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "chip";
-      chip.textContent = this._dayLabel(dayIndex);
-      chip.title = this._dayFull(dayIndex);
-      chip.addEventListener("click", () => this._toggleDay(index, key));
-      refs.days.appendChild(chip);
-      refs.chips[key] = chip;
-    });
-
+    // The column fixes the date; there is no week strip or day picker.
     host.appendChild(row);
     return refs;
   }
 
   // -- data --------------------------------------------------------------
+
+  _withPlan(plan, fn) {
+    const previous = this._plan;
+    this._plan = plan;
+    try {
+      return fn();
+    } finally {
+      this._plan = previous;
+    }
+  }
+
+  // Tomorrow is staged in the plan sensor; it has no inverter entities yet.
+  _readTomorrowWindows() {
+    const state = this._state(this._entity("sensor", "plan"));
+    const staged = (state && state.attributes && state.attributes.tomorrow) || {};
+    const windows = Array.isArray(staged.windows) ? staged.windows : [];
+    const sig = JSON.stringify(windows);
+    if (sig === this._tomorrowSig) return;
+    this._tomorrowSig = sig;
+    this._segs = windows.map((window, index) => this._segFromWindow(window, index));
+    while (this._segs.length < MAX_WINDOWS) {
+      this._segs.push(this._blankSeg(this._segs.length));
+    }
+  }
+
+  _blankSeg(index) {
+    return {
+      n: index + 1,
+      dynamic: false,
+      enabled: false,
+      mode: "charge",
+      pct: 100,
+      days: new Set(),
+      startHM: { h: 0, m: 0 },
+      stopHM: { h: 1, m: 0 },
+    };
+  }
+
+  _segFromWindow(window, index) {
+    const seg = this._blankSeg(index);
+    seg.startHM = parseHM(window.start || "00:00");
+    seg.stopHM = parseHM(window.stop || "00:00");
+    if (minutesOf(seg.stopHM) <= minutesOf(seg.startHM)) seg.enabled = false;
+    const power = Number(window.power) || 0;
+    if (power < 0) {
+      seg.mode = -power <= PAUSE_MAX_PCT ? "pause" : "charge";
+      seg.pct = clamp(Math.round(-power), 1, 100);
+      seg.enabled = true;
+    } else if (power > 0) {
+      seg.mode = "discharge";
+      seg.pct = clamp(Math.round(power), 1, 100);
+      seg.enabled = true;
+    }
+    seg.days = expandDays(window.days || "all");
+    return seg;
+  }
 
   _readWindows() {
     this._segs = [];
@@ -863,7 +951,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     const signed = Number(powerState.state) || 0;
     if (signed < 0) {
-      seg.mode = "charge";
+      seg.mode = -signed <= PAUSE_MAX_PCT ? "pause" : "charge";
       seg.pct = clamp(Math.round(-signed), 1, 100);
       seg.enabled = true;
     } else if (signed > 0) {
@@ -963,16 +1051,13 @@ class GoodweTouPlannerCard extends HTMLElement {
   _render() {
     if (!this._segs.length) return;
     this._computeOrder();
-    this._renderWeek();
+    this._renderPlanHead();
     this._renderAxis();
     this._renderPrices();
     this._renderBand();
     for (let i = 0; i < MAX_WINDOWS; i++) this._renderRow(i);
     this._reorderRows();
     this._renderHint();
-    this._renderCompare();
-    this._renderReasons();
-    this._renderApplyButtons();
   }
 
   _renderApplyButtons() {
@@ -993,17 +1078,13 @@ class GoodweTouPlannerCard extends HTMLElement {
     opt.disabled = blocked;
   }
 
-  _renderWeek() {
-    for (let d = 0; d < DAY_KEYS.length; d++) {
-      const { btn, count } = this._dayBtns[d];
-      let n = 0;
-      for (const seg of this._segs) {
-        if (seg.enabled && seg.days.has(DAY_KEYS[d])) n++;
-      }
-      count.textContent = n ? String(n) : "\u2013";
-      btn.classList.toggle("on", d === this._day);
-      btn.classList.toggle("today", d === this._todayIdx);
-    }
+  _renderPlanHead() {
+    const el = this._plans[this._plan].headEl;
+    if (!el) return;
+    const tomorrow = this._plan === "tomorrow";
+    el.textContent = `${this._t(tomorrow ? "tomorrowColumn" : "todayColumn")} · ${
+      this._dayFull(this._day)
+    }${tomorrow ? ` · ${this._t("predicted")}` : ""}`;
   }
 
   _renderHint() {
@@ -1011,9 +1092,14 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._isToday() ? this._t("todaySuffix") : ""
     }`;
     this._hintEl.className = "hint";
-    const eco = this._optimized && !this._optimized.windows.length
-      ? " \u00b7 24 hour self consumption mode"
-      : "";
+    const optimum =
+      this._plan === "tomorrow"
+        ? (this._optimized && this._optimized.tomorrow) || null
+        : this._optimized;
+    const eco =
+      optimum && !(optimum.windows || []).length
+        ? " \u00b7 24 hour self consumption mode"
+        : "";
     this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}`;
   }
 
@@ -1149,7 +1235,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     for (const i of this._activeDayIndices()) {
       const seg = this._segs[i];
       if (minutesOf(seg.startHM) <= minutes && minutes < minutesOf(seg.stopHM)) {
-        return seg.mode === "charge" ? this._t("charge") : this._t("discharge");
+        return this._modeText(seg.mode);
       }
     }
     return "";
@@ -1209,15 +1295,18 @@ class GoodweTouPlannerCard extends HTMLElement {
     tip.classList.add("show");
   }
 
+  _modeText(mode) {
+    const key = mode === "charge" || mode === "discharge" ? mode : "pause";
+    return this._t(key);
+  }
+
   _nowModeText() {
     if (!this._isToday()) return "\u2013";
     const nowMin = this._nowMinutes();
     for (const i of this._activeDayIndices()) {
       const seg = this._segs[i];
       if (minutesOf(seg.startHM) <= nowMin && nowMin < minutesOf(seg.stopHM)) {
-        return `${this._t("windowN", i + 1)} ${
-          seg.mode === "charge" ? this._t("charge") : this._t("discharge")
-        }`;
+        return `${this._t("windowN", i + 1)} ${this._modeText(seg.mode)}`;
       }
     }
     return this._t("generalMode");
@@ -1265,9 +1354,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       el.style.left = `${(from / DAY_MINUTES) * 100}%`;
       el.style.width = `${Math.max(0.4, ((to - from) / DAY_MINUTES) * 100)}%`;
       el.title =
-        `${i + 1}: ${
-          seg.mode === "charge" ? this._t("charge") : this._t("discharge")
-        } ` + `${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}`;
+        `${i + 1}: ${this._modeText(seg.mode)} ` +
+        `${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}`;
       host.appendChild(el);
     }
     if (this._isToday()) {
@@ -1299,9 +1387,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const editable = seg.enabled || seg.dynamic;
     r.modeBtn.textContent = seg.dynamic
       ? this._t("dynamicBadge")
-      : seg.mode === "charge"
-        ? this._t("charge")
-        : this._t("discharge");
+      : this._modeText(seg.mode);
     r.modeBtn.className = `mode ${seg.mode}`;
     r.modeBtn.disabled = !editable || seg.dynamic;
     r.modeBtn.title = seg.dynamic ? this._t("dynamicTitle") : "";
@@ -1312,8 +1398,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.pctInput.disabled = !editable || seg.dynamic;
     r.startInput.disabled = !editable;
     r.stopInput.disabled = !editable;
-
-    r.daysBtn.textContent = `${this._daysToText(seg.days)} \u25be`;
 
     r.tag.className = "wtag";
     if (seg.dynamic) {
@@ -1333,11 +1417,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.toggleBtn.textContent = seg.enabled ? this._t("active") : this._t("activate");
     r.toggleBtn.classList.toggle("on", seg.enabled);
     r.toggleBtn.style.display = seg.dynamic ? "none" : "";
-
-    for (const key of DAY_KEYS) {
-      r.chips[key].classList.toggle("on", seg.days.has(key));
-    }
-    if (!seg.enabled && !seg.dynamic) r.days.classList.remove("show");
 
     this._paintTrack(i);
   }
@@ -1398,7 +1477,12 @@ class GoodweTouPlannerCard extends HTMLElement {
       .join("");
     const items = this._reasons
       .map((reason) => {
-        const mode = reason.mode === "discharge" ? "discharge" : "charge";
+        const mode =
+          reason.mode === "discharge"
+            ? "discharge"
+            : reason.mode === "charge"
+              ? "charge"
+              : "pause";
         const label =
           reason.window > 0
             ? this._t("windowPill", reason.window)
@@ -1423,8 +1507,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       return;
     }
     el.classList.add("show");
-    const current = this._currentWindows || this._collectWindows();
-    const optimized = this._optimized.windows || [];
+    const current = this._currentWindows || this._currentBothWindows();
+    const optimized = (this._optimized.windows || []).concat(
+      (this._optimized.tomorrow && this._optimized.tomorrow.windows) || []
+    );
     this._currentSchedEl.textContent = this._formatWindowList(current);
     this._optSchedEl.textContent = optimized.length
       ? this._formatWindowList(optimized)
@@ -1446,7 +1532,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     for (const window of windows || []) {
       const power = Number(window.power) || 0;
       if (!power) continue;
-      const mode = power < 0 ? this._t("charge") : this._t("discharge");
+      const mode = this._modeText(
+        power < 0 ? (-power <= PAUSE_MAX_PCT ? "pause" : "charge") : "discharge"
+      );
       const start = String(window.start || "00:00").slice(0, 5);
       const stop = String(window.stop || "00:00").slice(0, 5);
       lines.push(
@@ -1465,8 +1553,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       power: Math.round(Number((window && window.power) || 0)),
       days: [...expandDays((window && window.days) || "none")].sort().join(","),
     });
-    const list = (windows) =>
-      Array.from({ length: MAX_WINDOWS }, (_, i) => normalize((windows || [])[i]));
+    const list = (windows) => (windows || []).map(normalize);
     return JSON.stringify(list(current)) !== JSON.stringify(list(optimized));
   }
 
@@ -1476,10 +1563,15 @@ class GoodweTouPlannerCard extends HTMLElement {
     const slots = this._priceSlots || [];
     if (!slots.length) return null;
     const now = this._now || new Date();
+    // Cost is judged until tomorrow's midnight, not just the current day.
+    const limit = new Date(now);
+    limit.setDate(limit.getDate() + 1);
+    limit.setHours(23, 59, 59, 999);
     let total = 0;
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
       if (slot.t < now) continue;
+      if (slot.t > limit) break;
       const next = slots[i + 1];
       const minutes = next ? (next.t - slot.t) / 60000 : this._slot;
       if (!(minutes > 0)) continue;
@@ -1528,16 +1620,16 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     this._dirty = true;
     this._render();
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   _toggleMode(index) {
     const seg = this._segs[index];
     if (!seg || !seg.enabled) return;
-    seg.mode = seg.mode === "charge" ? "discharge" : "charge";
+    seg.mode = seg.mode === "discharge" ? "charge" : "discharge";
     this._dirty = true;
     this._render();
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   _setPct(index) {
@@ -1547,7 +1639,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     seg.pct = clamp(Math.round(Number(row.pctInput.value)) || 0, 1, 100);
     this._dirty = true;
     this._renderRow(index);
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   _setStart(index) {
@@ -1561,7 +1653,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._dirty = true;
     this._renderRow(index);
     this._renderBand();
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   _setStop(index) {
@@ -1575,17 +1667,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._dirty = true;
     this._renderRow(index);
     this._renderBand();
-    this._notifyCostCard();
-  }
-
-  _toggleDay(index, key) {
-    const seg = this._segs[index];
-    if (!seg) return;
-    if (seg.days.has(key)) seg.days.delete(key);
-    else seg.days.add(key);
-    this._dirty = true;
-    this._render();
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   // -- dragging ----------------------------------------------------------
@@ -1648,7 +1730,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._dirty = true;
     this._renderRow(index);
     this._renderBand();
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   _onPointerUp() {
@@ -1673,7 +1755,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           stop: `${fmtHM(seg.stopHM)}:00`,
           // Dynamic power is owned by the regulator, so never send a fixed
           // charge value for it; the next minute re-arms the window.
-          power: seg.dynamic ? 0 : seg.mode === "charge" ? -seg.pct : seg.pct,
+          power: seg.dynamic ? 0 : seg.mode === "discharge" ? seg.pct : -seg.pct,
           days: days.join(","),
         });
       } else {
@@ -1687,6 +1769,22 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._dirty = false;
     this._callService("button", "press", {
       entity_id: this._entity("button", "read_from_inverter"),
+    }).catch((err) => this._showError(err));
+  }
+
+  _onEdit() {
+    if (this._plan === "tomorrow") this._stageTomorrow();
+    else this._notifyCostCard();
+    this._renderCompare();
+  }
+
+  // Tomorrow can only be staged: the inverter has one four-window bank and the
+  // validated 23:59 write puts this staged plan into it.
+  _stageTomorrow() {
+    const windows = this._withPlan("tomorrow", () => this._collectWindows());
+    this._callService("goodwe_tou", "stage_tomorrow", {
+      windows,
+      reason: this._summaryTomorrow || "",
     }).catch((err) => this._showError(err));
   }
 
@@ -1714,24 +1812,44 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._callServiceWithResponse("goodwe_tou", "calculate_cheapest_hours", data)
       .then((response) => {
         const windows = (response && response.windows) || [];
+        const tomorrow = (response && response.tomorrow) || {};
+        const tomorrowWindows = tomorrow.windows || [];
         this._reasons = (response && response.reasons) || [];
         this._notes = (response && response.notes) || [];
         this._summary = (response && response.summary) || "";
-        // Keep the inverter snapshot for the comparison before the calculated
-        // plan replaces the editable rows. With no windows those rows go off
-        // and the hint says ECO covers the whole day.
-        this._currentWindows = this._collectWindows();
-        this._optimized = { windows };
-        this._differs = this._compareWindows(this._currentWindows, windows);
+        this._summaryTomorrow = tomorrow.summary || "";
+        // Keep both columns for the comparison before the calculated plan replaces
+        // the editable rows. With no windows those rows go off and the hint says
+        // self-consumption covers the whole day.
+        this._currentWindows = this._currentBothWindows();
+        this._optimized = { windows, tomorrow: { windows: tomorrowWindows } };
+        const optimum = windows.concat(tomorrowWindows);
+        this._differs = this._compareWindows(this._currentWindows, optimum);
         this._accepted = !this._differs;
         this._reason = "";
         this._costCurrent = this._estimateCost(this._currentWindows);
-        this._costOptimal = this._estimateCost(windows);
-        this._applyPlan(windows);
+        this._costOptimal = this._estimateCost(optimum);
+        this._withPlan("today", () => this._applyPlan(windows));
+        this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
         this._dirty = true;
-        this._render();
+        this._renderBoth();
       })
       .catch((err) => this._showError(err));
+  }
+
+  _currentBothWindows() {
+    return this._withPlan("today", () => this._collectWindows()).concat(
+      this._withPlan("tomorrow", () => this._collectWindows())
+    );
+  }
+
+  _renderBoth() {
+    const previous = this._plan;
+    for (const key of ["today", "tomorrow"]) {
+      this._plan = key;
+      this._render();
+    }
+    this._plan = previous;
   }
 
   _applyPlan(windows) {
@@ -1751,7 +1869,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       seg.stopHM = parseHM(window.stop);
       const power = Number(window.power) || 0;
       if (power < 0) {
-        seg.mode = "charge";
+        seg.mode = -power <= PAUSE_MAX_PCT ? "pause" : "charge";
         seg.pct = clamp(Math.round(-power), 1, 100);
         seg.enabled = true;
       } else if (power > 0) {
@@ -1761,7 +1879,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
       seg.days = expandDays(window.days || "all");
     });
-    this._notifyCostCard();
+    this._onEdit();
   }
 
   _apply() {
@@ -1780,7 +1898,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._applyChecks("");
     this._callService("goodwe_tou", "set_windows", data)
       .then(() => {
-        this._currentWindows = windows;
+        if (this._currentWindows) {
+          this._currentWindows = windows.concat(this._currentWindows.slice(MAX_WINDOWS));
+        }
         this._dirty = false;
         this._applyChecks("✓ ✓ ✓");
       })
@@ -1792,6 +1912,9 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _applyOptimized() {
     const windows = (this._optimized && this._optimized.windows) || [];
+    const tomorrowWindows =
+      (this._optimized && this._optimized.tomorrow && this._optimized.tomorrow.windows) ||
+      [];
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
@@ -1801,13 +1924,14 @@ class GoodweTouPlannerCard extends HTMLElement {
       reason: logged,
     })
       .then(() => {
-        this._applyPlan(windows);
-        this._currentWindows = this._collectWindows();
+        this._withPlan("today", () => this._applyPlan(windows));
+        this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
+        this._currentWindows = windows.concat(tomorrowWindows);
         this._differs = false;
         this._accepted = true;
         this._reason = "";
         this._dirty = false;
-        this._render();
+        this._renderBoth();
         this._applyChecks("✓ ✓ ✓");
       })
       .catch((err) => {
@@ -1859,6 +1983,38 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._errorEl.textContent = "";
     }, 8000);
   }
+}
+
+// The two columns share every method; only the active plan's state changes.
+for (const field of [
+  "segs",
+  "rows",
+  "day",
+  "order",
+  "orderKey",
+  "rowsEl",
+  "hintEl",
+  "rulerEl",
+  "pricesEl",
+  "axisEl",
+  "plotEl",
+  "tipEl",
+  "bandEl",
+  "bandcapEl",
+  "crossEl",
+  "dotEl",
+  "priceGeom",
+  "priceHoverPos",
+  "priceUnit",
+]) {
+  Object.defineProperty(GoodweTouPlannerCard.prototype, `_${field}`, {
+    get() {
+      return this._plans[this._plan][field];
+    },
+    set(value) {
+      this._plans[this._plan][field] = value;
+    },
+  });
 }
 
 if (!customElements.get("goodwe-tou-planner-card")) {

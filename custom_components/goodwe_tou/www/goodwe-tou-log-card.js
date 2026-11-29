@@ -21,9 +21,11 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.6";
+const CARD_VERSION = "2.7";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
+// The inverter has no pause mode; a 1% trickle charge stands in for one.
+const PAUSE_MAX_PCT = 2;
 
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
@@ -53,9 +55,11 @@ const LANGS = {
     haUnavailable: "Home Assistant is niet beschikbaar",
     charge: "laden",
     discharge: "ontladen",
+    pause: "pauze",
     off: "uit",
     powerCharge: (n) => `${n}% laden`,
     powerDischarge: (n) => `+${n}% ontladen`,
+    powerPause: (n) => `${Math.abs(n)}% pauze`,
     powerOff: "0% uit",
     ecoMode: "ECO-modus",
     eco: "ECO",
@@ -110,9 +114,11 @@ const LANGS = {
     haUnavailable: "Home Assistant is not available",
     charge: "charge",
     discharge: "discharge",
+    pause: "pause",
     off: "off",
     powerCharge: (n) => `${n}% charging`,
     powerDischarge: (n) => `+${n}% discharging`,
+    powerPause: (n) => `${Math.abs(n)}% pause`,
     powerOff: "0% off",
     ecoMode: "ECO mode",
     eco: "ECO",
@@ -291,6 +297,7 @@ class GoodweTouLogCard extends HTMLElement {
 
   _formatPower(value) {
     const n = Number(value) || 0;
+    if (n < 0 && -n <= PAUSE_MAX_PCT) return this._t("powerPause", n);
     if (n < 0) return this._t("powerCharge", n);
     if (n > 0) return this._t("powerDischarge", n);
     return this._t("powerOff");
@@ -298,6 +305,7 @@ class GoodweTouLogCard extends HTMLElement {
 
   _formatAction(value) {
     const n = Number(value) || 0;
+    if (n < 0 && -n <= PAUSE_MAX_PCT) return this._t("pause");
     if (n < 0) return this._t("charge");
     if (n > 0) return this._t("discharge");
     return this._t("off");

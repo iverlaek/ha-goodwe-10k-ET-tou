@@ -79,6 +79,7 @@ PLATFORMS = [
 SERVICE_SET_CHEAPEST_HOURS = "set_cheapest_hours"
 SERVICE_CALCULATE_CHEAPEST_HOURS = "calculate_cheapest_hours"
 SERVICE_SET_WINDOWS = "set_windows"
+SERVICE_STAGE_TOMORROW = "stage_tomorrow"
 SERVICE_FORECAST_SOC = "forecast_soc"
 SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_DEVIATIONS = "get_deviations"
@@ -382,6 +383,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     )
 
+    async def _swap_to_tomorrow(_now: object) -> None:
+        """Write tomorrow's plan one minute before the day changes."""
+        try:
+            await coordinator.async_swap_to_tomorrow()
+        except Exception:  # pragma: no cover - never let the scheduler die
+            _LOGGER.warning("The 23:59 plan swap failed", exc_info=True)
+
+    entry.async_on_unload(
+        async_track_time_change(
+            hass, _swap_to_tomorrow, hour=23, minute=59, second=0
+        )
+    )
+
+    async def _rotate_plans(_now: object) -> None:
+        """Make tomorrow's plan today's and open a fresh tomorrow column."""
+        try:
+            await coordinator.async_rotate_plans()
+            await coordinator.async_auto_replan()
+        except Exception:  # pragma: no cover - never let the scheduler die
+            _LOGGER.warning("The midnight plan rotation failed", exc_info=True)
+
+    entry.async_on_unload(
+        async_track_time_change(hass, _rotate_plans, hour=0, minute=0, second=10)
+    )
+
     async def _refresh_profile(_now: object) -> None:
         """Rebuild the consumption profile a few times a day."""
         try:
@@ -454,11 +480,21 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if not coordinators:
                 raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
             plan = await coordinators[0].async_calculate_cheapest_hours(call.data)
+            tomorrow = plan.tomorrow
             return {
                 "windows": [window_to_dict(window) for window in plan.windows],
                 "reasons": plan.reason_texts(),
                 "summary": plan.summary,
                 "notes": list(plan.notes),
+                "tomorrow": {
+                    "windows": [
+                        window_to_dict(window)
+                        for window in (tomorrow.windows if tomorrow else [])
+                    ],
+                    "reasons": tomorrow.reason_texts() if tomorrow else [],
+                    "summary": tomorrow.summary if tomorrow else "",
+                    "notes": list(tomorrow.notes) if tomorrow else [],
+                },
             }
 
         hass.services.async_register(
@@ -485,6 +521,25 @@ def _async_register_services(hass: HomeAssistant) -> None:
             DOMAIN,
             SERVICE_SET_WINDOWS,
             _handle_set_windows,
+            schema=SERVICE_SET_WINDOWS_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_STAGE_TOMORROW):
+
+        async def _handle_stage_tomorrow(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                return
+            for coordinator in coordinators:
+                await coordinator.async_stage_tomorrow(
+                    call.data["windows"], reason=call.data.get("reason")
+                )
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_STAGE_TOMORROW,
+            _handle_stage_tomorrow,
             schema=SERVICE_SET_WINDOWS_SCHEMA,
         )
 

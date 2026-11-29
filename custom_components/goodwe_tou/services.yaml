@@ -365,6 +365,27 @@ set_windows:
       selector:
         text:
 
+stage_tomorrow:
+  name: Stage tomorrow's windows
+  description: >-
+    Keep four windows ready for the validated 23:59 write instead of writing the
+    inverter now. The planner card calls this when you edit tomorrow's column.
+  fields:
+    windows:
+      name: Windows
+      description: >-
+        List of windows. Each item needs start and stop (HH:MM), power
+        (-100 charge .. +100 discharge) and may set days (for example "tue").
+      required: true
+      selector:
+        object:
+    reason:
+      name: Reason
+      description: Optional explanation stored with the staged plan.
+      required: false
+      selector:
+        text:
+
 forecast_soc:
   name: Forecast state of charge
   description: >-
