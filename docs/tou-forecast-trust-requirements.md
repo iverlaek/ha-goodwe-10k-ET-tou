@@ -113,6 +113,10 @@ The editable planner conditions (`export_min_spread`, `battery_cost`, `rte`, `ma
 
 The `tou` tab's status markdown now includes staged windows from `sensor.goodwe_time_of_use_plan.tomorrow.windows` when the inverter itself has no windows applied, deduplicating against applied windows and marking staged ones `(gepland)`. The tab is split into two columns: status/cost/battery SOC on the left, TOU calendar/power/log shortcut on the right. The `accu` tab was folded into `tou`, leaving five tabs: `planning`, `tou`, `instellingen`, `goodwe-tou-diagnostics`, `weer-radar`. The stale log shortcut now points at `goodwe-tou-diagnostics`. On `planning`, the `custom:apexcharts-card` moved out of the solar-forecast row into its own column directly beside `custom:goodwe-tou-profile-card`.
 
+## Language consistency — 2026-11-29 (v2.21)
+
+Dutch UI text no longer falls back to English in the planner: the auto-recalc button, the optimized-settings button and the “programmed” state are Dutch. The `write to inverter` / `write is blocked` button texts, the `24 hour self consumption mode` fallback and the inverter-unavailable warning stay in English because those are fixed contracts. The settings tab buttons and their markdown now say `Instellingen toepassen` / `Standaardwaarden`, and the TOU log shortcut says `Toon logboek`.
+
 ## Next-iteration note — 2026-11-29
 
 Every iteration must ship as a new version: bump the manifest and cards from `2.2.0` to `2.3`, deploy to `.20.112`, verify, and publish a release. Do not change an already-deployed version in place. **Drop the last digit from now on:** use two-part versions `2.3` / `v2.3` in the manifest, `CARD_VERSION`, resource cache-bust URLs, tag and release title — not `2.3.0` / `v2.3.0`.

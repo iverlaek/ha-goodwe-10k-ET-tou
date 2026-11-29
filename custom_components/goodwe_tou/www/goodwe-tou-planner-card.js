@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.20";
+const CARD_VERSION = "2.21";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -72,16 +72,16 @@ const MODES = ["charge", "discharge", "pause", "general"];
 const LANGS = {
   nl: {
     title: "Laadplanning",
-    autoRecalc: "auto recalc every 15 min",
+    autoRecalc: "elke 15 min herberekenen",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
     apply: "write to inverter",
-    applyOpt: "Apply settings",
-    notProgrammed: "Not programmed with the optimal schedule",
-    programmed: "Programmed with the optimal schedule",
-    spread: "min. spread",
+    applyOpt: "Instellingen toepassen",
+    notProgrammed: "Niet geprogrammeerd met het optimale schema",
+    programmed: "Met het optimale schema geprogrammeerd",
+    spread: "min. export-spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
     batteryCost: "batt.verlies",
     batteryCostTitle: "Batterijkosten (slijtage) per kWh, in cent. Telt mee bij elke kWh die de batterij laadt of ontlaadt.",
