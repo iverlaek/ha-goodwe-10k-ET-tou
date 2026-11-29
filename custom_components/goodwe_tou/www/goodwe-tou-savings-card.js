@@ -2,9 +2,11 @@
  * goodwe-tou-savings-card
  *
  * Shows what the battery saves compared with the same house load bought from
- * the grid at Tibber's all-in price. Two rows: today and this month. Three
- * columns: actual net cost (P1 import minus P1 export), cost without a battery
- * (measured house load at the import price) and the difference.
+ * the grid at Tibber's all-in price. Two rows: today and this month. Four
+ * columns: actual net cost (P1 import minus export earnings), cost without a
+ * battery (measured house load at the import price), export earnings and the
+ * difference. In 2026 Tibber pays the all-in price for exported kWh too, minus
+ * a €0.0248/kWh sales fee; that fee is what the card deducts from export.
  *
  * All energy comes from Home Assistant recorder statistics, so the numbers
  * survive a browser reload and include the hours before the card was opened.
@@ -17,17 +19,18 @@
  *   usage_entity: sensor.house_consumption    # power in W
  *   price_entity: sensor.goodwe_time_of_use_stroomprijzen
  *   fallback_price_entity: sensor.akkerv5_electricity_price  # if prices empty
- *   export_price_entity: sensor.average_electricity_price
  */
 
-const CARD_VERSION = "2.14";
+const CARD_VERSION = "2.15";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
 const USAGE_DEFAULT = "sensor.house_consumption";
 const PRICE_DEFAULT = "sensor.goodwe_time_of_use_stroomprijzen";
 const PRICE_FALLBACK_DEFAULT = "sensor.akkerv5_electricity_price";
-const EXPORT_PRICE_DEFAULT = "sensor.average_electricity_price";
+// 2026 saldering: export is paid the import price minus this Tibber fee.
+// shortcut: drops to 0 when net metering ends on 2027-01-01.
+const EXPORT_FEE = 0.0248;
 const REFRESH_MS = 5 * 60_000;
 
 const LANGS = {
@@ -37,10 +40,11 @@ const LANGS = {
     month: "Deze maand",
     current: "Huidige kosten",
     without: "Zonder batterij",
+    earned: "Verkocht",
     saved: "Bespaard",
     loading: "kosten laden…",
     noData: "geen gegevens",
-    detail: "{use} verbruik · {imp} in · {exp} uit",
+    detail: "{use} verbruik · {imp} in · {exp} uit · teruglevering −{fee}/kWh",
   },
   en: {
     title: "Battery savings",
@@ -48,10 +52,11 @@ const LANGS = {
     month: "This month",
     current: "Current cost",
     without: "Without battery",
+    earned: "Export earned",
     saved: "Saved",
     loading: "loading cost…",
     noData: "no data",
-    detail: "{use} used · {imp} in · {exp} out",
+    detail: "{use} used · {imp} in · {exp} out · export −{fee}/kWh",
   },
 };
 
@@ -124,11 +129,11 @@ function rowHours(row, now) {
   return Math.max(0, (Math.min(end, now.getTime()) - start) / 3_600_000);
 }
 
-function computeSummary(result, period, now, config, importPrice, exportPrice) {
+function computeSummary(result, period, now, config, importPrice, exportFee) {
   const importStats = meanByDay(result && result[config.importEntity]);
-  const exportStats = meanByDay(result && result[config.exportEntity]);
   let actual = 0;
   let baseline = 0;
+  let earned = 0;
   let imported = 0;
   let exported = 0;
   let used = 0;
@@ -145,7 +150,7 @@ function computeSummary(result, period, now, config, importPrice, exportPrice) {
     const kwh = finite(row && row.change);
     if (kwh === null) continue;
     exported += kwh;
-    actual -= kwh * priceFor(exportPrice, exportStats, row, period);
+    earned += kwh * (priceFor(importPrice, importStats, row, period) - exportFee);
     found = true;
   }
   for (const row of (result && result[config.usageEntity]) || []) {
@@ -157,10 +162,12 @@ function computeSummary(result, period, now, config, importPrice, exportPrice) {
     found = true;
   }
 
+  actual -= earned;
   if (!found) return null;
   return {
     actual,
     baseline,
+    earned,
     saved: baseline - actual,
     imported,
     exported,
@@ -212,7 +219,6 @@ class GoodweTouSavingsCard extends HTMLElement {
     this._usageEntity = USAGE_DEFAULT;
     this._priceEntity = PRICE_DEFAULT;
     this._fallbackPriceEntity = PRICE_FALLBACK_DEFAULT;
-    this._exportPriceEntity = EXPORT_PRICE_DEFAULT;
     this._today = null;
     this._month = null;
     this._lastRefresh = 0;
@@ -230,8 +236,6 @@ class GoodweTouSavingsCard extends HTMLElement {
     this._priceEntity = this._config.price_entity || PRICE_DEFAULT;
     this._fallbackPriceEntity =
       this._config.fallback_price_entity || PRICE_FALLBACK_DEFAULT;
-    this._exportPriceEntity =
-      this._config.export_price_entity || EXPORT_PRICE_DEFAULT;
     this._built = false;
     if (this._hass) {
       this._build();
@@ -262,7 +266,7 @@ class GoodweTouSavingsCard extends HTMLElement {
   _t(key, ...args) {
     let text = LANGS[this._lang][key] || key;
     args.forEach((value, index) => {
-      text = text.replace(`{${["use", "imp", "exp"][index]}}`, value);
+      text = text.replace(`{${["use", "imp", "exp", "fee"][index]}}`, value);
     });
     return text;
   }
@@ -290,11 +294,12 @@ class GoodweTouSavingsCard extends HTMLElement {
             <th></th>
             <th class="current"></th>
             <th class="without"></th>
+            <th class="earned"></th>
             <th class="saved"></th>
           </tr></thead>
           <tbody>
-            <tr class="today"><th></th><td class="actual">—</td><td class="baseline">—</td><td class="delta">—</td></tr>
-            <tr class="month"><th></th><td class="actual">—</td><td class="baseline">—</td><td class="delta">—</td></tr>
+            <tr class="today"><th></th><td class="actual">—</td><td class="baseline">—</td><td class="earned">—</td><td class="delta">—</td></tr>
+            <tr class="month"><th></th><td class="actual">—</td><td class="baseline">—</td><td class="earned">—</td><td class="delta">—</td></tr>
           </tbody>
         </table>
         <div class="detail"></div>
@@ -303,6 +308,7 @@ class GoodweTouSavingsCard extends HTMLElement {
     root.querySelector(".title").textContent = this._title || this._t("title");
     root.querySelector("th.current").textContent = this._t("current");
     root.querySelector("th.without").textContent = this._t("without");
+    root.querySelector("th.earned").textContent = this._t("earned");
     root.querySelector("th.saved").textContent = this._t("saved");
     root.querySelector("tr.today th").textContent = this._t("today");
     root.querySelector("tr.month th").textContent = this._t("month");
@@ -320,16 +326,11 @@ class GoodweTouSavingsCard extends HTMLElement {
       this._state(this._priceEntity),
       this._number(this._priceEntity) ?? this._number(this._fallbackPriceEntity)
     );
-    const exportPrice = priceMap(
-      this._state(this._exportPriceEntity),
-      this._number(this._exportPriceEntity)
-    );
     const statisticIds = [
       this._importEntity,
       this._exportEntity,
       this._usageEntity,
       this._priceEntity,
-      this._exportPriceEntity,
     ];
     const config = {
       importEntity: this._importEntity,
@@ -355,7 +356,7 @@ class GoodweTouSavingsCard extends HTMLElement {
           now,
           config,
           importPrice,
-          exportPrice
+          EXPORT_FEE
         );
         this._month = computeSummary(
           day,
@@ -363,7 +364,7 @@ class GoodweTouSavingsCard extends HTMLElement {
           now,
           config,
           importPrice,
-          exportPrice
+          EXPORT_FEE
         );
       })
       .catch(() => {
@@ -399,22 +400,23 @@ class GoodweTouSavingsCard extends HTMLElement {
       const cells = row.querySelectorAll("td");
       if (!data) {
         cells[0].textContent = pending ? this._t("loading") : this._t("noData");
-        cells[1].textContent = "—";
-        cells[2].textContent = "—";
+        for (let i = 1; i < cells.length; i++) cells[i].textContent = "—";
         continue;
       }
       cells[0].textContent = this._euro(data.actual);
       cells[1].textContent = this._euro(data.baseline);
-      cells[2].textContent = this._euro(data.saved);
-      cells[2].classList.toggle("good", data.saved > 0.005);
-      cells[2].classList.toggle("bad", data.saved < -0.005);
+      cells[2].textContent = this._euro(data.earned);
+      cells[3].textContent = this._euro(data.saved);
+      cells[3].classList.toggle("good", data.saved > 0.005);
+      cells[3].classList.toggle("bad", data.saved < -0.005);
     }
     const detail = this._today
       ? this._t(
           "detail",
           this._kwh(this._today.used),
           this._kwh(this._today.imported),
-          this._kwh(this._today.exported)
+          this._kwh(this._today.exported),
+          `€ ${EXPORT_FEE.toFixed(4)}`
         )
       : "";
     root.querySelector(".detail").textContent = detail;

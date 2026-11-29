@@ -124,7 +124,10 @@ automate them from scripts, automations and dashboards.
   change is cheaper, or a red cross when the predicted cost goes up.
 - A **savings card** (`custom:goodwe-tou-savings-card`) with a small table: today
   and this month, columns for actual net cost, the cost of the same measured
-  house load without a battery at all-in Tibber prices, and the difference.
+  house load without a battery at all-in Tibber prices, the money earned by
+  exporting, and the difference. Export is valued at the same all-in Tibber
+  price as import minus Tibber's €0.0248/kWh sales fee (2026 net metering);
+  the fee disappears when net metering ends in 2027.
 - An **ECO mode** switch (`work_mode = 3`); Time-of-Use only runs in ECO mode.
 - Local polling with configurable interval, retries and a config flow — no YAML.
 - **Dutch or English**: chosen at installation and changeable in the options. It

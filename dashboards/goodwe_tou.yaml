@@ -23,7 +23,6 @@ views:
         usage_entity: sensor.house_consumption
         price_entity: sensor.goodwe_time_of_use_stroomprijzen
         fallback_price_entity: sensor.akkerv5_electricity_price
-        export_price_entity: sensor.average_electricity_price
 
       # What today has cost so far and what today is expected to cost in total,
       # based on the P1 meter and the measured consumption profile. It shows a
