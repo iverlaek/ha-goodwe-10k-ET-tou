@@ -45,6 +45,7 @@ from .const import (
     CONF_LOAD_ENTITY,
     CONF_LOG_SIZE,
     CONF_MANUAL_WINDOW,
+    CONF_MAX_CHARGE_POWER,
     CONF_MIN_CELL_VOLTAGE,
     CONF_MIN_SOC,
     CONF_POWER_KW,
@@ -85,6 +86,7 @@ from .const import (
     DEFAULT_LOAD_ENTITY,
     DEFAULT_LOG_SIZE,
     DEFAULT_MANUAL_WINDOW,
+    DEFAULT_MAX_CHARGE_KW,
     DEFAULT_MIN_CELL_VOLTAGE,
     DEFAULT_MIN_SOC,
     DEFAULT_PRICE_ENTITY,
@@ -273,6 +275,23 @@ class TibberPriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
 
 class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Owns the inverter state, plan and the editable planner conditions."""
+
+    #: The number entities show cents and percent; the options store fractions.
+    SETTING_SCALE: dict[str, float] = {
+        CONF_EXPORT_MIN_SPREAD: 0.01,
+        CONF_BATTERY_COST_PER_KWH: 0.01,
+        CONF_RTE: 0.01,
+        CONF_MAX_CHARGE_POWER: 1.0,
+    }
+    #: Defaults used by Revert settings, in the units stored in the options.
+    SETTING_DEFAULTS: dict[str, float] = {
+        CONF_EXPORT_MIN_SPREAD: DEFAULT_EXPORT_MIN_SPREAD,
+        CONF_BATTERY_COST_PER_KWH: DEFAULT_BATTERY_COST_PER_KWH,
+        CONF_RTE: DEFAULT_RTE,
+        CONF_MAX_CHARGE_POWER: DEFAULT_MAX_CHARGE_KW,
+    }
+
     """Reads and writes the four Time-of-Use windows of the inverter."""
 
     def __init__(
@@ -303,6 +322,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "baseline": None,
             "retries": {"total": 0, "today": 0, "last_attempts": None, "last_time": None},
         }
+        #: Edited planner conditions, in option units, until Apply writes them.
+        self._settings: dict[str, float] = {}
         #: How often a write had to be re-sent because the flaky dongle did not
         #: confirm it (see :meth:`retry_summary`). Persisted so the tally survives
         #: a restart; ``today`` is reset when the calendar day changes.
@@ -1792,7 +1813,40 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # -- cheapest hours ----------------------------------------------------
 
     def _option(self, key: str, default: Any) -> Any:
+        if key in self._settings:
+            return self._settings[key]
         return self.config_entry.options.get(key, default)
+
+    def setting_value(self, key: str) -> float:
+        """Current value of an editable condition, in the entity's unit."""
+        scale = self.SETTING_SCALE[key]
+        stored = self._option(key, self.SETTING_DEFAULTS[key])
+        return float(stored) / scale
+
+    async def async_stage_setting(self, key: str, value: float) -> None:
+        """Hold an edit until Apply; do not touch the stored options yet."""
+        self._settings[key] = float(value) * self.SETTING_SCALE[key]
+        self.async_update_listeners()
+
+    async def async_apply_settings(self, values: Mapping[str, Any] | None = None) -> None:
+        """Write staged conditions and service fields into the options once."""
+        staged = dict(self._settings)
+        staged.update(values or {})
+        if not staged:
+            return
+        options = dict(self.config_entry.options)
+        options.update(staged)
+        self._settings.clear()
+        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        self.async_update_listeners()
+
+    async def async_revert_settings(self) -> None:
+        """Restore the default conditions."""
+        self._settings.clear()
+        options = dict(self.config_entry.options)
+        options.update(self.SETTING_DEFAULTS)
+        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        self.async_update_listeners()
 
     def _log_size(self) -> int:
         """How many activity-log entries to keep (newest first)."""

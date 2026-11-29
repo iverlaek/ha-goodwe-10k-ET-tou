@@ -133,10 +133,14 @@ def test_planner_card_names_calculation_and_confirms_apply() -> None:
     assert '"✓ ✓ ✓"' in text
 
 
-def test_planner_card_offers_a_selectable_export_spread() -> None:
-    """The minimum export spread is a field on the card, sent with the plan."""
+def test_planner_card_reads_conditions_from_the_settings_entities() -> None:
+    """The conditions live on Instellingen; the planner only reads and sends them."""
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert 'id="spread"' in text
+    assert 'id="spread"' not in text
+    assert 'id="battery_cost"' not in text
+    assert 'id="rte"' not in text
+    assert 'id="max_kw"' not in text
+    assert 'read("export_min_spread", this._spreadCt)' in text
     assert "export_min_spread: this._spreadCt / 100" in text
     assert "spread_ct" in text
 

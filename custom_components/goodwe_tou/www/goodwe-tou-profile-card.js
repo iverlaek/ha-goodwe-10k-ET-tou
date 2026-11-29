@@ -24,7 +24,7 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
@@ -266,7 +266,7 @@ class GoodweTouProfileCard extends HTMLElement {
     `;
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
-    } (Version ${CARD_VERSION})`;
+    } (V.${CARD_VERSION})`;
     this._countEl = root.querySelector("#count");
     this._panelsEl = root.querySelector("#panels");
     this._chartEl = root.querySelector("#chartwrap");

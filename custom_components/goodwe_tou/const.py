@@ -44,6 +44,8 @@ CONF_MIN_SOC: Final = "min_soc"
 CONF_PV_FACTOR: Final = "pv_factor"
 CONF_RTE: Final = "rte"
 CONF_BATTERY_COST_PER_KWH: Final = "battery_cost"
+#: Cap for dynamic charging, in kW. The planner estimates cost with this value.
+CONF_MAX_CHARGE_POWER: Final = "max_charge_power"
 CONF_AUTO_REPLAN: Final = "auto_replan"
 CONF_AUTO_WRITE: Final = "auto_write"
 CONF_CHARGE_WINDOWS: Final = "charge_windows"
@@ -91,7 +93,9 @@ PRICE_SOURCE_TIBBER: Final = "tibber"
 PRICE_SOURCES: Final = (PRICE_SOURCE_ENTITY, PRICE_SOURCE_TIBBER)
 DEFAULT_SOC_ENTITY: Final = "sensor.battery_state_of_charge"
 DEFAULT_PV_ENTITY: Final = "sensor.energy_production_today_remaining"
-DEFAULT_CAPACITY_KWH: Final = 24.0
+#: Nominal battery capacity. The optimizer subtracts min_soc itself, so a
+#: 3x10 kWh pack with a 20% floor is 30 kWh here and 24 kWh usable.
+DEFAULT_CAPACITY_KWH: Final = 30.0
 #: Legacy combined charge/discharge power, kept as the fallback for both.
 DEFAULT_POWER_KW: Final = 7.0
 #: The GoodWe can put at most ~6 kW into the battery (AC + DC together).
@@ -126,6 +130,8 @@ DEFAULT_MIN_SOC: Final = 20
 DEFAULT_PV_FACTOR: Final = 0.5
 #: Round-trip efficiency of the battery (energy in vs energy out).
 DEFAULT_RTE: Final = 0.85
+#: Dynamic charging cap used by the planner's cost estimate.
+DEFAULT_MAX_CHARGE_KW: Final = 7.0
 #: Re-check the plan every quarter hour and apply it automatically.
 DEFAULT_AUTO_REPLAN: Final = True
 #: How many of the four windows the planner may use for charging and discharging.

@@ -526,3 +526,62 @@ refresh_profile:
   description: >-
     Rebuild the quarter-hour consumption profile from the recorder right now,
     instead of waiting for the next scheduled refresh, and return it.
+
+apply_settings:
+  name: Apply settings
+  description: >-
+    Store the edited planner conditions (and any supplied fields) in the
+    integration options, so the next calculation and the 15-minute recalculation
+    use them. Charging is not switched on by this service.
+  fields:
+    capacity_kwh:
+      name: Battery capacity (kWh)
+      description: >-
+        Total nominal battery capacity. The planner subtracts the minimum SoC
+        from this itself, so pass 30 kWh for a 3x10 kWh battery with 20% minimum.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 200
+          step: 0.5
+    export_min_spread:
+      name: Minimum export spread
+      description: Minimum export spread over the buy price, as a fraction (0.2 = 20 ct/kWh).
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+    battery_cost:
+      name: Battery cost (fraction per kWh)
+      description: Battery wear cost as a fraction (0.05 = 5 ct/kWh).
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+    rte:
+      name: Round-trip efficiency
+      description: Battery round-trip efficiency as a fraction (0.85 = 85%).
+      required: false
+      selector:
+        number:
+          min: 0.1
+          max: 1
+          step: 0.01
+    max_charge_power:
+      name: Maximum charge power (kW)
+      description: Cap used by the planner's cost estimate for dynamic charging.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.1
+
+revert_settings:
+  name: Revert settings
+  description: Restore the four planner conditions to their defaults (20 ct, 5 ct, 85%, 7 kW).

@@ -163,6 +163,31 @@ def test_forecast_soc_follows_windows():
     assert values[dt.datetime(2026, 11, 16, 20, 0)] == 0  # discharged empty
 
 
+def test_nominal_capacity_subtracts_min_soc_once():
+    """A 3x10 kWh battery with a 20% floor has 24 kWh usable, not 19.2."""
+    assert optimizer.DEFAULT_CAPACITY_KWH == 30
+    day = dt.datetime(2026, 11, 16, 0, 0)
+    windows = [
+        optimizer.TouWindow(
+            start=dt.time(0, 0), stop=dt.time(4, 0), mode="discharge", power=100
+        )
+    ]
+    points = dict(
+        optimizer.forecast_soc(
+            windows,
+            day,
+            day + dt.timedelta(hours=2),
+            soc=100,
+            capacity_kwh=30,
+            discharge_power_kw=6,
+            min_soc=20,
+            rte=1,
+        )
+    )
+    # 2 h at 6 kW drains 12 kWh from a nominal 30 kWh pack: 60%, not 50%.
+    assert points[day + dt.timedelta(hours=2)] == pytest.approx(60)
+
+
 def test_forecast_soc_respects_days():
     day = dt.datetime(2026, 11, 16, 0, 0)  # a Monday
     window = optimizer.TouWindow(

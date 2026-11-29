@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -225,7 +225,7 @@ class GoodweTouPowerCard extends HTMLElement {
     `;
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
-    } (Version ${CARD_VERSION})`;
+    } (V.${CARD_VERSION})`;
     this._rowEl = root.querySelector("#row");
     this._built = true;
     this._signature = undefined;

@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
@@ -332,7 +332,7 @@ class GoodweTouDeviationCard extends HTMLElement {
     `;
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
-    } (Version ${CARD_VERSION})`;
+    } (V.${CARD_VERSION})`;
     this._countEl = root.querySelector("#count");
     this._modelEl = root.querySelector("#model");
     this._todayEl = root.querySelector("#today");

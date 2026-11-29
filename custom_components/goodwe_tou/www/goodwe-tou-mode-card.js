@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -192,7 +192,7 @@ class GoodweTouModeCard extends HTMLElement {
       <ha-card>
         <div class="head">
           <span class="title"></span>
-          <span class="version">v${CARD_VERSION}</span>
+          <span class="version">V.${CARD_VERSION}</span>
         </div>
         <div class="modes"></div>
         <div class="cost">

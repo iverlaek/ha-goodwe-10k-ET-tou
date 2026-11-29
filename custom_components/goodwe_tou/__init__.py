@@ -30,6 +30,7 @@ from .const import (
     CONF_EXPORT_MIN_SPREAD,
     CONF_EXPORT_LIMIT,
     CONF_HOST,
+    CONF_MAX_CHARGE_POWER,
     CONF_MIN_CELL_VOLTAGE,
     CONF_MIN_SOC,
     CONF_PORT,
@@ -83,6 +84,8 @@ SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_DEVIATIONS = "get_deviations"
 SERVICE_GET_PROFILE = "get_profile"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
+SERVICE_APPLY_SETTINGS = "apply_settings"
+SERVICE_REVERT_SETTINGS = "revert_settings"
 
 _URL_PATH = "/goodwe_tou"
 _CARD_FILE = "goodwe-tou-card.js"
@@ -177,6 +180,24 @@ SERVICE_FORECAST_SOC_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_RTE): vol.All(
             vol.Coerce(float), vol.Range(min=0.1, max=1)
+        ),
+    }
+)
+
+SERVICE_SETTINGS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_CAPACITY_KWH): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=200)
+        ),
+        vol.Optional(CONF_EXPORT_MIN_SPREAD): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=1)
+        ),
+        vol.Optional(CONF_BATTERY_COST_PER_KWH): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=1)
+        ),
+        vol.Optional(CONF_RTE): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1)),
+        vol.Optional(CONF_MAX_CHARGE_POWER): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=10)
         ),
     }
 )
@@ -570,4 +591,35 @@ def _async_register_services(hass: HomeAssistant) -> None:
             _handle_refresh_profile,
             schema=SERVICE_GET_PROFILE_SCHEMA,
             supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_APPLY_SETTINGS):
+
+        async def _handle_apply_settings(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                return
+            await coordinators[0].async_apply_settings(call.data)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_APPLY_SETTINGS,
+            _handle_apply_settings,
+            schema=SERVICE_SETTINGS_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_REVERT_SETTINGS):
+
+        async def _handle_revert_settings(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                return
+            await coordinators[0].async_revert_settings()
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_REVERT_SETTINGS,
+            _handle_revert_settings,
         )

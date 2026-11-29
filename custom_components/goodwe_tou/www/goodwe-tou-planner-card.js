@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -67,13 +67,14 @@ const BATTERY_COST = 0.05;
 const LANGS = {
   nl: {
     title: "Laadplanning",
-    autoRecalc: "Automatisch herberekenen (15 min)",
+    autoRecalc: "auto recalc every 15 min",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
-    apply: "Toepassen",
-    applyOpt: "Optimum toepassen",
+    apply: "write to inverter",
+    applyOpt: "Apply settings",
+    notProgrammed: "Not programmed with the optimal schedule",
     spread: "min. spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
     batteryCost: "batt.verlies",
@@ -136,13 +137,14 @@ const LANGS = {
   },
   en: {
     title: "Charge planning",
-    autoRecalc: "Auto-recalculate (15 min)",
+    autoRecalc: "auto recalc every 15 min",
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
     read: "Read from inverter",
     calc: "Calculate cheapest hours",
-    apply: "Apply",
-    applyOpt: "Apply optimum",
+    apply: "write to inverter",
+    applyOpt: "Apply settings",
+    notProgrammed: "Not programmed with the optimal schedule",
     spread: "min. spread",
     spreadTitle: "Minimum export spread over the purchase price, in cents per kWh. Change it and then click \u201cCalculate cheapest hours\u201d.",
     batteryCost: "batt. loss",
@@ -565,9 +567,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     return this._dynamicEnabled() ? MAX_WINDOWS - 1 : -1;
   }
 
-  // Keep the three economics inputs in step with the number entities in the
-  // device Controls: read them until the user edits an input, and mirror the
-  // values back into the inputs after every state update.
+  // The conditions live on the Instellingen tab; the planner only reads them.
   _syncEconomics() {
     const read = (suffix, current) => {
       const state = this._state(this._entity("number", suffix));
@@ -589,16 +589,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!this._maxTouched) {
       this._maxKw = read("max_charge_power", this._maxKw);
     }
-    const root = this.shadowRoot;
-    if (!root) return;
-    const set = (selector, value) => {
-      const el = root.querySelector(selector);
-      if (el && el !== root.activeElement) el.value = String(value);
-    };
-    set("#spread", this._spreadCt);
-    set("#battery_cost", this._batteryCostCt);
-    set("#rte", this._rtePct);
-    set("#max_kw", this._maxKw);
   }
 
   _selectedKey() {
@@ -668,39 +658,17 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="actions">
           <button id="read" type="button">${this._t("read")}</button>
           <button id="calc" type="button">${this._t("calc")}</button>
-          <button id="apply" class="primary" type="button">${this._t("apply")}</button>
+          <button id="apply" type="button">${this._t("apply")}</button>
           <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
-        <div class="economics">
-          <label title="${escapeHtml(this._t("spreadTitle"))}">
-            <span>${this._t("spread")}</span>
-            <input id="spread" type="number" min="0" max="100" step="1">
-            <span>ct</span>
-          </label>
-          <label title="${escapeHtml(this._t("batteryCostTitle"))}">
-            <span>${this._t("batteryCost")}</span>
-            <input id="battery_cost" type="number" min="0" max="100" step="0.5">
-            <span>ct</span>
-          </label>
-          <label title="${escapeHtml(this._t("rteTitle"))}">
-            <span>${this._t("rte")}</span>
-            <input id="rte" type="number" min="10" max="100" step="1">
-            <span>%</span>
-          </label>
-          <label title="${escapeHtml(this._t("maxPowerTitle"))}">
-            <span>${this._t("maxPower")}</span>
-            <input id="max_kw" type="number" min="0" max="10" step="0.1">
-            <span>kW</span>
-          </label>
-        </div>
         <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
       </ha-card>
     `;
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
-    } (Version ${CARD_VERSION})`;
+    } (V.${CARD_VERSION})`;
     this._weekEl = root.querySelector("#week");
     this._hintEl = root.querySelector("#hint");
     this._rulerEl = root.querySelector("#ruler");
@@ -767,71 +735,16 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._reason = this._reasonEl.value;
     });
 
-    const spreadEl = root.querySelector("#spread");
-    const costEl = root.querySelector("#battery_cost");
-    const rteEl = root.querySelector("#rte");
-    // Start from the values in the device Controls (the number entities); the
-    // plan's own spread is only a fallback for an older integration.
-    if (!this._spreadTouched) {
-      const planState = this._state(this._entity("sensor", "plan"));
-      const used =
-        planState && planState.attributes
-          ? Number(planState.attributes.export_min_spread)
-          : NaN;
-      if (Number.isFinite(used) && used >= 0) {
-        this._spreadCt = clamp(Math.round(used * 100), 0, 100);
-      }
+    // The plan's own spread is only a fallback for an older integration.
+    const planState = this._state(this._entity("sensor", "plan"));
+    const used =
+      planState && planState.attributes
+        ? Number(planState.attributes.export_min_spread)
+        : NaN;
+    if (Number.isFinite(used) && used >= 0) {
+      this._spreadCt = clamp(Math.round(used * 100), 0, 100);
     }
     this._syncEconomics();
-
-    const wire = (el, property, touched, apply, suffix) => {
-      el.addEventListener("change", () => {
-        const raw = Number(el.value);
-        if (!Number.isFinite(raw)) {
-          this._syncEconomics();
-          return;
-        }
-        const value = apply(raw);
-        this[property] = value;
-        this[touched] = true;
-        el.value = String(value);
-        if (this._state(this._entity("number", suffix))) {
-          this._callService("number", "set_value", {
-            entity_id: this._entity("number", suffix),
-            value,
-          }).catch((err) => this._showError(err));
-        }
-      });
-    };
-    wire(
-      spreadEl,
-      "_spreadCt",
-      "_spreadTouched",
-      (value) => clamp(Math.round(value), 0, 100),
-      "export_min_spread"
-    );
-    wire(
-      costEl,
-      "_batteryCostCt",
-      "_batteryCostTouched",
-      (value) => clamp(Math.round(value * 2) / 2, 0, 100),
-      "battery_cost"
-    );
-    wire(
-      rteEl,
-      "_rtePct",
-      "_rteTouched",
-      (value) => clamp(Math.round(value), 10, 100),
-      "rte"
-    );
-    const maxEl = root.querySelector("#max_kw");
-    wire(
-      maxEl,
-      "_maxKw",
-      "_maxTouched",
-      (value) => clamp(Math.round(value * 10) / 10, 0, 10),
-      "max_charge_power"
-    );
 
     // Hover: read the price under the pointer on the price graph.
     this._plotEl.addEventListener("mousemove", (event) => this._onPriceMove(event));
@@ -1052,6 +965,15 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._renderHint();
     this._renderCompare();
     this._renderReasons();
+    this._renderApplyButtons();
+  }
+
+  _renderApplyButtons() {
+    const opt = this.shadowRoot && this.shadowRoot.querySelector("#apply_opt");
+    if (!opt) return;
+    const differs = !!this._differs;
+    opt.textContent = this._t(differs ? "applyOpt" : "notProgrammed");
+    opt.classList.toggle("primary", differs);
   }
 
   _renderWeek() {

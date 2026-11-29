@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -304,7 +304,7 @@ class GoodweTouCard extends HTMLElement {
     `;
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
-    } (Version ${CARD_VERSION})`;
+    } (V.${CARD_VERSION})`;
     this._weekEl = root.querySelector("#week");
     this._chartEl = root.querySelector("#chart");
     this._tooltipEl = root.querySelector("#tooltip");

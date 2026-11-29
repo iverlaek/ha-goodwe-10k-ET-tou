@@ -530,6 +530,36 @@ async def test_cheapest_hours_service(
 
 
 @pytest.mark.asyncio
+async def test_condition_settings_stage_apply_and_revert(
+    hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
+):
+    """Editing a condition stages it; only Apply writes options, Revert resets."""
+    with (
+        patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
+        patch.object(GoodweUdpClient, "write_register", side_effect=_write_to(store)),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        entity = "number.goodwe_time_of_use_export_min_spread"
+        assert float(hass.states.get(entity).state) == 20
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": entity, "value": 35}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert float(hass.states.get(entity).state) == 35
+        assert entry.options.get("export_min_spread", 0.2) == 0.2
+
+        await hass.services.async_call(DOMAIN, "apply_settings", {}, blocking=True)
+        await hass.async_block_till_done()
+        assert entry.options["export_min_spread"] == pytest.approx(0.35)
+
+        await hass.services.async_call(DOMAIN, "revert_settings", {}, blocking=True)
+        await hass.async_block_till_done()
+        assert entry.options["export_min_spread"] == pytest.approx(0.2)
+
+
+@pytest.mark.asyncio
 async def test_calculate_cheapest_hours_service_returns_without_writing(
     hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
 ):

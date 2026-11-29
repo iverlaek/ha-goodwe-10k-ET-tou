@@ -607,7 +607,7 @@ battery_power_entity: sensor.battery_power      # + discharging, - charging
 grid_power_entity: sensor.meter_active_power_total
 invert_grid: false                              # true flips the grid sign
 power_idle_w: 25                                # grey below this many watts
-capacity_kwh: 24
+capacity_kwh: 30
 min_soc: 20
 charge_kw: 6
 discharge_kw: 6
@@ -676,7 +676,7 @@ data:
   price_entity: sensor.average_electricity_price
   soc_entity: sensor.battery_state_of_charge
   pv_entity: sensor.energy_production_today_remaining
-  capacity_kwh: 24
+  capacity_kwh: 30
   charge_kw: 6
   discharge_kw: 6
   standby_kw: 1.2
@@ -700,7 +700,7 @@ data:
 | `price_entity` | `sensor.average_electricity_price` | Entity exposing the quarter-hourly forecast — ENTSO-e (`prices` with `{time, price}`) or Nordpool (`raw_today`/`raw_tomorrow` with `{start, value}`) |
 | `soc_entity` | `sensor.battery_state_of_charge` | Battery state of charge (%) |
 | `pv_entity` | `sensor.energy_production_today_remaining` | Remaining PV production today (kWh) |
-| `capacity_kwh` | `24` | Usable battery capacity |
+| `capacity_kwh` | `30` | Total nominal battery capacity; `min_soc` is subtracted once (3 × 10 kWh with 20% floor = 24 kWh usable) |
 | `charge_kw` | `6` | Maximum charge power (GoodWe limit, AC + DC) |
 | `discharge_kw` | `6` | Maximum discharge power (GoodWe limit over AC) |
 | `standby_kw` | `1.2` | House standby consumption the battery covers in ECO mode; with `adaptive_load` on it is the *base* the learned model starts from |
@@ -775,7 +775,7 @@ measured part of its graph:
 action: goodwe_tou.forecast_soc
 data:
   soc_entity: sensor.battery_state_of_charge   # optional
-  capacity_kwh: 24                             # optional
+  capacity_kwh: 30                             # optional
   charge_kw: 6                                 # optional; max charge power
   discharge_kw: 6                              # optional; max discharge power
   standby_kw: 1.2                              # optional; house standby load
@@ -966,7 +966,7 @@ views:
         all_in_average_entity: sensor.akkerv5_electricity_price
         profile_entity: sensor.goodwe_time_of_use_verbruiksprofiel
         soc_entity: sensor.battery_state_of_charge
-        capacity_kwh: 24
+        capacity_kwh: 30
         min_soc: 20
         charge_kw: 6
         discharge_kw: 6

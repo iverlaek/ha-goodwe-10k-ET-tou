@@ -40,7 +40,7 @@
  *   import_price_adder: 0.16                            # €/kWh taxes, optional
  *   profile_entity: sensor.goodwe_time_of_use_verbruiksprofiel
  *   soc_entity: sensor.battery_state_of_charge
- *   capacity_kwh: 24
+ *   capacity_kwh: 30
  *   min_soc: 20
  *   charge_kw: 6
  *   discharge_kw: 6
@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.1.0";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -1212,7 +1212,7 @@ class GoodweTouCostCard extends HTMLElement {
       <ha-card>
         <div class="head">
           <div class="title"></div>
-          <div class="version">v${CARD_VERSION}</div>
+          <div class="version">V.${CARD_VERSION}</div>
         </div>
         <div class="power" id="power">
           <div class="powerblock">
