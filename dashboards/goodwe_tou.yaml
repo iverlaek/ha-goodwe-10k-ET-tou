@@ -29,7 +29,7 @@ views:
         profile_entity: sensor.goodwe_time_of_use_verbruiksprofiel
         soc_entity: sensor.goodwe_effective_soc
         capacity_kwh: 24
-        min_soc: 20
+        min_soc: 0
         charge_kw: 6
         discharge_kw: 6
 

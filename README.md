@@ -664,13 +664,14 @@ overnight charging and showed up as `pauze`. It is gone. When tomorrow's
 the planner charges **00:00–06:00** instead of sizing a short cheap block: the
 last 20% of the charge curve is slow, so the longer window is needed to finish,
 and those hours are still among the cheapest. The inverter's reported SoC is
-left untouched: when it is optimistic, configure a separate SOC entity (for
-example `sensor.goodwe_adjusted_soc`) in the integration options and the planner
-uses that value instead. The dashboard's planning and status cards use the same
-separate entity; the history graph labels the inverter value as reported. The
-fourth battery mode in the planner is zero-power **self consumption** (general
-mode on the inverter); the other three are charge, discharge and a manual 1%
-pause.
+left untouched. A separate helper, `sensor.goodwe_effective_soc`, subtracts the
+30% empty offset (`reported - 30`, clamped 0–70), and the integration's
+`soc_entity` option plus `min_soc: 0` make the planner treat reported 30% as
+empty: at a reported 57% it sees 27%, or 8.1 kWh of a 30 kWh pack. The dashboard's
+planning and status cards use the same helper; the history graph labels the
+inverter value as reported. The fourth battery mode in the planner is zero-power
+**self consumption** (general mode on the inverter); the other three are charge,
+discharge and a manual 1% pause.
 
 The plan notes and the activity log state the outcome in euros, for example
 "charging is expected to save €0.52: €4.44 instead of €4.96", so you can see
