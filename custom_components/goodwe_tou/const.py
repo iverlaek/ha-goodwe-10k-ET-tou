@@ -197,7 +197,7 @@ LANGUAGES: Final = (LANGUAGE_NL, LANGUAGE_EN)
 DEFAULT_PROFILE_ENABLED: Final = True
 #: How many days of history the profile averages over. The recorder only keeps
 #: ``purge_keep_days`` (10 by default), so the card reports what it really got.
-DEFAULT_PROFILE_DAYS: Final = 14
+DEFAULT_PROFILE_DAYS: Final = 10
 #: The house-consumption sensor the load profile is built from.
 DEFAULT_PROFILE_LOAD_ENTITY: Final = "sensor.house_consumption"
 #: The signed grid-power sensor the import/export profiles are built from. The

@@ -342,6 +342,56 @@ def _best_contiguous_block(
     return best
 
 
+def _morning_charge_indices(
+    indexed: Sequence[tuple[int, PriceSlot]],
+    *,
+    battery_cost_per_kwh: float,
+    count: int,
+) -> tuple[list[int], float, float]:
+    """Cheapest pre-05:00 block when the morning peak is worth covering.
+
+    The euro simulation can reject a marginal night charge because its wear and
+    RTE cost nearly equals the peak it displaces. The user's rule is simpler:
+    when 05:00-11:00 is clearly dearer than the night before it, enter that peak
+    with a charged battery and leave those hours to self consumption. Only a
+    full future day (tomorrow) is considered, so a partial current night never
+    turns into a charge window.
+    """
+    empty: tuple[list[int], float, float] = ([], 0.0, 0.0)
+    by_day: dict[dt.date, list[tuple[int, PriceSlot]]] = {}
+    for index, slot in indexed:
+        by_day.setdefault(slot.time.date(), []).append((index, slot))
+    if len(by_day) < 2:
+        return empty
+    for day in sorted(by_day)[1:]:
+        slots = by_day[day]
+        night = [item for item in slots if item[1].time.hour < 5]
+        morning = [item for item in slots if 5 <= item[1].time.hour < 11]
+        if not night or not morning:
+            continue
+        night_price = sum(slot.price for _, slot in night) / len(night)
+        morning_price = sum(slot.price for _, slot in morning) / len(morning)
+        if morning_price - night_price < battery_cost_per_kwh:
+            continue
+        size = min(count, len(night))
+        if size <= 0:
+            continue
+        # A quarter-hour grid of contiguous night slots; pick the cheapest run.
+        best: list[int] = []
+        best_sum = float("inf")
+        for start in range(0, len(night) - size + 1):
+            block = night[start : start + size]
+            if block[-1][0] != block[0][0] + size - 1:
+                continue
+            total = sum(slot.price for _, slot in block)
+            if total < best_sum:
+                best_sum = total
+                best = [index for index, _ in block]
+        if best:
+            return best, night_price, morning_price
+    return empty
+
+
 def _discharge_runs_per_day(
     remaining: Sequence[tuple[int, PriceSlot]],
     *,
@@ -408,6 +458,9 @@ class _ChargeChoice:
     hold: tuple[int, int] | None = None
     charge_cost: float | None = None
     hold_cost: float | None = None
+    # A cheap night block kept even when the full cost simulation is marginal,
+    # so the battery enters the morning price peak charged.
+    morning_peak: bool = False
 
 
 def _slot_load_kwh(
@@ -552,6 +605,7 @@ def _choose_charge(
     best_hold: tuple[int, int] | None = None
     best_charge_cost: float | None = None
     best_hold_cost: float | None = None
+    morning_peak = False
     if usable_kwh - soc_kwh > 1e-9:
         per_slot = max(1e-6, charge_kw * rte * slot_hours)
         max_slots = min(
@@ -591,6 +645,26 @@ def _choose_charge(
                     best_cost = cost
                     best_idx = []
                     best_hold = (0, start - 1)
+        if not best_idx:
+            night, _, _ = _morning_charge_indices(
+                indexed,
+                battery_cost_per_kwh=battery_cost_per_kwh,
+                count=max_slots,
+            )
+            if night:
+                chosen = frozenset(night)
+                best_cost = _simulate_cost(
+                    future,
+                    profile,
+                    standby_kw,
+                    slot_minutes,
+                    charge_idx=chosen,
+                    **common,
+                )
+                best_charge_cost = best_cost
+                best_idx = night
+                best_hold = None
+                morning_peak = True
     return _ChargeChoice(
         baseline=baseline,
         cost=best_cost,
@@ -598,6 +672,7 @@ def _choose_charge(
         hold=best_hold,
         charge_cost=best_charge_cost,
         hold_cost=best_hold_cost,
+        morning_peak=morning_peak,
     )
 
 
@@ -741,7 +816,10 @@ def build_plan(
     choice: _ChargeChoice | None = None
     usable_kwh = max(0.0, (target_soc - min_soc) / 100.0 * capacity_kwh)
     soc_above_min = max(0.0, (soc - min_soc) / 100.0 * capacity_kwh)
-    hold_kw = charge_power_kw * DEFAULT_HOLD_WINDOW_PERCENT / 100.0
+    # A 1% trickle charge was meant to reserve energy, but it won over real
+    # overnight charging and read as "pause" to the user. Night charging and
+    # self consumption cover the peak instead.
+    hold_kw = 0.0
 
     simulate = (profile is not None or standby_kw > 0.0) and capacity_kwh > 0
     if simulate and soc < target_soc:
@@ -947,15 +1025,18 @@ def build_plan(
                     kwh=charged_kwh,
                 )
             )
-            notes.append(
-                translate(
-                    lang,
-                    "plan.charge_worth_it",
-                    cost=choice.cost,
-                    baseline=choice.baseline,
-                    saving=choice.baseline - choice.cost,
+            if choice.morning_peak:
+                notes.append(translate(lang, "plan.morning_peak_charge"))
+            else:
+                notes.append(
+                    translate(
+                        lang,
+                        "plan.charge_worth_it",
+                        cost=choice.cost,
+                        baseline=choice.baseline,
+                        saving=choice.baseline - choice.cost,
+                    )
                 )
-            )
         else:
             best_charge = (
                 choice.charge_cost

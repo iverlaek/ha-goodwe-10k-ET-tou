@@ -765,8 +765,8 @@ def test_build_plan_profile_changes_the_charge_sizing():
 
 
 
-def test_pause_keeps_the_battery_for_the_evening_peak():
-    """A 1% trickle charge stands in for a battery pause before the peak."""
+def test_no_trickle_charge_pause_before_the_peak():
+    """The optimizer charges or self-consumes; it no longer fakes a pause."""
     start = dt.datetime(2026, 11, 16, 0, 0)
     prices = [0.05] * 68 + [0.45] * 4 + [0.05] * 24
     plan = optimizer.build_plan(
@@ -786,9 +786,60 @@ def test_pause_keeps_the_battery_for_the_evening_peak():
         lang="nl",
     )
     holds = [w for w in plan.windows if w.mode == "charge" and w.power <= 2]
-    assert holds, "the battery is paused with a trickle charge window"
+    assert not holds, "a 1% trickle must not stand in for a real charge"
     assert any(w.mode == "discharge" for w in plan.windows)
-    assert any("vasthouden" in note for note in plan.notes)
+    assert not any("vasthouden" in note for note in plan.notes)
+
+
+def test_two_day_plan_charges_before_the_morning_peak():
+    """A cheap night wins over a marginal peak when 05:00-11:00 is dearer."""
+    start = dt.datetime(2026, 11, 29, 19, 15)
+    prices = []
+    for minute in range(0, 29 * 24 * 60, 15):
+        moment = start + dt.timedelta(minutes=minute)
+        day = moment.date()
+        clock = moment.hour * 60 + moment.minute
+        if day == dt.date(2026, 11, 30):
+            if 60 <= clock < 300:  # 01:00-05:00, the cheap night
+                price = 0.18
+            elif 300 <= clock < 660:  # 05:00-11:00, the morning peak
+                price = 0.26
+            else:
+                price = 0.20
+        else:
+            price = 0.20
+        prices.append(price)
+    plan = optimizer.build_plan(
+        _slots_from_prices(start, prices),
+        start,
+        soc=50,
+        capacity_kwh=30,
+        charge_power_kw=6,
+        discharge_power_kw=6,
+        target_soc=100,
+        min_soc=20,
+        standby_kw=0.0,
+        load_profile=_flat_profile(1.5),
+        rte=0.85,
+        battery_cost_per_kwh=0.05,
+        export_min_spread=0.2,
+        export_hours=1.0,
+        charge_windows=2,
+        discharge_windows=2,
+        lang="nl",
+        end=optimizer.horizon_end(start),
+    )
+    charges = [w for w in plan.windows if w.mode == "charge"]
+    assert charges
+    assert all(w.power > 2 for w in charges), "no trickle-charge pause"
+    assert any(
+        w.days == "mon" and w.start.hour < 5 and w.stop.hour <= 5 for w in charges
+    ), "charges in the cheap night before 05:00"
+    assert not any(
+        w.days == "mon" and w.start.hour < 11 and w.stop.hour > 5 for w in charges
+    ), "never charges into the expensive morning"
+    assert any("ochtendpiek" in note for note in plan.notes)
+    assert not any("vasthouden" in note for note in plan.notes)
 
 
 def test_charge_decision_reports_the_euro_comparison():

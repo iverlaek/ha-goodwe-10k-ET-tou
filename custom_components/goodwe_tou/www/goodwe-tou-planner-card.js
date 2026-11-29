@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.7";
+const CARD_VERSION = "2.8";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -62,6 +62,9 @@ const DISCHARGE_KW = 6;
 const BATTERY_COST = 0.05;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
 const PAUSE_MAX_PCT = 2;
+// The fourth battery mode is no forced flow at all: the house uses its own
+// solar/battery power, i.e. self consumption (general mode on the inverter).
+const MODES = ["charge", "discharge", "pause", "general"];
 
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
@@ -110,6 +113,7 @@ const LANGS = {
     charge: "laden",
     discharge: "ontladen",
     pause: "pauze",
+    selfConsumption: "zelfverbruik",
     generalMode: "algemene modus",
     windowN: (n) => `venster ${n}`,
     notOn: (d) => `niet op ${d}`,
@@ -185,6 +189,7 @@ const LANGS = {
     charge: "charge",
     discharge: "discharge",
     pause: "pause",
+    selfConsumption: "self consumption",
     generalMode: "general mode",
     windowN: (n) => `window ${n}`,
     notOn: (d) => `not on ${d}`,
@@ -283,6 +288,7 @@ const STYLES = `
   .modebtn.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
 
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .plan { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; background: var(--secondary-background-color); }
   .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
   @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
 
@@ -296,7 +302,7 @@ const STYLES = `
   .prices { position: relative; height: 128px; margin: 2px 0 6px; display: grid; grid-template-columns: 34px 1fr; gap: 4px; }
   .prices .yaxis { position: relative; }
   .prices .ylab { position: absolute; right: 2px; transform: translateY(50%); font-size: .62rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .prices .plot { position: relative; border-radius: 6px; background: var(--secondary-background-color); overflow: hidden; }
+  .prices .plot { position: relative; border-radius: 6px; background: var(--card-background-color, var(--secondary-background-color)); overflow: hidden; }
   .prices .grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--divider-color); opacity: .45; }
   .prices .grid.zero { opacity: .9; background: var(--secondary-text-color); }
   .pbar { position: absolute; bottom: 0; border-radius: 2px 2px 0 0; opacity: .85; }
@@ -443,6 +449,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._now = new Date();
     this._todayIdx = weekdayIndex(this._now);
     this._day = this._todayIdx;
+    this._dayOffset = 0;
     this._order = [];
     this._orderKey = "";
     this._reasons = [];
@@ -524,6 +531,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     for (const key of ["today", "tomorrow"]) {
       this._plan = key;
       this._day = key === "today" ? this._todayIdx : (this._todayIdx + 1) % 7;
+      this._dayOffset = key === "today" ? 0 : 1;
       if (key === "today") {
         if (!this._dirty) this._readWindows();
       } else {
@@ -532,6 +540,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._render();
     }
     this._plan = "today";
+    this._day = this._todayIdx;
+    this._dayOffset = 0;
     this._syncEconomics();
     this._renderModes();
     this._renderCompare();
@@ -652,8 +662,9 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _dayStart() {
-    const base = startOfDay(this._now || new Date());
-    return addDays(base, this._day - weekdayIndex(base));
+    // The two columns are fixed offsets from today; wrapping the weekday alone
+    // would put tomorrow's chart on the same weekday last week.
+    return addDays(startOfDay(this._now || new Date()), this._dayOffset);
   }
 
   // -- construction ------------------------------------------------------
@@ -903,6 +914,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     seg.stopHM = parseHM(window.stop || "00:00");
     if (minutesOf(seg.stopHM) <= minutesOf(seg.startHM)) seg.enabled = false;
     const power = Number(window.power) || 0;
+    if (power === 0 && seg.enabled && seg.days.size) {
+      seg.mode = "general";
+    }
     if (power < 0) {
       seg.mode = -power <= PAUSE_MAX_PCT ? "pause" : "charge";
       seg.pct = clamp(Math.round(-power), 1, 100);
@@ -957,6 +971,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     } else if (signed > 0) {
       seg.mode = "discharge";
       seg.pct = clamp(Math.round(signed), 1, 100);
+      seg.enabled = true;
+    } else if (seg.days.size) {
+      // A scheduled zero-power window is an explicit self-consumption block.
+      seg.mode = "general";
       seg.enabled = true;
     }
     if (dynamic) {
@@ -1296,8 +1314,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _modeText(mode) {
-    const key = mode === "charge" || mode === "discharge" ? mode : "pause";
-    return this._t(key);
+    const key = MODES.includes(mode) ? mode : "pause";
+    return this._t(key === "general" ? "selfConsumption" : key);
   }
 
   _nowModeText() {
@@ -1392,10 +1410,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.modeBtn.disabled = !editable || seg.dynamic;
     r.modeBtn.title = seg.dynamic ? this._t("dynamicTitle") : "";
 
-    if (focused !== r.pctInput) r.pctInput.value = String(seg.pct);
+    if (focused !== r.pctInput) {
+      r.pctInput.value = String(seg.mode === "general" ? 0 : seg.pct);
+    }
     if (focused !== r.startInput) r.startInput.value = fmtHM(seg.startHM);
     if (focused !== r.stopInput) r.stopInput.value = fmtHM(seg.stopHM);
-    r.pctInput.disabled = !editable || seg.dynamic;
+    r.pctInput.disabled = !editable || seg.dynamic || seg.mode === "general";
     r.startInput.disabled = !editable;
     r.stopInput.disabled = !editable;
 
@@ -1625,8 +1645,12 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _toggleMode(index) {
     const seg = this._segs[index];
-    if (!seg || !seg.enabled) return;
-    seg.mode = seg.mode === "discharge" ? "charge" : "discharge";
+    if (!seg || (!seg.enabled && seg.mode !== "general")) return;
+    const next = MODES[(MODES.indexOf(seg.mode) + 1) % MODES.length];
+    seg.mode = next;
+    seg.enabled = true;
+    if (next === "pause") seg.pct = 1;
+    if (!seg.days.size) seg.days = new Set([this._selectedKey()]);
     this._dirty = true;
     this._render();
     this._onEdit();
@@ -1755,7 +1779,12 @@ class GoodweTouPlannerCard extends HTMLElement {
           stop: `${fmtHM(seg.stopHM)}:00`,
           // Dynamic power is owned by the regulator, so never send a fixed
           // charge value for it; the next minute re-arms the window.
-          power: seg.dynamic ? 0 : seg.mode === "discharge" ? seg.pct : -seg.pct,
+          power:
+            seg.dynamic || seg.mode === "general"
+              ? 0
+              : seg.mode === "discharge"
+                ? seg.pct
+                : -seg.pct,
           days: days.join(","),
         });
       } else {

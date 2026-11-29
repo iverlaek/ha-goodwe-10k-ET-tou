@@ -184,6 +184,25 @@ def test_planner_card_shows_two_fixed_days_and_stages_tomorrow() -> None:
     assert "chips" not in text
 
 
+def test_planner_card_draws_tomorrow_prices_above_tomorrow() -> None:
+    """A weekday wrap must not put tomorrow's chart on the same day last week."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "this._dayOffset = key === \"today\" ? 0 : 1;" in text
+    assert "addDays(startOfDay(this._now || new Date()), this._dayOffset)" in text
+    assert "id=\"prices-${key}\"" in text
+    assert ".plan {" in text and "border-radius: 12px" in text
+
+
+def test_planner_card_offers_self_consumption_as_the_fourth_mode() -> None:
+    """A zero-power window is self consumption, not a hidden fifth state."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'const MODES = ["charge", "discharge", "pause", "general"];' in text
+    assert 'selfConsumption: "zelfverbruik"' in text
+    assert 'selfConsumption: "self consumption"' in text
+    assert 'seg.mode === "general"' in text
+    assert "MODES[(MODES.indexOf(seg.mode) + 1) % MODES.length]" in text
+
+
 def test_planner_card_costs_through_tomorrow_midnight() -> None:
     """The comparison prices the whole horizon, not just the current day."""
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")

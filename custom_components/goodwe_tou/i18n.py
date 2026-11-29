@@ -116,6 +116,11 @@ CATALOG: dict[str, dict[str, str]] = {
             "\u20ac{baseline:.2f} als de omvormer de batterij zelf laat "
             "verbruiken."
         ),
+        "plan.morning_peak_charge": (
+            "Goedkoop laden v\u00f3\u00f3r 05:00 om de ochtendpiek "
+            "(05:00\u201311:00) te vermijden; vanaf 05:00 gebruikt het huis "
+            "zijn eigen zonne- en batterijvermogen (zelfverbruik)."
+        ),
         "plan.battery_cost_note": (
             "Inkoopprijs is met \u20ac{cost:.3f}/kWh verhoogd voor "
             "batterijkosten. Terugleveren uit de batterij gebeurt alleen als de "
@@ -317,6 +322,11 @@ CATALOG: dict[str, dict[str, str]] = {
             "Holding the battery until {stop} is expected to save "
             "\u20ac{saving:.2f}: \u20ac{cost:.2f} instead of \u20ac{baseline:.2f} "
             "if the inverter self-consumes the charge."
+        ),
+        "plan.morning_peak_charge": (
+            "Cheap charging before 05:00 avoids the morning peak "
+            "(05:00\u201311:00); from 05:00 the house runs on its own solar "
+            "and battery power (self consumption)."
         ),
         "plan.battery_cost_note": (
             "The purchase price includes \u20ac{cost:.3f}/kWh for battery "
