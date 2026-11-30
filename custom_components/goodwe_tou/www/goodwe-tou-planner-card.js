@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.36";
+const CARD_VERSION = "2.37";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -306,6 +306,7 @@ const STYLES = `
   .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
   .soc { display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 8px; }
   .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+  .soc .label { font-size: .72rem; color: var(--secondary-text-color); white-space: nowrap; min-width: 150px; }
   .soc .pct { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; }
   .soc .track { position: relative; flex: 1; height: 16px; border-radius: 8px; overflow: hidden; background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); }
   .soc .tail { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); }
@@ -726,6 +727,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <div class="plan ${key}">
             <div class="soc" id="soc-${key}" title="${key === "tomorrow" ? "expected soc for the battery at the end of the day" : ""}">
               <ha-icon icon="mdi:battery"></ha-icon>
+              <span class="label">${key === "today" ? "SOC Now" : "expected SOC at midnight"}</span>
               <span class="pct"></span>
               <div class="track"><div class="tail"></div><div class="mark"></div></div>
             </div>
@@ -1163,10 +1165,18 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
     this._forecastSocAt = at;
     try {
+      const reported = this._state(this._socEntity);
+      const effective = this._state("sensor.goodwe_effective_soc");
+      const rawOffset =
+        Number(reported && reported.state) - Number(effective && effective.state);
+      const offset =
+        Number.isFinite(rawOffset) && rawOffset >= 0 && rawOffset <= 100
+          ? rawOffset
+          : 30;
       const response = await this._callServiceWithResponse(
         "goodwe_tou",
         "forecast_soc",
-        {}
+        { soc_entity: this._socEntity, min_soc: offset }
       );
       const midnight = new Date(this._now || new Date());
       midnight.setHours(24, 0, 0, 0);
