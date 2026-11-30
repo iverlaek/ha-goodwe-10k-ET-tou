@@ -156,8 +156,8 @@ def test_planner_card_has_side_by_side_planning_buttons() -> None:
     assert 'id="apply"' in text
     assert 'id="apply_opt"' in text
     assert 'id="compare"' in text
-    assert 'id="accept"' in text
     assert 'id="reason"' in text
+    assert 'id="reasonModal"' in text  # optional remark asked after Apply
     # Calculation fills both days' editable rows; only the apply buttons write to HA.
     assert "this._optimized = { windows, tomorrow: { windows: tomorrowWindows } };" in text
     assert "this._withPlan(\"today\", () => this._applyPlan(windows))" in text

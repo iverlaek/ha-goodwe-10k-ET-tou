@@ -216,6 +216,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.trust_chosen": "Meest betrouwbare voorspelling: {source}.",
         "plan.trust_chosen_accuracy": "Meest betrouwbare voorspelling: {source} ({accuracy}% nauwkeurig).",
         "plan.trust_none": "Nog geen nauwkeurigheidsgeschiedenis; de geconfigureerde PV-bron wordt gebruikt.",
+        "plan.prices_available": "Vandaag: vaste prijzen. Morgen: voorspelde prijzen (beschikbaar).",
+        "plan.prices_unavailable": "Vandaag: vaste prijzen. Morgen: prijzen nog niet beschikbaar.",
         # -- activity log / automation ------------------------------------
         "log.auto_eco": (
             "Auto/ECO-modus ingeschakeld: de omvormer staat in ECO en de "
@@ -264,6 +266,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "error.read": "Kon niet van de omvormer lezen: {error}",
         "error.verify": "Kon de schrijfactie niet controleren: {error}",
         "error.window_missing": "Venster {n} is nog niet beschikbaar",
+        "error.overlap": "Overlappende vensters: venster {a} en venster {b} op {day}.",
         "error.readback": (
             "De omvormer heeft de wijziging niet overgenomen (teruglezen klopt "
             "niet na {attempts} pogingen). Mogelijk pollt een andere integratie "
@@ -446,6 +449,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.trust_chosen": "Most trusted forecast: {source}.",
         "plan.trust_chosen_accuracy": "Most trusted forecast: {source} ({accuracy}% accuracy).",
         "plan.trust_none": "No forecast accuracy history yet; using the configured PV source.",
+        "plan.prices_available": "Today's prices are defined; tomorrow's prices are available but still predicted.",
+        "plan.prices_unavailable": "Today's prices are defined; tomorrow's prices are not available yet.",
         # -- activity log / automation ------------------------------------
         "log.auto_eco": (
             "Auto/ECO mode enabled: the inverter runs in ECO and the automatic "
@@ -493,6 +498,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "error.read": "Could not read from the inverter: {error}",
         "error.verify": "Could not verify the write: {error}",
         "error.window_missing": "Window {n} is not available yet",
+        "error.overlap": "Overlapping windows: window {a} and window {b} on {day}.",
         "error.readback": (
             "The inverter did not accept the change (read-back mismatch after "
             "{attempts} attempts). Another integration may be polling the dongle "

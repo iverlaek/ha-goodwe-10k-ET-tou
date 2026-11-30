@@ -216,7 +216,9 @@ from .registers import (
     TouWindow,
     base_for,
     day_bit,
+    days_to_mask,
     decode_window,
+    mask_to_days,
     valid_block,
     window_registers,
 )
@@ -617,6 +619,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         trim(self._activity, self._log_size())
         self._schedule_save()
         self._publish(self.data)
+
+    def log_user_reason(self, reason: str) -> None:
+        """Record an optional remark after a changed schedule was applied."""
+        clean = (reason or "").strip()
+        if clean:
+            self._record("user_override", reason=clean)
 
     def activity(
         self,
@@ -1788,6 +1796,37 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         await self.async_set_export_limit(self._export_limit())
 
+    def _check_window_overlap(self, windows: Sequence[Mapping[str, Any]]) -> None:
+        """Reject overlapping active windows before anything reaches the inverter."""
+        active: list[tuple[int, int, int, int]] = []
+        for index, item in enumerate(windows, start=1):
+            try:
+                power = int(item.get("power") or 0)
+            except (TypeError, ValueError):
+                power = 0
+            if not power:
+                continue
+            start = _as_time(item["start"])
+            stop = _as_time(item["stop"])
+            active.append(
+                (
+                    index,
+                    start.hour * 60 + start.minute,
+                    stop.hour * 60 + stop.minute,
+                    days_to_mask(str(item.get("days") or "all")),
+                )
+            )
+        for pos, first in enumerate(active):
+            for second in active[pos + 1 :]:
+                shared = first[3] & second[3]
+                if not shared or first[2] <= first[1] or second[2] <= second[1]:
+                    continue
+                if first[1] < second[2] and second[1] < first[2]:
+                    day = mask_to_days(shared).split(",")[0]
+                    raise HomeAssistantError(
+                        self._t("error.overlap", a=first[0], b=second[0], day=day)
+                    )
+
     async def async_set_windows(
         self,
         windows: Sequence[Mapping[str, Any]],
@@ -1812,6 +1851,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self._publish(self.data)
             return
+        self._check_window_overlap(windows)
         plan: list[TouWindow] = []
         for item in windows:
             plan.append(
@@ -2463,21 +2503,22 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 .get("accuracy")
             )
             plan.notes.append(
-                f"Most trusted forecast: {chosen} "
-                f"({accuracy}% accuracy)." if accuracy is not None
-                else f"Most trusted forecast: {chosen}."
+                self._t(
+                    "plan.trust_chosen_accuracy"
+                    if accuracy is not None
+                    else "plan.trust_chosen",
+                    source=chosen,
+                    accuracy=accuracy,
+                )
             )
         else:
-            plan.notes.append(
-                "Forecast trust is still learning; using the configured solar forecast."
-            )
+            plan.notes.append(self._t("plan.trust_none"))
         availability = self.price_availability()
         plan.notes.append(
-            "Today's prices are defined; tomorrow's prices are "
-            + (
-                "available but still predicted."
+            self._t(
+                "plan.prices_available"
                 if availability["tomorrow_available"]
-                else "not available yet."
+                else "plan.prices_unavailable"
             )
         )
         # Explain the weather adjustment, so the number in the standby note does
@@ -2505,6 +2546,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not plan.windows:
             plan.notes.insert(0, "24 hour self consumption mode")
         return plan
+
+    def decisions(
+        self, index: int | None = None
+    ) -> list[dict[str, Any]] | dict[str, Any] | None:
+        """Return stored decision snapshots for replay, newest first."""
+        history = list((self._plan or {}).get("decision_history") or [])
+        if index is None:
+            return history
+        return history[index] if index < len(history) else None
 
     def _decision_snapshot(self, plan: Plan) -> dict[str, Any]:
         """Compact snapshot of inputs/influencers for replay and tuning."""
@@ -2546,7 +2596,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "time": now.isoformat(timespec="seconds"),
             "decision_entities": entity_values,
             "influencers": influencers,
+            "chosen_source": (self._trust or {}).get("chosen"),
+            "source_scores": (self._trust or {}).get("sources") or {},
             "prices": [{"t": s.time.isoformat(timespec="minutes"), "p": s.price} for s in slots[:192]],
+            "planned_windows": [window_to_dict(window) for window in plan.windows],
+            "reasons": plan.reason_texts(),
             "plan_summary": plan.summary,
             "tomorrow_summary": plan.tomorrow.summary if plan.tomorrow else "",
         }

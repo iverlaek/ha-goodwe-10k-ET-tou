@@ -92,6 +92,8 @@ SERVICE_FORECAST_SOC = "forecast_soc"
 SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_DEVIATIONS = "get_deviations"
 SERVICE_GET_PROFILE = "get_profile"
+SERVICE_LOG_REASON = "log_reason"
+SERVICE_GET_DECISIONS = "get_decisions"
 SERVICE_RUN_CALIBRATION = "run_charge_calibration"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
 SERVICE_APPLY_SETTINGS = "apply_settings"
@@ -258,6 +260,14 @@ SERVICE_GET_DEVIATIONS_SCHEMA = vol.Schema(
 )
 
 SERVICE_GET_PROFILE_SCHEMA = vol.Schema({})
+SERVICE_LOG_REASON_SCHEMA = vol.Schema({vol.Required("reason"): cv.string})
+SERVICE_GET_DECISIONS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("index"): vol.All(
+            vol.Coerce(int), vol.Range(min=0)
+        )
+    }
+)
 SERVICE_RUN_CALIBRATION_SCHEMA = vol.Schema({})
 
 
@@ -692,6 +702,40 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_GET_PROFILE,
             _handle_get_profile,
             schema=SERVICE_GET_PROFILE_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_LOG_REASON):
+
+        async def _handle_log_reason(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
+                return
+            for coordinator in coordinators:
+                coordinator.log_user_reason(call.data["reason"])
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_LOG_REASON,
+            _handle_log_reason,
+            schema=SERVICE_LOG_REASON_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_DECISIONS):
+
+        async def _handle_get_decisions(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            snapshots = coordinators[0].decisions(call.data.get("index"))
+            return {"entries": snapshots}
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_DECISIONS,
+            _handle_get_decisions,
+            schema=SERVICE_GET_DECISIONS_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 

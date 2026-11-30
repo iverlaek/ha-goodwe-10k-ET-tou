@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.28";
+const CARD_VERSION = "2.29";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -142,6 +142,8 @@ const LANGS = {
     costEstimate: "Prijsindicatie",
     reason: "Reden voor afwijking van het geprogrammeerde optimum, we gebruiken dit zodat we het algoritme kunnen verbeteren",
     reasonTitle: "Waarom wijkt deze planning af van het optimum? Dit wordt met het plan gelogd.",
+    cancel: "Annuleren",
+    saveReason: "Opmerking opslaan",
     calcFirst: "Bereken eerst het optimum.",
     appliedOptimum: "Berekend optimum toegepast",
     costBasis: "Indicatie per kW batterijvermogen",
@@ -218,8 +220,10 @@ const LANGS = {
     currentSchedule: "From inverter / hand-edited",
     optimizedSchedule: "Calculated optimum",
     costEstimate: "Price estimate",
-    reason: "Reason for deviating",
+    reason: "Reason for deviating from the programmed optimum; we use this to improve the algorithm",
     reasonTitle: "Why does this plan differ from the optimum? Logged with the plan.",
+    cancel: "Cancel",
+    saveReason: "Save remark",
     calcFirst: "Calculate the optimum first.",
     appliedOptimum: "Applied the calculated optimum",
     costBasis: "Estimate per kW of battery power",
@@ -284,7 +288,7 @@ const expandDays = (text) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { padding: 16px; }
+  ha-card { position: relative; padding: 16px; }
   .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); }
   .modes { display: flex; gap: 6px; }
@@ -399,6 +403,14 @@ const STYLES = `
   .economics label { flex: 1 1 30%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .economics label input { flex: 1 1 auto; min-width: 44px; width: 56px; padding: 6px 4px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; text-align: right; }
   .error { color: var(--error-color, #d32f2f); font-size: .8rem; margin-top: 8px; min-height: 1em; }
+  .reason-modal { display: none; position: absolute; inset: 0; z-index: 10; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+  .reason-modal.show { display: flex; }
+  .reason-modal-box { width: min(420px, 92%); padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+  .reason-modal-box label { display: block; margin-bottom: 8px; font-size: .86rem; }
+  .reason-modal-box textarea { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: .9rem; resize: vertical; }
+  .reason-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .reason-modal-actions button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; cursor: pointer; }
+  .reason-modal-actions button.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
 
   .reasons { display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
   .reasons.show { display: block; }
@@ -467,6 +479,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._optimized = null;
     this._differs = false;
     this._reason = "";
+    this._applying = false;
+    this._optApplied = false;
     this._costCurrent = null;
     this._costOptimal = null;
     this._lang = "nl";
@@ -723,7 +737,6 @@ class GoodweTouPlannerCard extends HTMLElement {
             </div>
           </div>
           <div class="basis">${this._t("costBasis")}</div>
-          <label class="accept"><input id="accept" type="checkbox"> ${this._t("accepted")}</label>
           <label class="reason" id="reasonRow" title="${escapeHtml(this._t("reasonTitle"))}">
             ${this._t("reason")}
             <input id="reason" type="text">
@@ -741,6 +754,16 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="programmed-info" id="programmedInfo"></div>
         <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
+        <div class="reason-modal" id="reasonModal">
+          <div class="reason-modal-box">
+            <label for="reasonModalInput">${this._t("reason")}</label>
+            <textarea id="reasonModalInput" rows="3"></textarea>
+            <div class="reason-modal-actions">
+              <button id="reasonCancel" type="button">${this._t("cancel")}</button>
+              <button id="reasonSave" class="primary" type="button">${this._t("saveReason")}</button>
+            </div>
+          </div>
+        </div>
       </ha-card>
     `;
     root.querySelector(".title").textContent = `${
@@ -754,6 +777,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._optCostEl = root.querySelector("#optCost");
     this._reasonEl = root.querySelector("#reason");
     this._reasonRowEl = root.querySelector("#reasonRow");
+    this._reasonModalEl = root.querySelector("#reasonModal");
+    this._reasonModalInputEl = root.querySelector("#reasonModalInput");
     this._reasonsEl = root.querySelector("#reasons");
     this._errorEl = root.querySelector("#error");
 
@@ -791,6 +816,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._reasonEl.addEventListener("input", () => {
       this._reason = this._reasonEl.value;
     });
+    root.querySelector("#reasonCancel").addEventListener("click", () =>
+      this._closeReasonModal()
+    );
+    root.querySelector("#reasonSave").addEventListener("click", () =>
+      this._saveReasonModal()
+    );
 
     // The plan's own spread is only a fallback for an older integration.
     const planState = this._state(this._entity("sensor", "plan"));
@@ -1097,10 +1128,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     const remove = root && root.querySelector("#remove_schedule");
     if (remove) remove.disabled = blocked;
     const differs = !!this._differs;
+    opt.style.display = this._optApplied && !differs ? "none" : "";
     opt.textContent = blocked
       ? "write is blocked"
       : this._t("applyOpt");
-    opt.classList.toggle("primary", differs && !blocked);
+    opt.classList.toggle("primary", differs && !blocked && !this._applying);
     opt.disabled = blocked;
     const info = root && root.querySelector("#programmedInfo");
     if (info) {
@@ -2001,8 +2033,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
+    const differed = !!this._differs;
     const opt = this.shadowRoot && this.shadowRoot.querySelector("#apply_opt");
     const prev = opt ? opt.textContent : "";
+    this._applying = true;
     this._applyChecks("");
     this._setApplyStatus(this._t("applying"));
     if (opt) { opt.classList.remove("primary"); opt.textContent = this._t("applying"); opt.disabled = true; }
@@ -2017,18 +2051,45 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._differs = false;
       this._reason = "";
       this._dirty = false;
+      this._optApplied = true;
+      this._applying = false;
       this._renderBoth();
+      if (opt) opt.style.display = "none";
       this._applyChecks("✓ ✓ ✓");
       this._setApplyStatus("OK");
       setTimeout(() => this._setApplyStatus(""), 3000);
     } catch (err) {
+      this._applying = false;
       this._applyChecks("");
       this._setApplyStatus("");
-      if (opt) { opt.textContent = prev || this._t("applyOpt"); opt.disabled = this._writeBlocked(); }
+      if (opt) { opt.textContent = prev || this._t("applyOpt"); opt.disabled = this._writeBlocked(); opt.style.display = ""; }
       this._showError(err);
       return;
     }
-    if (opt) { opt.textContent = this._t("applyOpt"); opt.disabled = this._writeBlocked(); }
+    if (opt) opt.disabled = this._writeBlocked();
+    if (differed) this._askReason();
+  }
+
+  _askReason() {
+    if (!this._reasonModalEl || !this._reasonModalInputEl) return;
+    this._reasonModalInputEl.value = "";
+    this._reasonModalEl.classList.add("show");
+    this._reasonModalInputEl.focus();
+  }
+
+  _closeReasonModal() {
+    if (this._reasonModalEl) this._reasonModalEl.classList.remove("show");
+  }
+
+  async _saveReasonModal() {
+    const reason = (this._reasonModalInputEl && this._reasonModalInputEl.value || "").trim();
+    this._closeReasonModal();
+    if (!reason) return;
+    try {
+      await this._callService("goodwe_tou", "log_reason", { reason });
+    } catch (err) {
+      this._showError(err);
+    }
   }
 
   _applyChecks(text) {

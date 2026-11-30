@@ -138,7 +138,9 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
     how many windows the plan filled in.
     """
 
-    _unrecorded_attributes = frozenset({"windows", "reasons", "notes", "tomorrow"})
+    _unrecorded_attributes = frozenset(
+        {"windows", "reasons", "notes", "tomorrow", "decision_history"}
+    )
 
     def __init__(self, coordinator: GoodweTouCoordinator) -> None:
         super().__init__(
@@ -166,6 +168,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "tomorrow": plan.get("tomorrow"),
             "export_min_spread": plan.get("export_min_spread"),
             "planned_at": plan.get("planned_at"),
+            "decision_history": plan.get("decision_history", [])[:5],
         }
 
 
