@@ -25,7 +25,15 @@ _CARDS = {
     "goodwe-tou-deviation-card.js": "goodwe-tou-deviation-card",
     "goodwe-tou-profile-card.js": "goodwe-tou-profile-card",
     "goodwe-tou-cost-card.js": "goodwe-tou-cost-card",
+    "goodwe-tou-soc-card.js": "goodwe-tou-soc-card",
 }
+
+
+def test_soc_card_uses_reported_soc_and_full_gradient() -> None:
+    text = (_WWW / "goodwe-tou-soc-card.js").read_text(encoding="utf-8")
+    assert 'SOC_DEFAULT = "sensor.battery_state_of_charge"' in text
+    assert "linear-gradient(90deg" in text
+    assert "mdi:battery" in text
 
 
 def _version() -> str:
