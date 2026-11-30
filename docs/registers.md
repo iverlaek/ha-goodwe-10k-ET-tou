@@ -1,4 +1,4 @@
-# GoodWe Time-of-Use register map
+# Goodwe Time-Of-Use optimiser register map
 
 Everything below was reverse-engineered against a **GoodWe GW10K-ET** hybrid
 inverter (serial `9010KETU212W0307`, ARM firmware 17) with a **Wi-Fi/LAN Kit 2.0**

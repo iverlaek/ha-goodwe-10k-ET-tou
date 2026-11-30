@@ -40,6 +40,7 @@ async def async_setup_entry(
         TouActivitySensor(coordinator),
         TouCellVoltageSensor(coordinator),
         TouPlanSensor(coordinator),
+        TouChargeControlSensor(coordinator),
         TouDeviationSensor(coordinator),
         TouRetrySensor(coordinator),
         TouProfileSensor(coordinator),
@@ -166,6 +167,32 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "export_min_spread": plan.get("export_min_spread"),
             "planned_at": plan.get("planned_at"),
         }
+
+
+class TouChargeControlSensor(GoodweTouEntity, SensorEntity):
+    """The assumed or measured kW-per-percent curve used by the planner."""
+
+    _unrecorded_attributes = frozenset(
+        {"charge_kw_by_percent", "discharge_kw_by_percent"}
+    )
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "charge_control",
+            coordinator._t("entity.charge_control"),
+            "mdi:battery-arrow-up-down",
+            domain="sensor",
+            object_id="charge_control",
+        )
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.charge_control_summary()["source"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.coordinator.charge_control_summary()
 
 
 class TouDeviationSensor(GoodweTouEntity, SensorEntity):

@@ -1,4 +1,4 @@
-# GoodWe Time-of-Use (Eco Mode) for Home Assistant
+# Goodwe Time-Of-Use optimiser for Home Assistant
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=iverlaek&amp;repository=ha-goodwe-10k-ET-tou&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open a repository inside the Home Assistant Community Store."></a>
@@ -147,7 +147,7 @@ automate them from scripts, automations and dashboards.
 1. Open **Settings → Devices & services → Marketplace**.
 2. Choose **Add repository** / **Add from link** and paste:
    `https://github.com/iverlaek/ha-goodwe-10k-ET-tou`
-3. Install **GoodWe Time-of-Use (Eco Mode)** and restart Home Assistant.
+3. Install **Goodwe Time-Of-Use optimiser** and restart Home Assistant.
 
 Or click the blue **Open in Home Assistant** button above: it opens HACS on your
 own instance with this repository already filled in.
@@ -159,7 +159,7 @@ Copy the `custom_components/goodwe_tou` folder into your Home Assistant
 
 ## Configuration
 
-**Settings → Devices & services → Add integration → GoodWe Time-of-Use**.
+**Settings → Devices & services → Add integration → Goodwe Time-Of-Use optimiser**.
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=goodwe_tou)
 
@@ -303,7 +303,7 @@ have to add it to a dashboard:
 
 ```yaml
 type: custom:goodwe-tou-card
-title: GoodWe Time-of-Use                     # optional; " (Version x.y.z)" is appended
+title: Goodwe Time-Of-Use optimiser                     # optional; " (Version x.y.z)" is appended
 prefix: goodwe_time_of_use                    # optional entity-id prefix
 soc_entity: sensor.battery_state_of_charge    # optional, for the graph
 hours_back: 24                                # optional, measured hours shown
@@ -1001,7 +1001,7 @@ views:
         discharge_kw: 6
 
       - type: custom:goodwe-tou-card
-        title: GoodWe Time-of-Use
+        title: Goodwe Time-Of-Use optimiser
         soc_entity: sensor.battery_state_of_charge
         hours_back: 24
 
@@ -1285,7 +1285,7 @@ type: vertical-stack
 cards:
   - type: custom:button-card
     entity: switch.goodwe_time_of_use_auto_herberekening
-    name: GoodWe Time-of-Use
+    name: Goodwe Time-Of-Use optimiser
     show_name: true
     show_state: true
     show_icon: true

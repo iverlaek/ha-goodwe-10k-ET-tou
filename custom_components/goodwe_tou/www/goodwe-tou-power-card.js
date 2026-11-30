@@ -1,7 +1,7 @@
 /*
  * goodwe-tou-power-card
  *
- * A compact, live "energy display" for the GoodWe Time-of-Use integration,
+ * A compact, live "energy display" for the Goodwe Time-Of-Use optimiser integration,
  * styled after the HomeWizard Energy Display:
  *
  *   - one big circle whose ring is the battery state of charge, with the
@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";

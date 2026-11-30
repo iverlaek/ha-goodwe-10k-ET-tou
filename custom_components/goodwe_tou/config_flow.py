@@ -1,4 +1,4 @@
-"""Config and options flow for the GoodWe Time-of-Use integration."""
+"""Config and options flow for the Goodwe Time-Of-Use optimiser integration."""
 
 from __future__ import annotations
 
@@ -26,6 +26,10 @@ from .const import (
     CONF_BATTERY_COUPLED,
     CONF_BATTERY_DISCHARGE_KW,
     CONF_BATTERY_PHASES,
+    CONF_CALIBRATION_CAP_PERCENT,
+    CONF_CALIBRATION_MODE,
+    CONF_CALIBRATION_POWER_ENTITY,
+    CONF_CALIBRATION_WINDOW,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -37,10 +41,14 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_MIN_SPREAD,
+    CONF_GRID_LIMIT_KW,
     CONF_HOST,
     CONF_INVERTER_CHARGE_KW,
     CONF_INVERTER_COUNT,
     CONF_INVERTER_DISCHARGE_KW,
+    CONF_INVERTER_SERIAL,
+    CONF_INVERTER_TYPE,
+    CONF_KW_PER_PERCENT,
     CONF_LANGUAGE,
     CONF_LOAD_ENTITY,
     CONF_LOG_SIZE,
@@ -78,6 +86,10 @@ from .const import (
     DEFAULT_BATTERY_COUPLED,
     DEFAULT_BATTERY_DISCHARGE_KW,
     DEFAULT_BATTERY_PHASES,
+    DEFAULT_CALIBRATION_CAP_PERCENT,
+    DEFAULT_CALIBRATION_MODE,
+    DEFAULT_CALIBRATION_POWER_ENTITY,
+    DEFAULT_CALIBRATION_WINDOW,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_CHARGE_KW,
     DEFAULT_CHARGE_WINDOWS,
@@ -89,10 +101,14 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
+    DEFAULT_GRID_LIMIT_KW,
     DEFAULT_HOST,
     DEFAULT_INVERTER_CHARGE_KW,
     DEFAULT_INVERTER_COUNT,
     DEFAULT_INVERTER_DISCHARGE_KW,
+    DEFAULT_INVERTER_SERIAL,
+    DEFAULT_INVERTER_TYPE,
+    DEFAULT_KW_PER_PERCENT,
     DEFAULT_LANGUAGE,
     DEFAULT_LOAD_ENTITY,
     DEFAULT_LOG_SIZE,
@@ -123,6 +139,7 @@ from .const import (
     DEFAULT_TIMEOUT,
     DEFAULT_WEATHER_ENTITY,
     DEFAULT_WINDOW_POWER,
+    CALIBRATION_MODES,
     DOMAIN,
     LANGUAGE_EN,
     LANGUAGE_NL,
@@ -152,8 +169,26 @@ def _language_selector() -> selector.SelectSelector:
     )
 
 
+def _calibration_mode_selector() -> selector.SelectSelector:
+    """When to measure the inverter's charge/discharge power curve."""
+    options = {
+        "assumed": "Use assumed values (100 W per % up to 70%)",
+        "test_now": "Run the test now",
+        "test_window": "Run the test in an appropriate time window",
+    }
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                selector.SelectOptionDict(value=value, label=options[value])
+                for value in CALIBRATION_MODES
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
 def _user_schema(language: str) -> vol.Schema:
-    """The install form: how to reach the inverter, and which language to speak."""
+    """The install form: connection, language and charge-control calibration."""
     return vol.Schema(
         {
             vol.Required(CONF_HOST, default=DEFAULT_HOST): str,
@@ -164,6 +199,14 @@ def _user_schema(language: str) -> vol.Schema:
                 int, vol.Range(min=1, max=255)
             ),
             vol.Required(CONF_LANGUAGE, default=language): _language_selector(),
+            vol.Optional(CONF_INVERTER_TYPE, default=DEFAULT_INVERTER_TYPE): str,
+            vol.Optional(CONF_INVERTER_SERIAL, default=DEFAULT_INVERTER_SERIAL): str,
+            vol.Optional(
+                CONF_CALIBRATION_MODE, default=DEFAULT_CALIBRATION_MODE
+            ): _calibration_mode_selector(),
+            vol.Optional(
+                CONF_CALIBRATION_WINDOW, default=DEFAULT_CALIBRATION_WINDOW
+            ): str,
         }
     )
 
@@ -202,7 +245,7 @@ class GoodweTouConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input.get(CONF_LANGUAGE, default_language)
                 )
                 return self.async_create_entry(
-                    title=f"GoodWe Time-of-Use ({host})", data=user_input
+                    title=f"Goodwe Time-Of-Use optimiser ({host})", data=user_input
                 )
 
         return self.async_show_form(
@@ -318,6 +361,42 @@ class GoodweTouOptionsFlow(OptionsFlow):
                     CONF_BATTERY_PHASES,
                     default=default(CONF_BATTERY_PHASES, DEFAULT_BATTERY_PHASES),
                 ): vol.All(int, vol.Range(min=1, max=3)),
+                vol.Optional(
+                    CONF_INVERTER_TYPE,
+                    default=default(CONF_INVERTER_TYPE, DEFAULT_INVERTER_TYPE),
+                ): str,
+                vol.Optional(
+                    CONF_INVERTER_SERIAL,
+                    default=default(CONF_INVERTER_SERIAL, DEFAULT_INVERTER_SERIAL),
+                ): str,
+                vol.Optional(
+                    CONF_CALIBRATION_MODE,
+                    default=default(CONF_CALIBRATION_MODE, DEFAULT_CALIBRATION_MODE),
+                ): _calibration_mode_selector(),
+                vol.Optional(
+                    CONF_CALIBRATION_WINDOW,
+                    default=default(CONF_CALIBRATION_WINDOW, DEFAULT_CALIBRATION_WINDOW),
+                ): str,
+                vol.Optional(
+                    CONF_CALIBRATION_POWER_ENTITY,
+                    default=default(
+                        CONF_CALIBRATION_POWER_ENTITY, DEFAULT_CALIBRATION_POWER_ENTITY
+                    ),
+                ): str,
+                vol.Optional(
+                    CONF_KW_PER_PERCENT,
+                    default=default(CONF_KW_PER_PERCENT, DEFAULT_KW_PER_PERCENT),
+                ): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1)),
+                vol.Optional(
+                    CONF_CALIBRATION_CAP_PERCENT,
+                    default=default(
+                        CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT
+                    ),
+                ): vol.All(int, vol.Range(min=1, max=100)),
+                vol.Optional(
+                    CONF_GRID_LIMIT_KW,
+                    default=default(CONF_GRID_LIMIT_KW, DEFAULT_GRID_LIMIT_KW),
+                ): vol.All(vol.Coerce(float), vol.Range(min=1, max=100)),
                 vol.Optional(
                     CONF_CAPACITY_KWH,
                     default=default(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH),

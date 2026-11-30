@@ -1,7 +1,7 @@
 /*
  * goodwe-tou-card
  *
- * A read-only overview for the GoodWe Time-of-Use integration:
+ * A read-only overview for the Goodwe Time-Of-Use optimiser integration:
  *
  *   - a calendar of the current week (ma .. zo), listing the windows that run on
  *     each day, taken from the four Time-of-Use windows on the inverter;
@@ -18,14 +18,14 @@
  * Ships with the integration and is loaded automatically. Configure with:
  *
  *   type: custom:goodwe-tou-card
- *   title: GoodWe Time-of-Use                     # optional; " (Version x.y.z)" is appended
+ *   title: Goodwe Time-Of-Use optimiser                     # optional; " (Version x.y.z)" is appended
  *   prefix: goodwe_time_of_use                    # optional entity-id prefix
  *   soc_entity: sensor.battery_state_of_charge    # optional, for the graph
  *   hours_back: 24                                # optional, measured hours shown
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -43,7 +43,7 @@ const GRID_HOURS = 4;
 // function when it takes an argument (a window number, a percentage).
 const LANGS = {
   nl: {
-    title: "GoodWe Time-of-Use",
+    title: "Goodwe Time-Of-Use optimiser",
     socTitle: "Batterij-SoC",
     measured: "gemeten",
     forecast: "voorspeld",
@@ -64,7 +64,7 @@ const LANGS = {
     actionFailed: "Actie mislukt",
   },
   en: {
-    title: "GoodWe Time-of-Use",
+    title: "Goodwe Time-Of-Use optimiser",
     socTitle: "Battery SoC",
     measured: "measured",
     forecast: "forecast",
@@ -862,7 +862,7 @@ if (!customElements.get("goodwe-tou-card")) {
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "goodwe-tou-card",
-  name: "GoodWe Time-of-Use",
+  name: "Goodwe Time-Of-Use optimiser",
   description:
     "A read-only calendar of this week's Time-of-Use windows with a battery state-of-charge graph (measured + forecast).",
   preview: false,

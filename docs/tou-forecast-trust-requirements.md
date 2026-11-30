@@ -11,7 +11,7 @@
 
 ## Next-iteration note — 2026-11-30
 
-1. **GoodWe logo color.** The GoodWe Time-of-Use logo should use the red GoodWe logo, with a color gradient from red to 30% red (not full red).
+1. **GoodWe logo color.** The Goodwe Time-Of-Use optimiser logo should use the red GoodWe logo, with a color gradient from red to 30% red (not full red).
 2. **Log card usability.** Log text must be selectable/copyable (fix CSS/interaction blocking selection). Log font size should be slightly larger. The last two log remarks currently appear in English; they must follow the active/Dutch UI language.
 3. **TOU tab apply bug.** Blue “Toepassen” on the TOU tab reports `not a valid windows [0] mode`; investigate/fix payload or validation. Local schema fix applied (accept optional `mode`/`enabled` in `set_windows`), not committed/deployed.
 4. **Calculate optimal prices must not write.** “Calculate optimal prices” should only compute/preview; it must not write to the inverter. Verify auto-recalc/manual apply separation so “write to inverter” remains meaningful.

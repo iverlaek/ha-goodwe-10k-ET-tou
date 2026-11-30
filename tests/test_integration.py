@@ -153,6 +153,9 @@ async def test_setup_creates_entities(
     assert "button.goodwe_time_of_use_remove_schedule" in ids
     assert "button.goodwe_time_of_use_manual_charge" in ids
     assert "button.goodwe_time_of_use_manual_discharge" in ids
+    assert "button.goodwe_time_of_use_charge_calibration" in ids
+    assert "switch.goodwe_time_of_use_charge_calibration" in ids
+    assert "sensor.goodwe_time_of_use_charge_control" in ids
 
     start = hass.states.get("time.goodwe_time_of_use_window_1_start")
     stop = hass.states.get("time.goodwe_time_of_use_window_1_stop")
@@ -173,6 +176,9 @@ async def test_setup_creates_entities(
 
     assert "select.goodwe_time_of_use_battery_chemistry" in ids
     assert "select.goodwe_time_of_use_battery_coupled" in ids
+    assert "number.goodwe_time_of_use_charge_control_kw_per_percent" in ids
+    assert "number.goodwe_time_of_use_charge_control_cap_percent" in ids
+    assert "number.goodwe_time_of_use_grid_limit_kw" in ids
 
     # window 2 has the switch off -> signed power 0
     assert hass.states.get("number.goodwe_time_of_use_window_2_power").state == "0.0"

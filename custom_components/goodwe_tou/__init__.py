@@ -1,4 +1,4 @@
-"""The GoodWe Time-of-Use (Eco Mode) integration."""
+"""The Goodwe Time-Of-Use optimiser integration."""
 
 from __future__ import annotations
 
@@ -18,7 +18,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
 
 from .activity import MAX_ENTRIES
+from .calibration import parse_window
 from .const import (
+    CALIBRATION_MODE_NOW,
+    CALIBRATION_MODE_WINDOW,
+    CONF_CALIBRATION_MODE,
+    CONF_CALIBRATION_WINDOW,
     CONF_BATTERY_COST_PER_KWH,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
@@ -47,6 +52,8 @@ from .const import (
     CONF_TIBBER_HOME,
     CONF_TIBBER_PRICES,
     CONF_WINDOW_POWER,
+    DEFAULT_CALIBRATION_MODE,
+    DEFAULT_CALIBRATION_WINDOW,
     DEFAULT_COMM_ADDR,
     DEFAULT_LANGUAGE,
     DEFAULT_PORT,
@@ -85,6 +92,7 @@ SERVICE_FORECAST_SOC = "forecast_soc"
 SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_DEVIATIONS = "get_deviations"
 SERVICE_GET_PROFILE = "get_profile"
+SERVICE_RUN_CALIBRATION = "run_charge_calibration"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
 SERVICE_APPLY_SETTINGS = "apply_settings"
 SERVICE_REVERT_SETTINGS = "revert_settings"
@@ -250,6 +258,7 @@ SERVICE_GET_DEVIATIONS_SCHEMA = vol.Schema(
 )
 
 SERVICE_GET_PROFILE_SCHEMA = vol.Schema({})
+SERVICE_RUN_CALIBRATION_SCHEMA = vol.Schema({})
 
 
 def _coordinators(hass: HomeAssistant) -> list[GoodweTouCoordinator]:
@@ -310,7 +319,7 @@ def _recheck_minutes(entry: ConfigEntry) -> list[int]:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up GoodWe Time-of-Use from a config entry."""
+    """Set up Goodwe Time-Of-Use optimiser from a config entry."""
     client = GoodweUdpClient(
         host=entry.data[CONF_HOST],
         port=entry.data.get(CONF_PORT, DEFAULT_PORT),
@@ -326,6 +335,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_load_deviation()
     await coordinator.async_load_profile()
     await coordinator.async_load_trust()
+    await coordinator.async_load_calibration()
     await coordinator.async_config_entry_first_refresh()
 
     # Build the quarter-hour consumption profile from the recorder once at setup,
@@ -435,6 +445,39 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async_track_time_change(hass, _refresh_trust, hour=1, minute=5, second=0)
     )
 
+    async def _run_calibration(_now: object) -> None:
+        """One-time charge/discharge power test, only when it was asked for."""
+        if coordinator.calibration_source == "measured" or coordinator.write_blocked:
+            return
+        try:
+            await coordinator.async_run_charge_calibration()
+        except Exception:  # pragma: no cover - a failed test must not break HA
+            _LOGGER.warning("The charge control test failed", exc_info=True)
+
+    if coordinator.calibration_mode == CALIBRATION_MODE_NOW:
+        hass.async_create_task(_run_calibration(None))
+    elif coordinator.calibration_mode == CALIBRATION_MODE_WINDOW:
+        window = parse_window(
+            str(coordinator._option(CONF_CALIBRATION_WINDOW, DEFAULT_CALIBRATION_WINDOW))
+        )
+        if window is not None:
+            start, end = window
+
+            async def _run_in_window(now: dt.datetime) -> None:
+                moment = now.astimezone().time()
+                if start <= moment <= end:
+                    await _run_calibration(now)
+
+            entry.async_on_unload(
+                async_track_time_change(
+                    hass,
+                    _run_in_window,
+                    hour=start.hour,
+                    minute=start.minute,
+                    second=0,
+                )
+            )
+
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
@@ -464,7 +507,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_set_cheapest_hours(call: ServiceCall) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
-                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             for coordinator in coordinators:
                 await coordinator.async_set_cheapest_hours(call.data)
@@ -515,7 +558,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_set_windows(call: ServiceCall) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
-                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             for coordinator in coordinators:
                 await coordinator.async_set_windows(
@@ -534,7 +577,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_stage_tomorrow(call: ServiceCall) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
-                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             for coordinator in coordinators:
                 await coordinator.async_stage_tomorrow(
@@ -569,6 +612,22 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_FORECAST_SOC,
             _handle_forecast_soc,
             schema=SERVICE_FORECAST_SOC_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_RUN_CALIBRATION):
+
+        async def _handle_run_calibration(call: ServiceCall) -> dict[str, object]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await coordinators[0].async_run_charge_calibration()
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_RUN_CALIBRATION,
+            _handle_run_calibration,
+            schema=SERVICE_RUN_CALIBRATION_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -658,7 +717,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_apply_settings(call: ServiceCall) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
-                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             await coordinators[0].async_apply_settings(call.data)
 
@@ -674,7 +733,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_revert_settings(call: ServiceCall) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
-                _LOGGER.warning("No GoodWe Time-of-Use entry is loaded")
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             await coordinators[0].async_revert_settings()
 

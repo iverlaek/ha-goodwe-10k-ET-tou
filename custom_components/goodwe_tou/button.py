@@ -28,6 +28,7 @@ async def async_setup_entry(
             TouRemoveScheduleButton(coordinator),
             TouManualChargeButton(coordinator),
             TouManualDischargeButton(coordinator),
+            TouChargeCalibrationButton(coordinator),
         ]
     )
 
@@ -166,3 +167,20 @@ class TouManualDischargeButton(GoodweTouEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_set_manual_mode("discharge")
+
+
+class TouChargeCalibrationButton(GoodweTouEntity, ButtonEntity):
+    """Run the one-time charge/discharge power sweep when asked."""
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "charge_calibration",
+            coordinator._t("entity.charge_calibration_button"),
+            "mdi:battery-sync",
+            domain="button",
+            object_id="charge_calibration",
+        )
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_run_charge_calibration()

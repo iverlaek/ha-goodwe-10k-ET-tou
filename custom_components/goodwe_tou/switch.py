@@ -10,7 +10,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN, ECO_WORK_MODE
+from .const import (
+    CALIBRATION_MODE_ASSUMED,
+    CALIBRATION_MODE_WINDOW,
+    DOMAIN,
+    ECO_WORK_MODE,
+)
 from .coordinator import GoodweTouCoordinator
 from .entity import GoodweTouEntity
 
@@ -26,6 +31,7 @@ async def async_setup_entry(
             TouEcoSwitch(coordinator),
             TouAutoReplanSwitch(coordinator),
             TouBlockWriteSwitch(coordinator),
+            TouChargeCalibrationSwitch(coordinator),
         ]
     )
 
@@ -128,4 +134,49 @@ class TouBlockWriteSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self.coordinator.write_blocked = False
+        self.async_write_ha_state()
+
+
+class TouChargeCalibrationSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
+    """Choose between assumed kW values and a one-time power test.
+
+    Turning it on asks for the test in an appropriate time window; the config
+    flow can also choose to run it immediately after installation. Turning it
+    off goes back to the assumed 100 W per percent curve.
+    """
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "charge_calibration",
+            coordinator._t("entity.charge_calibration_switch"),
+            "mdi:battery-sync",
+            domain="switch",
+            object_id="charge_calibration",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.calibration_mode != CALIBRATION_MODE_ASSUMED
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if (
+            last is not None
+            and last.state in ("on", "off")
+            and self.coordinator.calibration_source == "assumed"
+        ):
+            mode = CALIBRATION_MODE_WINDOW if last.state == "on" else CALIBRATION_MODE_ASSUMED
+            await self.coordinator.async_set_calibration_mode(mode)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        mode = self.coordinator.calibration_mode
+        if mode == CALIBRATION_MODE_ASSUMED:
+            mode = CALIBRATION_MODE_WINDOW
+        await self.coordinator.async_set_calibration_mode(mode)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_calibration_mode(CALIBRATION_MODE_ASSUMED)
         self.async_write_ha_state()

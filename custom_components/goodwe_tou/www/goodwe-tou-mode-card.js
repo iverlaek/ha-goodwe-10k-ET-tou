@@ -1,7 +1,7 @@
 /*
  * goodwe-tou-mode-card
  *
- * The operating-mode selector for the GoodWe Time-of-Use integration.
+ * The operating-mode selector for the Goodwe Time-Of-Use optimiser integration.
  *
  * The old dashboard tile was an on/off switch ("automatic re-check"). The
  * inverter can do more than two things, so this card drives the six operating
@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -394,7 +394,7 @@ customElements.define("goodwe-tou-mode-card", GoodweTouModeCard);
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "goodwe-tou-mode-card",
-  name: "GoodWe Time-of-Use Mode",
+  name: "Goodwe Time-Of-Use optimiser Mode",
   description:
     "Choose one of the operating modes and see the cost of every strategy.",
   preview: false,

@@ -1,7 +1,7 @@
 /*
  * goodwe-tou-cost-card
  *
- * A small, live cost card for the GoodWe Time-of-Use integration.
+ * A small, live cost card for the Goodwe Time-Of-Use optimiser integration.
  *
  * It shows two numbers:
  *
@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";

@@ -1,7 +1,7 @@
 /*
  * goodwe-tou-planner-card
  *
- * A planner for the GoodWe Time-of-Use integration.
+ * A planner for the Goodwe Time-Of-Use optimiser integration.
  *
  * One 24-hour timeline (00:00-24:00) for a chosen day, with a week strip on
  * top to pick the day. The four inverter windows are drawn as four compact,
@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2122,7 +2122,7 @@ if (!customElements.get("goodwe-tou-planner-card")) {
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "goodwe-tou-planner-card",
-  name: "GoodWe Time-of-Use planner",
+  name: "Goodwe Time-Of-Use optimiser planner",
   description:
     "Plan the Time-of-Use windows on a 24-hour timeline with one slider per window, a Laden/Ontladen button, and a clear view of the inverter's general mode.",
   preview: false,

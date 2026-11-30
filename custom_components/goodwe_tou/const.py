@@ -1,4 +1,4 @@
-"""Constants for the GoodWe Time-of-Use integration."""
+"""Constants for the Goodwe Time-Of-Use optimiser integration."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from typing import Final
 
 DOMAIN: Final = "goodwe_tou"
 MANUFACTURER: Final = "GoodWe"
-MODEL: Final = "Time-of-Use (Eco Mode)"
+MODEL: Final = "Time-Of-Use optimiser"
 #: The device name every entity hangs under, and its slug. The slug is part of
 #: every entity id, so it must stay stable even though the entity names are
 #: translated.
-DEVICE_NAME: Final = "GoodWe Time-of-Use"
+DEVICE_NAME: Final = "Goodwe Time-Of-Use optimiser"
 DEVICE_SLUG: Final = "goodwe_time_of_use"
 
 # Config entry keys / defaults.
@@ -93,6 +93,33 @@ CONF_PROFILE_DAYS: Final = "profile_days"
 CONF_PROFILE_LOAD_ENTITY: Final = "profile_load_entity"
 CONF_PROFILE_GRID_ENTITY: Final = "profile_grid_entity"
 CONF_PROFILE_GRID_INVERT: Final = "profile_grid_invert"
+#: Charge control: the kW behind a window's power percentage. A measured sweep
+#: (stored per inverter type + serial) replaces the 100 W per percent assumption.
+CONF_INVERTER_TYPE: Final = "inverter_type"
+CONF_INVERTER_SERIAL: Final = "inverter_serial"
+CONF_CALIBRATION_MODE: Final = "charge_calibration_mode"
+CONF_CALIBRATION_WINDOW: Final = "charge_calibration_window"
+CONF_CALIBRATION_POWER_ENTITY: Final = "charge_calibration_power_entity"
+CONF_KW_PER_PERCENT: Final = "charge_control_kw_per_percent"
+CONF_CALIBRATION_CAP_PERCENT: Final = "charge_control_cap_percent"
+CONF_GRID_LIMIT_KW: Final = "grid_limit_kw"
+CALIBRATION_MODE_ASSUMED: Final = "assumed"
+CALIBRATION_MODE_NOW: Final = "test_now"
+CALIBRATION_MODE_WINDOW: Final = "test_window"
+CALIBRATION_MODES: Final = (
+    CALIBRATION_MODE_ASSUMED,
+    CALIBRATION_MODE_NOW,
+    CALIBRATION_MODE_WINDOW,
+)
+DEFAULT_INVERTER_TYPE: Final = ""
+DEFAULT_INVERTER_SERIAL: Final = ""
+DEFAULT_CALIBRATION_MODE: Final = CALIBRATION_MODE_ASSUMED
+DEFAULT_CALIBRATION_WINDOW: Final = "02:00-05:00"
+DEFAULT_CALIBRATION_POWER_ENTITY: Final = "sensor.battery_power"
+DEFAULT_KW_PER_PERCENT: Final = 0.1
+DEFAULT_CALIBRATION_CAP_PERCENT: Final = 70
+#: 3 x 25 A at 230 V. The planner never asks the inverter for more than this.
+DEFAULT_GRID_LIMIT_KW: Final = 17.25
 
 DEFAULT_PRICE_ENTITY: Final = "sensor.average_electricity_price"
 #: Where the planner reads its forecast: an existing price entity ("entity",

@@ -2,13 +2,21 @@
   "config": {
     "step": {
       "user": {
-        "title": "GoodWe Time-of-Use",
+        "title": "Goodwe Time-Of-Use optimiser",
         "description": "Verbind met de GoodWe Wi-Fi/LAN-dongle die met de omvormer praat.",
         "data": {
           "host": "Host",
           "port": "UDP-poort",
           "comm_addr": "Modbus-adres",
-          "language": "Taal"
+          "language": "Taal",
+          "inverter_type": "Omvormertype (voor het kalibratiebestand, bijv. ET 10K)",
+          "inverter_serial": "Serienummer omvormer (voor het kalibratiebestand)",
+          "charge_calibration_mode": "Laadregeling test",
+          "charge_calibration_window": "Testvenster UU:MM-UU:MM",
+          "charge_calibration_power_entity": "Batterijvermogenssensor voor de test",
+          "charge_control_kw_per_percent": "Aangenomen kW per 1% venstervermogen",
+          "charge_control_cap_percent": "Vermogenslimiet omvormer (%)",
+          "grid_limit_kw": "Aansluitlimiet (kW, 3x25A = 17,25)"
         }
       }
     },
@@ -23,7 +31,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "GoodWe Time-of-Use-opties",
+        "title": "Opties voor Goodwe Time-Of-Use optimiser",
         "data": {
           "language": "Taal",
           "scan_interval": "Poll-interval (seconden, 0 = uit)",
@@ -50,8 +58,8 @@
           "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
           "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
           "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
-          "temp_coeff": "Extra huisverbruik per graad onder de drempel (kW/\u00b0C)",
-          "degree_base_c": "Basistemperatuur graaddagen (\u00b0C)",
+          "temp_coeff": "Extra huisverbruik per graad onder de drempel (kW/°C)",
+          "degree_base_c": "Basistemperatuur graaddagen (°C)",
           "deviation_size": "Grootte afwijkingslogboek (uren)",
           "export_hours": "Max. terugleverduur op vol vermogen (uur)",
           "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
@@ -73,7 +81,15 @@
           "profile_days": "Profielvenster (dagen)",
           "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
           "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
-          "profile_grid_invert": "Keer het netteken om (positief = inkoop)"
+          "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
+          "inverter_type": "Omvormertype (voor het kalibratiebestand, bijv. ET 10K)",
+          "inverter_serial": "Serienummer omvormer (voor het kalibratiebestand)",
+          "charge_calibration_mode": "Laadregeling test",
+          "charge_calibration_window": "Testvenster UU:MM-UU:MM",
+          "charge_calibration_power_entity": "Batterijvermogenssensor voor de test",
+          "charge_control_kw_per_percent": "Aangenomen kW per 1% venstervermogen",
+          "charge_control_cap_percent": "Vermogenslimiet omvormer (%)",
+          "grid_limit_kw": "Aansluitlimiet (kW, 3x25A = 17,25)"
         }
       }
     }
@@ -98,6 +114,10 @@
     "get_activity": {
       "name": "Activiteitenlogboek ophalen",
       "description": "Geef het logboek van wijzigingen die naar de omvormer zijn gestuurd terug, nieuwste eerst, optioneel gefilterd op venster en resultaat."
+    },
+    "run_charge_calibration": {
+      "name": "Laadregelingtest uitvoeren",
+      "description": "Veeg het venstervermogen van 0 tot 100%, meet de reactie van de omvormer, sla de curve op voor dit omvormertype en serienummer en gebruik die voor de planning."
     }
   }
 }

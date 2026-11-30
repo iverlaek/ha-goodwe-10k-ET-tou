@@ -24,7 +24,7 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
@@ -652,7 +652,7 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "goodwe-tou-profile-card")) {
   window.customCards.push({
     type: "goodwe-tou-profile-card",
-    name: "GoodWe Time-of-Use consumption profile",
+    name: "Goodwe Time-Of-Use optimiser consumption profile",
     description:
       "The measured quarter-hour house load, grid import and export (duck curve).",
   });

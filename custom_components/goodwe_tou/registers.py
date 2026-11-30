@@ -1,4 +1,4 @@
-"""Encode/decode helpers for the GoodWe Time-of-Use registers."""
+"""Encode/decode helpers for the Goodwe Time-Of-Use optimiser registers."""
 
 from __future__ import annotations
 

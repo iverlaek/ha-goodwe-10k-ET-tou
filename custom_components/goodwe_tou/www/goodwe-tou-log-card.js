@@ -1,7 +1,7 @@
 /*
  * goodwe-tou-log-card
  *
- * A read-only activity log for the GoodWe Time-of-Use integration: every
+ * A read-only activity log for the Goodwe Time-Of-Use optimiser integration: every
  * modification the integration sent to the inverter, newest first, with the
  * fields that changed, the windows that were written and whether the inverter
  * confirmed it (or why it did not).
@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -715,7 +715,7 @@ if (!customElements.get("goodwe-tou-log-card")) {
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "goodwe-tou-log-card",
-  name: "GoodWe Time-of-Use log",
+  name: "Goodwe Time-Of-Use optimiser log",
   description:
     "An activity log of the modifications sent to the inverter, with filters for window and result.",
   preview: false,

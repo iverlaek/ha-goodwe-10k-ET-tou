@@ -2,13 +2,21 @@
   "config": {
     "step": {
       "user": {
-        "title": "GoodWe Time-of-Use",
+        "title": "Goodwe Time-Of-Use optimiser",
         "description": "Connect to the GoodWe Wi-Fi/LAN dongle that talks to the inverter.",
         "data": {
           "host": "Host",
           "port": "UDP port",
           "comm_addr": "Modbus address",
-          "language": "Language"
+          "language": "Language",
+          "inverter_type": "Inverter type (for the calibration file, e.g. ET 10K)",
+          "inverter_serial": "Inverter serial number (for the calibration file)",
+          "charge_calibration_mode": "Charge control test",
+          "charge_calibration_window": "Test window HH:MM-HH:MM",
+          "charge_calibration_power_entity": "Battery power sensor used by the test",
+          "charge_control_kw_per_percent": "Assumed kW per 1% window power",
+          "charge_control_cap_percent": "Inverter power cap (%)",
+          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)"
         }
       }
     },
@@ -23,7 +31,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "GoodWe Time-of-Use options",
+        "title": "Goodwe Time-Of-Use optimiser options",
         "data": {
           "language": "Language",
           "scan_interval": "Poll interval (seconds, 0 to disable)",
@@ -50,8 +58,8 @@
           "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
           "load_entity": "House consumption entity (actual use)",
           "pv_power_entity": "PV power entity (forecast-error tracking)",
-          "temp_coeff": "Extra house load per degree below the base (kW/\u00b0C)",
-          "degree_base_c": "Degree-day base temperature (\u00b0C)",
+          "temp_coeff": "Extra house load per degree below the base (kW/°C)",
+          "degree_base_c": "Degree-day base temperature (°C)",
           "deviation_size": "Deviation log size (hours)",
           "export_hours": "Max export duration at full power (hours)",
           "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
@@ -73,7 +81,15 @@
           "profile_days": "Profile window (days)",
           "profile_load_entity": "House consumption sensor (load profile)",
           "profile_grid_entity": "Grid power sensor (import/export profile)",
-          "profile_grid_invert": "Invert the grid sign (positive = import)"
+          "profile_grid_invert": "Invert the grid sign (positive = import)",
+          "inverter_type": "Inverter type (for the calibration file, e.g. ET 10K)",
+          "inverter_serial": "Inverter serial number (for the calibration file)",
+          "charge_calibration_mode": "Charge control test",
+          "charge_calibration_window": "Test window HH:MM-HH:MM",
+          "charge_calibration_power_entity": "Battery power sensor used by the test",
+          "charge_control_kw_per_percent": "Assumed kW per 1% window power",
+          "charge_control_cap_percent": "Inverter power cap (%)",
+          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)"
         }
       }
     }
@@ -98,6 +114,10 @@
     "get_activity": {
       "name": "Get activity log",
       "description": "Return the log of modifications sent to the inverter, newest first, optionally filtered by window and result."
+    },
+    "run_charge_calibration": {
+      "name": "Run charge control test",
+      "description": "Sweep the window power from 0 to 100%, measure the inverter response, save the curve for this inverter type and serial, and use it for planning."
     }
   }
 }

@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.27";
+const CARD_VERSION = "2.28";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
@@ -581,7 +581,7 @@ if (!customElements.get("goodwe-tou-deviation-card")) {
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "goodwe-tou-deviation-card",
-  name: "GoodWe Time-of-Use deviation",
+  name: "Goodwe Time-Of-Use optimiser deviation",
   description:
     "Plan-versus-reality deviation log with the weather variables that influence it, and the house-load model learned from it.",
   preview: false,

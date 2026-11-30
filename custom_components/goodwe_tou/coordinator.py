@@ -1,4 +1,4 @@
-"""Data update coordinator for the GoodWe Time-of-Use integration."""
+"""Data update coordinator for the Goodwe Time-Of-Use optimiser integration."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import datetime as dt
 import logging
 import random
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
@@ -25,6 +26,16 @@ from .activity import (
     window_changes,
     window_summary,
 )
+from .calibration import (
+    TEST_POINTS,
+    calibration_path,
+    curve_from_samples,
+    curve_value,
+    default_curve,
+    load_calibration,
+    parse_window,
+    save_calibration,
+)
 from .const import (
     BATTERY_COUPLED_SHARED,
     BATTERY_CHEMISTRY_LFP,
@@ -40,6 +51,10 @@ from .const import (
     CONF_BATTERY_CHARGE_KW,
     CONF_BATTERY_DISCHARGE_KW,
     CONF_BATTERY_PHASES,
+    CONF_CALIBRATION_CAP_PERCENT,
+    CONF_CALIBRATION_MODE,
+    CONF_CALIBRATION_POWER_ENTITY,
+    CONF_CALIBRATION_WINDOW,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -50,9 +65,14 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_MIN_SPREAD,
     CONF_EXPORT_LIMIT,
+    CONF_GRID_LIMIT_KW,
+    CONF_HOST,
     CONF_INVERTER_CHARGE_KW,
     CONF_INVERTER_COUNT,
     CONF_INVERTER_DISCHARGE_KW,
+    CONF_INVERTER_SERIAL,
+    CONF_INVERTER_TYPE,
+    CONF_KW_PER_PERCENT,
     CONF_LANGUAGE,
     CONF_LOAD_ENTITY,
     CONF_LOG_SIZE,
@@ -91,6 +111,10 @@ from .const import (
     DEFAULT_BATTERY_DISCHARGE_KW,
     DEFAULT_BATTERY_PHASES,
     DEFAULT_BATTERY_COST_PER_KWH,
+    DEFAULT_CALIBRATION_CAP_PERCENT,
+    DEFAULT_CALIBRATION_MODE,
+    DEFAULT_CALIBRATION_POWER_ENTITY,
+    DEFAULT_CALIBRATION_WINDOW,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_CHARGE_KW,
     DEFAULT_CHARGE_WINDOWS,
@@ -101,9 +125,13 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_MIN_SPREAD,
     DEFAULT_EXPORT_LIMIT,
+    DEFAULT_GRID_LIMIT_KW,
     DEFAULT_INVERTER_CHARGE_KW,
     DEFAULT_INVERTER_COUNT,
     DEFAULT_INVERTER_DISCHARGE_KW,
+    DEFAULT_INVERTER_SERIAL,
+    DEFAULT_INVERTER_TYPE,
+    DEFAULT_KW_PER_PERCENT,
     DEFAULT_LANGUAGE,
     DEFAULT_LOAD_ENTITY,
     DEFAULT_LOG_SIZE,
@@ -135,6 +163,7 @@ from .const import (
     EXPORT_ENABLE_REGISTER,
     EXPORT_ENABLED,
     EXPORT_LIMIT_REGISTER,
+    CALIBRATION_MODE_ASSUMED,
     GENERAL_WORK_MODE,
     MAX_DEVIATION_SIZE,
     MAX_LOG_SIZE,
@@ -202,6 +231,13 @@ _READ_ATTEMPTS = 3
 #: older GoodWe Wi-Fi dongle is easily overloaded, so hammering it back-to-back
 #: only makes things worse; a short pause lets it recover.
 _RETRY_DELAY = 2.0
+#: Sampling for the one-time battery power test. Short enough to keep a sweep
+#: manageable, long enough for the inverter's sluggish output to settle.
+_CALIBRATION_POLL_SECONDS = 1.0
+_CALIBRATION_SETTLE_SECONDS = 30.0
+_CALIBRATION_STABLE_READINGS = 3
+_CALIBRATION_CHANGE_KW = 0.1
+_CALIBRATION_STABLE_KW = 0.05
 #: The delayed re-send of a failed write waits a random time between these bounds
 #: (seconds), so several integrations do not hit the dongle in lock-step. Every
 #: further re-send waits :data:`_RETRY_STEP` seconds longer than the previous one,
@@ -316,6 +352,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         CONF_BATTERY_COST_PER_KWH: 0.01,
         CONF_RTE: 0.01,
         CONF_MAX_CHARGE_POWER: 1.0,
+        CONF_KW_PER_PERCENT: 1.0,
+        CONF_CALIBRATION_CAP_PERCENT: 1.0,
+        CONF_GRID_LIMIT_KW: 1.0,
         CONF_INVERTER_COUNT: 1.0,
         CONF_INVERTER_CHARGE_KW: 1.0,
         CONF_INVERTER_DISCHARGE_KW: 1.0,
@@ -331,6 +370,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         CONF_BATTERY_COST_PER_KWH: DEFAULT_BATTERY_COST_PER_KWH,
         CONF_RTE: DEFAULT_RTE,
         CONF_MAX_CHARGE_POWER: DEFAULT_MAX_CHARGE_KW,
+        CONF_KW_PER_PERCENT: DEFAULT_KW_PER_PERCENT,
+        CONF_CALIBRATION_CAP_PERCENT: DEFAULT_CALIBRATION_CAP_PERCENT,
+        CONF_GRID_LIMIT_KW: DEFAULT_GRID_LIMIT_KW,
         CONF_INVERTER_COUNT: DEFAULT_INVERTER_COUNT,
         CONF_INVERTER_CHARGE_KW: DEFAULT_INVERTER_CHARGE_KW,
         CONF_INVERTER_DISCHARGE_KW: DEFAULT_INVERTER_DISCHARGE_KW,
@@ -432,6 +474,23 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         #: Per-instance write block, driven by the restored block_write switch.
         self.write_blocked: bool = False
+        #: Charge control. An assumed curve is used until a measured file for
+        #: this inverter type + serial is available (or the test is run).
+        configured = {**entry.data, **entry.options}
+        inverter_type = str(configured.get(CONF_INVERTER_TYPE) or "")
+        serial = str(configured.get(CONF_INVERTER_SERIAL) or entry.data[CONF_HOST])
+        self.calibration_mode = str(
+            configured.get(CONF_CALIBRATION_MODE) or CALIBRATION_MODE_ASSUMED
+        )
+        self.calibration_path = calibration_path(hass.config.path(), inverter_type, serial)
+        self.calibration_source: str = "assumed"
+        self.calibration_measured_at: str | None = None
+        self.calibration_response_seconds: float | None = None
+        self.charge_curve = default_curve(
+            self._option(CONF_KW_PER_PERCENT, DEFAULT_KW_PER_PERCENT),
+            int(self._option(CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT)),
+        )
+        self.discharge_curve = list(self.charge_curve)
         #: Optional Tibber price coordinator backing the price sensor.
         self.price_coordinator: TibberPriceCoordinator | None = None
         #: Writes that failed and are waiting to be re-sent (see
@@ -1004,6 +1063,48 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             2.0,
         )
 
+    # -- charge control -----------------------------------------------------
+
+    async def async_load_calibration(self) -> None:
+        """Use a stored measurement for this inverter when one is available."""
+        stored = await self.hass.async_add_executor_job(
+            load_calibration, self.calibration_path
+        )
+        if stored is None:
+            return
+        self.charge_curve = stored["charge_kw_by_percent"]
+        self.discharge_curve = stored["discharge_kw_by_percent"]
+        self.calibration_source = "measured"
+        self.calibration_measured_at = stored.get("measured_at") or None
+        self.calibration_response_seconds = stored.get("response_seconds") or None
+        self.calibration_mode = CALIBRATION_MODE_ASSUMED
+        self._publish(self.data)
+
+    def charge_control_summary(self) -> dict[str, Any]:
+        """What the planner currently assumes about inverter power."""
+        return {
+            "source": self.calibration_source,
+            "file": str(self.calibration_path),
+            "mode": self.calibration_mode,
+            "measured_at": self.calibration_measured_at,
+            "response_seconds": self.calibration_response_seconds,
+            "charge_kw_by_percent": list(self.charge_curve),
+            "discharge_kw_by_percent": list(self.discharge_curve),
+            "planning": {
+                "kw_per_percent": self._option(
+                    CONF_KW_PER_PERCENT, DEFAULT_KW_PER_PERCENT
+                ),
+                "cap_percent": self._option(
+                    CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT
+                ),
+                "grid_limit_kw": self._grid_limit(),
+            },
+        }
+
+    def _grid_limit(self) -> float:
+        """Maximum power drawn from or sent to the 3 x 25 A grid connection."""
+        return max(1.0, float(self._option(CONF_GRID_LIMIT_KW, DEFAULT_GRID_LIMIT_KW)))
+
     def price_availability(self) -> dict[str, Any]:
         """Tomorrow-price gate for the planner and the forecast tab."""
         now = dt.datetime.now(dt.UTC).astimezone()
@@ -1269,6 +1370,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["trust"] = dict(self._trust)
         data["price_availability"] = self.price_availability()
         data["retries"] = self.retry_summary()
+        data["charge_control"] = self.charge_control_summary()
         self.async_set_updated_data(data)
 
     # -- device access -----------------------------------------------------
@@ -1892,12 +1994,161 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             reason=self._t(f"log.manual_{mode}", n=number, power=power),
         )
 
+    def _battery_power_kw(self, entity_id: str) -> float | None:
+        """Absolute battery power in kW from the configured sensor."""
+        state = self._state(entity_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        try:
+            value = abs(float(state.state))
+        except (TypeError, ValueError):
+            return None
+        if state.attributes.get("unit_of_measurement") == "W":
+            value /= 1000.0
+        return value
+
+    async def _measure_calibration_point(
+        self, number: int, percent: int, direction: int, entity_id: str, previous: float
+    ) -> tuple[float, float]:
+        """Write one power percentage and wait for the inverter to settle."""
+        signed = direction * percent
+        await self.async_set_window_power(
+            number,
+            signed,
+            action="calibration",
+            reason=self._t("log.calibration_point", percent=percent),
+        )
+        start = time.monotonic()
+        last = previous
+        stable = 0
+        first_change: float | None = None
+        while time.monotonic() - start < _CALIBRATION_SETTLE_SECONDS:
+            await asyncio.sleep(_CALIBRATION_POLL_SECONDS)
+            value = self._battery_power_kw(entity_id)
+            if value is None:
+                continue
+            if first_change is None and abs(value - previous) >= _CALIBRATION_CHANGE_KW:
+                first_change = time.monotonic() - start
+            stable = stable + 1 if abs(value - last) <= _CALIBRATION_STABLE_KW else 0
+            last = value
+            if stable >= _CALIBRATION_STABLE_READINGS:
+                break
+        elapsed = first_change if first_change is not None else time.monotonic() - start
+        return last, elapsed
+
+    async def async_set_calibration_mode(self, mode: str) -> None:
+        """Switch between measured values and asking for the one-time test."""
+        self.calibration_mode = mode
+        self._publish(self.data)
+
+    async def async_run_charge_calibration(self) -> dict[str, Any]:
+        """Sweep window power 0..100%, store the curve and return the summary.
+
+        This writes to the inverter and is only called from an explicit button,
+        an automation, or an install that chose "test now". A stored file for
+        this inverter is never overwritten: the test runs once by design.
+        """
+        if self.write_blocked:
+            raise HomeAssistantError(self._t("error.calibration_blocked"))
+        stored = await self.hass.async_add_executor_job(
+            load_calibration, self.calibration_path
+        )
+        if stored is not None:
+            self._apply_calibration(stored)
+            return self.charge_control_summary()
+
+        entity_id = str(
+            self._option(CONF_CALIBRATION_POWER_ENTITY, DEFAULT_CALIBRATION_POWER_ENTITY)
+        )
+        if self._state(entity_id) is None:
+            raise HomeAssistantError(
+                self._t("error.calibration_entity_missing", entity=entity_id)
+            )
+
+        number = self._manual_window()
+        original_window = replace(self._window(number))
+        original_work_mode = self.data.get("work_mode")
+        charge_samples: dict[int, float] = {}
+        discharge_samples: dict[int, float] = {}
+        response_times: list[float] = []
+        try:
+            if original_work_mode != ECO_WORK_MODE:
+                await self.async_set_eco(True)
+            await self.async_set_window_time(number, "start", dt.time(0, 0))
+            await self.async_set_window_time(number, "stop", dt.time(23, 59))
+            await self.async_set_window_days(number, "all")
+            for direction, samples in ((-1, charge_samples), (1, discharge_samples)):
+                previous = self._battery_power_kw(entity_id) or 0.0
+                for percent in TEST_POINTS:
+                    value, elapsed = await self._measure_calibration_point(
+                        number, percent, direction, entity_id, previous
+                    )
+                    samples[percent] = round(value, 4)
+                    response_times.append(elapsed)
+                    previous = value
+        finally:
+            try:
+                await self._write_verified(self._registers_for({number: original_window}))
+                if original_work_mode is not None and original_work_mode != ECO_WORK_MODE:
+                    await self.async_set_eco(False)
+            except Exception:  # pragma: no cover - keep the restore attempt visible
+                _LOGGER.exception("Could not restore the inverter after the power test")
+
+        kw_per_percent = float(
+            self._option(CONF_KW_PER_PERCENT, DEFAULT_KW_PER_PERCENT)
+        )
+        cap_percent = int(
+            self._option(CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT)
+        )
+        record = {
+            "inverter_type": str(self._option(CONF_INVERTER_TYPE, DEFAULT_INVERTER_TYPE) or ""),
+            "serial_number": str(
+                self._option(CONF_INVERTER_SERIAL, DEFAULT_INVERTER_SERIAL)
+                or self.config_entry.data[CONF_HOST]
+            ),
+            "measured_at": dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds"),
+            "response_seconds": round(
+                sum(response_times) / len(response_times) if response_times else 0.0, 2
+            ),
+            "charge_kw_by_percent": curve_from_samples(
+                charge_samples, kw_per_percent, cap_percent
+            ),
+            "discharge_kw_by_percent": curve_from_samples(
+                discharge_samples, kw_per_percent, cap_percent
+            ),
+            "planning": {
+                "kw_per_percent": kw_per_percent,
+                "cap_percent": cap_percent,
+                "grid_limit_kw": self._grid_limit(),
+            },
+        }
+        await self.hass.async_add_executor_job(
+            save_calibration, self.calibration_path, record
+        )
+        self._apply_calibration(record)
+        self._record("calibration", reason=self._t("log.calibration"))
+        return self.charge_control_summary()
+
+    def _apply_calibration(self, record: Mapping[str, Any]) -> None:
+        """Use a measurement (from disk or the just-finished sweep)."""
+        self.charge_curve = list(record["charge_kw_by_percent"])
+        self.discharge_curve = list(record["discharge_kw_by_percent"])
+        self.calibration_source = "measured"
+        self.calibration_measured_at = record.get("measured_at")
+        self.calibration_response_seconds = float(record.get("response_seconds") or 0)
+        self.calibration_mode = CALIBRATION_MODE_ASSUMED
+        self._publish(self.data)
+
     # -- cheapest hours ----------------------------------------------------
 
     def _option(self, key: str, default: Any) -> Any:
         if key in self._settings:
             return self._settings[key]
-        return self.config_entry.options.get(key, default)
+        if key in self.config_entry.options:
+            return self.config_entry.options[key]
+        # Installation choices (language, inverter identity, calibration mode)
+        # live in the entry data until the user changes them in the options.
+        return self.config_entry.data.get(key, default)
 
     def setting_value(self, key: str) -> float | str:
         """Current value of an editable setting, in the entity's unit."""
@@ -1971,8 +2222,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if legacy is not None and CONF_INVERTER_CHARGE_KW not in self.config_entry.options:
             inv_charge = inv_discharge = max(0.0, float(legacy))
 
-        charge = min(inv_charge * inverter_count, bat_charge * battery_count)
-        discharge = min(inv_discharge * inverter_count, bat_discharge * battery_count)
+        grid = self._grid_limit()
+        charge = min(
+            inv_charge * inverter_count,
+            bat_charge * battery_count,
+            curve_value(self.charge_curve, 100),
+            grid,
+        )
+        discharge = min(
+            inv_discharge * inverter_count,
+            bat_discharge * battery_count,
+            curve_value(self.discharge_curve, 100),
+            grid,
+        )
         return (charge, discharge)
 
     def _state(self, entity_id: str) -> State | None:
@@ -2102,7 +2364,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         discharge_windows = int(
             setting(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)
         )
-        window_power = int(setting(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER))
+        window_power = max(1, min(100, int(setting(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER))))
+
+        # The optimizer scales a full-scale power by the window percentage. A
+        # measured curve is not necessarily linear (GoodWe flattens above 70%),
+        # so convert the curve's value at this percentage back to full scale.
+        charge_kw = min(
+            charge_kw, curve_value(self.charge_curve, window_power) * 100 / window_power
+        )
+        discharge_kw = min(
+            discharge_kw,
+            curve_value(self.discharge_curve, window_power) * 100 / window_power,
+        )
 
         slots = self._price_slots_for(overrides)
         soc = self._float_state(soc_entity, target_soc)

@@ -1,4 +1,4 @@
-"""Shared entity base class for the GoodWe Time-of-Use integration."""
+"""Shared entity base class for the Goodwe Time-Of-Use optimiser integration."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from .coordinator import GoodweTouCoordinator
 
 
 class GoodweTouEntity(CoordinatorEntity[GoodweTouCoordinator]):
-    """Base class for all GoodWe Time-of-Use entities.
+    """Base class for all Goodwe Time-Of-Use optimiser entities.
 
     The entity's *name* is translated into the language the integration speaks,
     but its *entity id* is pinned so that changing the language (or translating
