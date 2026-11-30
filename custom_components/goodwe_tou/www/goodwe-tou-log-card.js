@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.43";
+const CARD_VERSION = "2.44";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -177,13 +177,7 @@ const pad = (value) => String(value).padStart(2, "0");
 const formatTime = (iso) => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso || "");
-  const now = new Date();
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
   const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  if (sameDay) return hm;
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} ${hm}`;
 };
 
@@ -450,12 +444,9 @@ class GoodweTouLogCard extends HTMLElement {
         </div>
       </ha-card>
     `;
-    const longDate = new Date().toLocaleDateString(this._lang === "nl" ? "nl-NL" : "en-GB", {
-      weekday: "long", year: "numeric", month: "long", day: "numeric",
-    });
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
-    } (V.${CARD_VERSION}) ${longDate}`;
+    } (V.${CARD_VERSION})`;
     this._countEl = root.querySelector("#count");
     this._listEl = root.querySelector("#list");
     this._noteEl = root.querySelector("#note");
