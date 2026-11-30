@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "2.37";
+const CARD_VERSION = "2.38";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -226,10 +226,44 @@ const STYLES = `
 `;
 
 class GoodweTouCostCard extends HTMLElement {
+  _rwIndicator() {
+    const root = this.shadowRoot;
+    if (!root) return null;
+    return root.querySelector('[data-rw-indicator]');
+  }
+  _rwEntity() {
+    const h = this._hass;
+    if (!h) return 'switch.goodwe_time_of_use_block_write';
+    if (h.states['switch.goodwe_time_of_use_block_write']) return 'switch.goodwe_time_of_use_block_write';
+    const k = Object.keys(h.states).find((x) => x.startsWith('switch.') && x.endsWith('_block_write'));
+    return k || 'switch.goodwe_time_of_use_block_write';
+  }
+  _renderRwIndicator() {
+    const btn = this._rwIndicator();
+    if (!btn || !this._hass) return;
+    const ent = this._rwEntity();
+    const st = this._hass.states[ent];
+    const blocked = !!st && st.state === 'on';
+    btn.className = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
+    btn.title = blocked
+      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
+      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = `<ha-icon icon="${blocked ? 'mdi:alert' : 'mdi:check'}"></ha-icon>`;
+    if (!btn._rwBound) {
+      btn._rwBound = true;
+      btn.addEventListener('click', () => {
+        const e = this._rwEntity();
+        this._hass.callService('switch', 'toggle', { entity_id: e });
+      });
+    }
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._hass = null;
+    try { this._renderRwIndicator(); } catch(e) {}
     this._config = {};
     this._built = false;
     this._lang = "nl";
@@ -349,6 +383,7 @@ class GoodweTouCostCard extends HTMLElement {
   }
 
   set hass(hass) {
+    this._rwHass = arguments[0];
     this._hass = hass;
     const lang = this._resolveLang(hass);
     if (lang !== this._lang) {
@@ -1208,10 +1243,15 @@ class GoodweTouCostCard extends HTMLElement {
     if (!this._hass || !this.shadowRoot) return;
     const root = this.shadowRoot;
     root.innerHTML = `
-      <style>${STYLES}</style>
+      <style>${STYLES}
+  .rw-indicator { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; background: transparent; flex: 0 0 auto; }
+  .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
+  .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
+  .rw-indicator ha-icon { --mdc-icon-size: 18px; }
+</style>
       <ha-card>
         <div class="head">
-          <div class="title"></div>
+          <div class="title"></div><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
           <div class="version">V.${CARD_VERSION}</div>
         </div>
         <div class="power" id="power">

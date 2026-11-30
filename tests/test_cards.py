@@ -282,6 +282,7 @@ def test_log_card_labels_a_trickle_charge_as_pause() -> None:
     assert "PAUSE_MAX_PCT = 2" in text
     assert '-n <= PAUSE_MAX_PCT) return this._t("powerPause", n)' in text
     assert '-n <= PAUSE_MAX_PCT) return this._t("pause")' in text
+    assert "max-height: 840px" in text
 
 
 def test_cost_card_prices_the_p1_meter_and_listens_for_planner_edits() -> None:

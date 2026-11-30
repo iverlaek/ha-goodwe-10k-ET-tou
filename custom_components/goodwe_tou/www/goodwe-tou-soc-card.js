@@ -10,7 +10,7 @@
  *   title: Batterij SOC                          # optional
  */
 
-const CARD_VERSION = "2.37";
+const CARD_VERSION = "2.38";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 
 const STYLES = `
@@ -24,7 +24,11 @@ const STYLES = `
   .tail { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); border-radius: 0 17px 17px 0; }
   .marker { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .5); }
   .scale { display: flex; justify-content: space-between; margin: 4px 0 0 114px; font-size: .72rem; color: var(--secondary-text-color); }
-  .version { margin-top: 6px; font-size: .7rem; color: var(--secondary-text-color); text-align: right; }
+  .version { margin-top: 6px; font-size: .7rem; color: var(--secondary-text-color); text-align: right; display:flex; justify-content:flex-end; align-items:center; gap:8px; }
+  .rw-indicator { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; background: transparent; flex: 0 0 auto; }
+  .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
+  .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
+  .rw-indicator ha-icon { --mdc-icon-size: 18px; }
 `;
 
 class GoodweTouSocCard extends HTMLElement {
@@ -55,6 +59,32 @@ class GoodweTouSocCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this._render();
+    try { this._renderRwIndicator(); } catch(e) {}
+  }
+
+  _rwEntity() {
+    const h = this._hass;
+    if (!h) return 'switch.goodwe_time_of_use_block_write';
+    if (h.states['switch.goodwe_time_of_use_block_write']) return 'switch.goodwe_time_of_use_block_write';
+    const k = Object.keys(h.states).find((x) => x.startsWith('switch.') && x.endsWith('_block_write'));
+    return k || 'switch.goodwe_time_of_use_block_write';
+  }
+  _renderRwIndicator() {
+    const btn = this.shadowRoot && this.shadowRoot.querySelector('[data-rw-indicator]');
+    if (!btn || !this._hass) return;
+    const ent = this._rwEntity();
+    const st = this._hass.states[ent];
+    const blocked = !!st && st.state === 'on';
+    btn.className = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
+    btn.title = blocked
+      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
+      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = `<ha-icon icon="${blocked ? 'mdi:alert' : 'mdi:check'}"></ha-icon>`;
+    if (!btn._rwBound) {
+      btn._rwBound = true;
+      btn.addEventListener('click', () => this._hass.callService('switch','toggle',{entity_id:this._rwEntity()}));
+    }
   }
 
   _build() {
@@ -73,7 +103,7 @@ class GoodweTouSocCard extends HTMLElement {
           </div>
         </div>
         <div class="scale"><span>0%</span><span>100%</span></div>
-        <div class="version">${this._title} · ${CARD_VERSION}</div>
+        <div class="version"><span>${this._title} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button></div>
       </ha-card>
     `;
     this._built = true;

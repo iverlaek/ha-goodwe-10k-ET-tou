@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.37";
+const CARD_VERSION = "2.38";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -76,6 +76,8 @@ const LANGS = {
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
     autoRecalcOffTitle: "automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes",
+    writeBlocked: "Alleen-lezen: schrijven naar de omvormer is geblokkeerd. Klik om lezen/schrijven in te schakelen.",
+    writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
     apply: "write to inverter",
@@ -157,6 +159,8 @@ const LANGS = {
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
     autoRecalcOffTitle: "automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes",
+    writeBlocked: "Read-only: writing to the inverter is blocked. Click to enable read/write.",
+    writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
     read: "Read from inverter",
     calc: "Calculate cheapest hours",
     apply: "write to inverter",
@@ -300,6 +304,10 @@ const STYLES = `
   .modebtn.toggle.on { background: var(--success-color, #16a34a); border-color: var(--success-color, #16a34a); color: #fff; }
   .modebtn.toggle.off { background: var(--error-color, #dc2626); border-color: var(--error-color, #dc2626); color: #fff; }
   .modebtn.toggle ha-icon { --mdc-icon-size: 20px; }
+  .rw-indicator { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
+  .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
+  .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
+  .rw-indicator ha-icon { --mdc-icon-size: 20px; }
 
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .plan { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; background: var(--secondary-background-color); }
@@ -717,6 +725,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="head">
           <div class="title"></div>
           <div class="modes">
+            <button id="rw_indicator" class="rw-indicator" type="button" aria-label="Read/write status"></button>
             <button id="auto_recalc" class="modebtn toggle" type="button"></button>
           </div>
         </div>
@@ -831,6 +840,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#auto_recalc").addEventListener("click", () =>
       this._callService("switch", "toggle", {
         entity_id: this._entity("switch", "auto_herberekening"),
+      }).catch((err) => this._showError(err))
+    );
+    root.querySelector("#rw_indicator").addEventListener("click", () =>
+      this._callService("switch", "toggle", {
+        entity_id: this._entity("switch", "block_write"),
       }).catch((err) => this._showError(err))
     );
 
@@ -1204,10 +1218,17 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _renderApplyButtons() {
     const root = this.shadowRoot;
+    const blocked = this._writeBlocked();
+    const indicator = root && root.querySelector("#rw_indicator");
+    if (indicator) {
+      indicator.className = `rw-indicator ${blocked ? "ro" : "rw"}`;
+      indicator.title = blocked ? this._t("writeBlocked") : this._t("writeAllowed");
+      indicator.setAttribute("aria-label", indicator.title);
+      indicator.innerHTML = `<ha-icon icon="${blocked ? "mdi:alert" : "mdi:check"}"></ha-icon>`;
+    }
     const opt = root && root.querySelector("#apply_opt");
     if (!opt) return;
-    const blocked = this._writeBlocked();
-    const manual = root.querySelector("#apply");
+    const manual = root && root.querySelector("#apply");
     if (manual) {
       manual.textContent = blocked ? "write is blocked" : this._t("apply");
       manual.disabled = blocked;
