@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.24";
+const CARD_VERSION = "2.25";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -391,6 +391,8 @@ const STYLES = `
   .actions button.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .actions button:active { transform: translateY(1px); }
   .apply-checks { min-height: 1em; margin-top: 6px; font-size: .9rem; font-weight: 700; color: var(--success-color, #16a34a); letter-spacing: .18em; }
+  .apply-status { display:none; margin-top:6px; padding:8px 10px; border-radius:8px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size:.82rem; }
+  .apply-status.show { display:block; }
   .programmed-info { margin-top: 4px; font-size: .82rem; color: var(--secondary-text-color); display: none; align-items: center; gap: 6px; }
   .programmed-info.show { display: inline-flex; }
   .programmed-info .info { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; border:1px solid var(--secondary-text-color); font-size:.72rem; font-weight:700; line-height:1; }
@@ -737,6 +739,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
+        <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>
         <div class="programmed-info" id="programmedInfo"></div>
         <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
@@ -1655,8 +1658,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     const seg = this._segs[index];
     if (!seg) return;
     seg.enabled = !seg.enabled;
-    if (seg.enabled && !seg.days.size) {
-      seg.days = new Set([this._selectedKey()]);
+    if (seg.enabled) {
+      if (!seg.days.size) seg.days = new Set([this._selectedKey()]);
+      // Default to current 15-min block on today tab when activating a blank row.
+      if (this._plan === "today" && minutesOf(seg.startHM) === 0 && minutesOf(seg.stopHM) === 60) {
+        const now = new Date();
+        const m = now.getHours() * 60 + now.getMinutes();
+        const start = Math.floor(m / this._slot) * this._slot;
+        const stop = clamp(start + this._slot, 0, 1439);
+        seg.startHM = timeOf(start);
+        seg.stopHM = timeOf(stop === start ? clamp(start + this._slot, start + this._slot, 1439) : stop);
+      }
     }
     this._dirty = true;
     this._render();
@@ -1938,13 +1950,31 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._onEdit();
   }
 
+  _overlapError(windows) {
+    const active = [];
+    for (let i = 0; i < windows.length; i++) {
+      const w = windows[i];
+      const power = Number(w.power) || 0;
+      if (!power) continue;
+      const days = expandDays(w.days || "all");
+      const start = minutesOf(parseHM(String(w.start).slice(0,5)));
+      const stop = minutesOf(parseHM(String(w.stop).slice(0,5)));
+      if (stop <= start) return `Window ${i+1}: end must be after start`;
+      for (const d of days) active.push({d,start,stop,i});
+    }
+    for (let a=0;a<active.length;a++) for (let b=a+1;b<active.length;b++) {
+      const x=active[a], y=active[b];
+      if (x.d!==y.d) continue;
+      if (x.start < y.stop && y.start < x.stop) return `Overlapping windows on ${x.d}: ${x.i+1} and ${y.i+1}`;
+    }
+    return null;
+  }
+
   _apply() {
     const windows = this._collectWindows();
+    const overlap = this._overlapError(windows);
+    if (overlap) { this._showError(overlap); return; }
     const reason = this._reason.trim();
-    if (this._differs && !reason) {
-      this._showError(this._t("reasonRequired"));
-      return;
-    }
     // Carry the calculation and the user's reason into the activity log, so a
     // hand-edited schedule explains itself just like the auto-replan path.
     const parts = [this._summary];
@@ -1952,16 +1982,22 @@ class GoodweTouPlannerCard extends HTMLElement {
     const logged = parts.filter(Boolean).join(" | ");
     const data = logged ? { windows, reason: logged } : { windows };
     this._applyChecks("");
+    this._setApplyStatus("Schrijven naar omvormer...");
     this._callService("goodwe_tou", "set_windows", data)
-      .then(() => {
+      .then(async () => {
+        this._setApplyStatus("Lezen van omvormer...");
+        await this._callService("button", "press", {entity_id: this._entity("button", "read_from_inverter")});
         if (this._currentWindows) {
           this._currentWindows = windows.concat(this._currentWindows.slice(MAX_WINDOWS));
         }
         this._dirty = false;
         this._applyChecks("✓ ✓ ✓");
+        this._setApplyStatus("OK");
+        setTimeout(()=>this._setApplyStatus(""), 3000);
       })
       .catch((err) => {
         this._applyChecks("");
+        this._setApplyStatus("");
         this._showError(err);
       });
   }
@@ -2006,6 +2042,13 @@ class GoodweTouPlannerCard extends HTMLElement {
         el.textContent = "";
       }, 8000);
     }
+  }
+
+  _setApplyStatus(text) {
+    const el = this.shadowRoot && this.shadowRoot.querySelector("#applyStatus");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle("show", !!text);
   }
 
   _callService(domain, service, data) {

@@ -121,7 +121,7 @@ def test_planner_card_logs_the_calculation_and_deviation_reason() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     assert "const logged = parts.filter(Boolean).join(\" | \")" in text
     assert '`${this._t("reason")}: ${reason}`' in text
-    assert 'this._showError(this._t("reasonRequired"))' in text
+    assert "_overlapError(windows)" in text
 
 
 def test_planner_card_names_calculation_and_confirms_apply() -> None:
