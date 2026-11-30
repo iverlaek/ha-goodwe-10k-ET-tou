@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.34";
+const CARD_VERSION = "2.35";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -75,6 +75,7 @@ const LANGS = {
     autoRecalc: "elke 15 min herberekenen",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
+    autoRecalcOffTitle: "automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
     apply: "write to inverter",
@@ -155,6 +156,7 @@ const LANGS = {
     autoRecalc: "auto recalc every 15 min",
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
+    autoRecalcOffTitle: "automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes",
     read: "Read from inverter",
     calc: "Calculate cheapest hours",
     apply: "write to inverter",
@@ -480,6 +482,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._todayIdx = weekdayIndex(this._now);
     this._day = this._todayIdx;
     this._dayOffset = 0;
+    this._expectedEndSoc = null;
+    this._forecastSocAt = 0;
     this._order = [];
     this._orderKey = "";
     this._reasons = [];
@@ -553,6 +557,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     this._now = new Date();
     this._todayIdx = weekdayIndex(this._now);
+    this._loadExpectedSoc();
 
     const priceState = this._priceEntity ? this._state(this._priceEntity) : undefined;
     const priceSig = priceState ? priceState.last_updated : null;
@@ -718,12 +723,11 @@ class GoodweTouPlannerCard extends HTMLElement {
             .map(
               (key) => `
           <div class="plan ${key}">
-            ${key === "today" ? `
-            <div class="soc" id="soc-today">
+            <div class="soc" id="soc-${key}" title="${key === "tomorrow" ? "expected soc for the battery at the end of the day" : ""}">
               <ha-icon icon="mdi:battery"></ha-icon>
               <span class="pct"></span>
               <div class="track"><div class="tail"></div><div class="mark"></div></div>
-            </div>` : ""}
+            </div>
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
@@ -804,7 +808,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._plan = key;
       const plan = this._plans[key];
       plan.headEl = root.querySelector(`#head-${key}`);
-      plan.socEl = key === "today" ? root.querySelector("#soc-today") : null;
+      plan.socEl = root.querySelector(`#soc-${key}`);
       plan.hintEl = root.querySelector(`#hint-${key}`);
       plan.rulerEl = root.querySelector(`#ruler-${key}`);
       plan.pricesEl = root.querySelector(`#prices-${key}`);
@@ -1136,6 +1140,49 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._renderHint();
   }
 
+  async _callServiceWithResponse(domain, service, data) {
+    const hass = this._hass;
+    if (!hass) return null;
+    if (typeof hass.callWS === "function") {
+      const result = await hass.callWS({
+        type: "call_service",
+        domain,
+        service,
+        service_data: data,
+        return_response: true,
+      });
+      return result && result.response !== undefined ? result.response : result;
+    }
+    const result = await hass.callService(domain, service, data, undefined, true, true);
+    return result && result.response !== undefined ? result.response : result;
+  }
+
+  async _loadExpectedSoc() {
+    const at = Date.now();
+    if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
+    this._forecastSocAt = at;
+    try {
+      const response = await this._callServiceWithResponse(
+        "goodwe_tou",
+        "forecast_soc",
+        {}
+      );
+      const midnight = new Date(this._now || new Date());
+      midnight.setHours(24, 0, 0, 0);
+      let expected = null;
+      for (const point of (response && response.points) || []) {
+        const moment = new Date(point.time);
+        if (moment >= midnight) break;
+        const value = Number(point.soc);
+        if (!Number.isNaN(value)) expected = value;
+      }
+      this._expectedEndSoc = expected;
+    } catch (err) {
+      this._expectedEndSoc = null;
+    }
+    this._renderSoc();
+  }
+
   _openLog() {
     const dashboard = location.pathname.split("/").filter(Boolean)[0] || "lovelace";
     history.pushState(null, "", `/${dashboard}/goodwe-tou-diagnostics`);
@@ -1174,11 +1221,16 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderSoc() {
-    const root = this._plans.today.socEl;
-    if (!root) return;
     const state = this._state(this._socEntity);
     const value = state ? Number(state.state) : NaN;
-    const soc = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
+    const current = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
+    this._paintSoc(this._plans.today.socEl, current);
+    this._paintSoc(this._plans.tomorrow.socEl, this._expectedEndSoc);
+  }
+
+  _paintSoc(root, raw) {
+    if (!root) return;
+    const soc = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : null;
     root.querySelector(".pct").textContent = soc === null ? "—" : `${Math.round(soc)}%`;
     root.querySelector(".tail").style.width = soc === null ? "100%" : `${100 - soc}%`;
     root.querySelector(".mark").style.left = soc === null ? "-2px" : `calc(${soc}% - 1px)`;
@@ -1722,7 +1774,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       : '<ha-icon icon="mdi:close"></ha-icon>';
     btn.classList.toggle("on", autoOn);
     btn.classList.toggle("off", !autoOn);
-    btn.title = this._t("autoRecalcTitle");
+    btn.title = autoOn
+      ? this._t("autoRecalcTitle")
+      : this._t("autoRecalcOffTitle");
   }
 
   // -- editing -----------------------------------------------------------

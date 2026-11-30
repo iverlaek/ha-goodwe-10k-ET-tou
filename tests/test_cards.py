@@ -36,11 +36,12 @@ def test_soc_card_uses_reported_soc_and_full_gradient() -> None:
     assert "mdi:battery" in text
 
 
-def test_planner_shows_soc_at_top_of_today_column() -> None:
+def test_planner_shows_soc_bars_on_both_columns() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert 'soc-today' in text
-    assert 'soc-tomorrow' not in text
-    assert '_renderSoc()' in text
+    assert 'soc-${key}' in text
+    assert 'expected soc for the battery at the end of the day' in text
+    assert '"forecast_soc"' in text
+    assert 'return_response: true' in text
     assert 'this._config.soc_entity' in text
 
 
@@ -58,6 +59,8 @@ def test_auto_recalc_is_coloured_check_cross_toggle() -> None:
     assert 'icon="mdi:close"' in text
     assert '.modebtn.toggle.on' in text
     assert '.modebtn.toggle.off' in text
+    assert 'automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes' in text
+    assert 'autoRecalcOffTitle' in text
 
 
 def _version() -> str:
