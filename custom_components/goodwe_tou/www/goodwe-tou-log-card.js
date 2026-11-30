@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.39";
+const CARD_VERSION = "2.40";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -390,11 +390,18 @@ class GoodweTouLogCard extends HTMLElement {
   .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
   .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
   .rw-indicator ha-icon { --mdc-icon-size: 18px; }
+  .head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .dl-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--secondary-text-color); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
+  .dl-btn:hover { color: var(--primary-color); border-color: var(--primary-color); background: var(--secondary-background-color); }
+  .dl-btn ha-icon { --mdc-icon-size: 18px; }
 </style>
       <ha-card>
         <div class="head">
           <div class="title"></div><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
-          <div class="count" id="count"></div>
+          <div class="head-actions">
+            <button class="dl-btn" id="dlpdf" type="button" title="Download PDF" aria-label="Download PDF"><ha-icon icon="mdi:download"></ha-icon></button>
+            <div class="count" id="count"></div>
+          </div>
         </div>
         <div class="filters">
           <div class="filter">
@@ -418,6 +425,8 @@ class GoodweTouLogCard extends HTMLElement {
     this._listEl = root.querySelector("#list");
     this._noteEl = root.querySelector("#note");
     this._retryEl = root.querySelector("#retry");
+    this._dlBtn = root.querySelector("#dlpdf");
+    if (this._dlBtn) this._dlBtn.addEventListener("click", () => this._downloadPdf());
 
     const resultSeg = root.querySelector("#resultseg");
     this._resultBtns = [];
@@ -748,6 +757,55 @@ class GoodweTouLogCard extends HTMLElement {
     line.appendChild(next);
 
     return line;
+  }
+
+  _downloadPdf() {
+    const entries = this._entries.filter((entry) => this._matches(entry));
+    const esc = (s) => String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+    const fmtTime = (iso) => {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return esc(iso);
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const rows = entries.map((e) => {
+      const ok = e.result === "ok";
+      const badge = ok ? this._t("badgeOk", e.attempts) : this._t("badgeError", e.attempts);
+      const retry = Number(e.retry) > 0 ? `<span class="retry">${esc(this._t("retrySuffix", Number(e.retry)))}</span>` : "";
+      const reason = e.reason ? `<div class="reason">${esc(e.reason).replace(/\n/g, "<br>")}</div>` : "";
+      const changes = (e.changes || []).map((c) => {
+        const f = this._fieldLabel(c.field);
+        return `<div class="ch"><span class="f">${esc(f)}</span> <span class="old">${esc(this._formatValue(c.field, c.old))}</span><span class="arr">→</span><span class="new">${esc(this._formatValue(c.field, c.new))}</span></div>`;
+      }).join("");
+      const active = (e.windows || []).filter((w) => Number(w.power) !== 0);
+      const wins = active.length ? `<div class="wins">${active.map((w) => `<span class="win"><b>W${esc(w.n)}</b> ${esc(this._formatAction(w.power))} ${esc(w.start)}–${esc(w.stop)} · ${esc(this._formatDays(w.days))}</span>`).join("")}</div>` : "";
+      const err = e.error ? `<div class="err">${esc(e.error)}</div>` : "";
+      return `<div class="entry ${ok ? "ok" : "err"}"><div class="etop"><span class="etime">${fmtTime(e.time)}</span><span class="eaction">${esc(this._t("actions")[e.action] || e.action || this._t("changeFallback"))}</span>${retry}<span class="badge ${ok ? "ok" : "err"}">${esc(badge)}</span></div>${reason}${changes ? `<div class="changes">${changes}</div>` : ""}${wins}${err}</div>`;
+    }).join("");
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const title = `${this._title || this._t("title")} (V.${CARD_VERSION})`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+@page{size:A4;margin:14mm 12mm 16mm 12mm}body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1f2937;font-size:11px;line-height:1.45;margin:0}
+h1{font-size:22px;margin:0 0 2px;color:#111827}.sub{color:#6b7280;font-size:11px;margin-bottom:14px}
+.entry{border:1px solid #e5e7eb;border-left:4px solid #9ca3af;border-radius:10px;padding:10px 12px;margin-bottom:8px;break-inside:avoid}
+.entry.ok{border-left-color:#16a34a}.entry.err{border-left-color:#dc2626}
+.etop{display:flex;gap:10px;align-items:center;margin-bottom:4px}.etime{width:120px;color:#6b7280;font-variant-numeric:tabular-nums;font-size:10px}
+.eaction{font-weight:700;font-size:12px;color:#111827}.retry{color:#b45309;font-size:10px;font-weight:600}
+.badge{margin-left:auto;font-size:10px;font-weight:600;padding:2px 8px;border-radius:999px}.badge.ok{background:#dcfce7;color:#166534}.badge.err{background:#fee2e2;color:#991b1b}
+.reason{background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:0 8px 8px 0;padding:8px 10px;color:#374151;margin:6px 0;white-space:normal}
+.changes{margin:6px 0;display:flex;flex-direction:column;gap:3px}.ch{font-size:10px;color:#374151}.ch .f{font-weight:600;color:#111827}.ch .old{color:#6b7280;text-decoration:line-through}.ch .arr{color:#9ca3af;margin:0 5px}.ch .new{color:#0f766e;font-weight:600}
+.wins{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.win{background:#f0f9ff;border:1px solid #dbeafe;color:#1e3a8a;border-radius:999px;padding:2px 8px;font-size:10px}
+.err{margin-top:6px;color:#b91c1c;font-size:10px}
+</style></head><body><h1>${esc(title)}</h1><div class="sub">Generated ${esc(stamp)} · ${entries.length} ${entries.length === 1 ? "entry" : "entries"}</div>${rows || `<div>${esc(this._t("emptyNone"))}</div>`}</body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    setTimeout(() => { w.print(); }, 250);
   }
 }
 
