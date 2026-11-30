@@ -217,6 +217,10 @@ SERVICE_SET_WINDOWS_SCHEMA = vol.Schema(
                             vol.Coerce(int), vol.Range(min=-100, max=100)
                         ),
                         vol.Optional("days"): cv.string,
+                        # calculate_cheapest_hours returns mode/enabled; accept
+                        # and ignore them so optimized windows can be applied.
+                        vol.Optional("mode"): cv.string,
+                        vol.Optional("enabled"): cv.boolean,
                     }
                 )
             ],
