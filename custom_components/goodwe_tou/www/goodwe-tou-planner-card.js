@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.31";
+const CARD_VERSION = "2.32";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -298,6 +298,12 @@ const STYLES = `
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .plan { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; background: var(--secondary-background-color); }
   .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
+  .soc { display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 8px; }
+  .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+  .soc .pct { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; }
+  .soc .track { position: relative; flex: 1; height: 16px; border-radius: 8px; overflow: hidden; background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); }
+  .soc .tail { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); }
+  .soc .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
   @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
 
   .hint { font-size: .76rem; color: var(--secondary-text-color); margin-bottom: 8px; min-height: 1.1em; }
@@ -503,6 +509,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._langOverride = this._config.language || null;
     this._title = this._config.title || null;
     this._priceEntity = this._config.price_entity || null;
+    this._socEntity = this._config.soc_entity || "sensor.battery_state_of_charge";
     this._solarEntity = this._config.solar_entity || "sensor.power_production_now";
     const spreadCt = Number(this._config.spread_ct);
     if (Number.isFinite(spreadCt) && spreadCt >= 0) {
@@ -707,6 +714,12 @@ class GoodweTouPlannerCard extends HTMLElement {
             .map(
               (key) => `
           <div class="plan ${key}">
+            ${key === "tomorrow" ? `
+            <div class="soc" id="soc-tomorrow">
+              <ha-icon icon="mdi:battery"></ha-icon>
+              <span class="pct"></span>
+              <div class="track"><div class="tail"></div><div class="mark"></div></div>
+            </div>` : ""}
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
@@ -786,6 +799,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._plan = key;
       const plan = this._plans[key];
       plan.headEl = root.querySelector(`#head-${key}`);
+      plan.socEl = key === "tomorrow" ? root.querySelector("#soc-tomorrow") : null;
       plan.hintEl = root.querySelector(`#hint-${key}`);
       plan.rulerEl = root.querySelector(`#ruler-${key}`);
       plan.pricesEl = root.querySelector(`#prices-${key}`);
@@ -1107,6 +1121,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!this._segs.length) return;
     this._computeOrder();
     this._renderPlanHead();
+    this._renderSoc();
     this._renderAxis();
     this._renderPrices();
     this._renderBand();
@@ -1142,6 +1157,23 @@ class GoodweTouPlannerCard extends HTMLElement {
         ? `<span class="info">i</span><span>${escapeHtml(this._t("programmedInfo"))}</span>`
         : "";
     }
+  }
+
+  _renderSoc() {
+    const root = this._plans.tomorrow.socEl;
+    if (!root) return;
+    const state = this._state(this._socEntity);
+    const value = state ? Number(state.state) : NaN;
+    const soc = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
+    root.querySelector(".pct").textContent = soc === null ? "—" : `${Math.round(soc)}%`;
+    root.querySelector(".tail").style.width = soc === null ? "100%" : `${100 - soc}%`;
+    root.querySelector(".mark").style.left = soc === null ? "-2px" : `calc(${soc}% - 1px)`;
+    root.querySelector("ha-icon").setAttribute(
+      "icon",
+      soc === null
+        ? "mdi:battery-off-outline"
+        : `mdi:battery${soc >= 90 ? "" : soc >= 70 ? "-90" : soc >= 50 ? "-70" : soc >= 30 ? "-50" : soc >= 10 ? "-30" : "-10"}`
+    );
   }
 
   _renderPlanHead() {
