@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.32";
+const CARD_VERSION = "2.33";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -714,8 +714,8 @@ class GoodweTouPlannerCard extends HTMLElement {
             .map(
               (key) => `
           <div class="plan ${key}">
-            ${key === "tomorrow" ? `
-            <div class="soc" id="soc-tomorrow">
+            ${key === "today" ? `
+            <div class="soc" id="soc-today">
               <ha-icon icon="mdi:battery"></ha-icon>
               <span class="pct"></span>
               <div class="track"><div class="tail"></div><div class="mark"></div></div>
@@ -799,7 +799,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._plan = key;
       const plan = this._plans[key];
       plan.headEl = root.querySelector(`#head-${key}`);
-      plan.socEl = key === "tomorrow" ? root.querySelector("#soc-tomorrow") : null;
+      plan.socEl = key === "today" ? root.querySelector("#soc-today") : null;
       plan.hintEl = root.querySelector(`#hint-${key}`);
       plan.rulerEl = root.querySelector(`#ruler-${key}`);
       plan.pricesEl = root.querySelector(`#prices-${key}`);
@@ -1160,7 +1160,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderSoc() {
-    const root = this._plans.tomorrow.socEl;
+    const root = this._plans.today.socEl;
     if (!root) return;
     const state = this._state(this._socEntity);
     const value = state ? Number(state.state) : NaN;

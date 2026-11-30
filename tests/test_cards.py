@@ -36,9 +36,10 @@ def test_soc_card_uses_reported_soc_and_full_gradient() -> None:
     assert "mdi:battery" in text
 
 
-def test_planner_shows_soc_at_top_of_tomorrow_column() -> None:
+def test_planner_shows_soc_at_top_of_today_column() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert 'soc-tomorrow' in text
+    assert 'soc-today' in text
+    assert 'soc-tomorrow' not in text
     assert '_renderSoc()' in text
     assert 'this._config.soc_entity' in text
 
