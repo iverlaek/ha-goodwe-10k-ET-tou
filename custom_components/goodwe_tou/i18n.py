@@ -207,6 +207,12 @@ CATALOG: dict[str, dict[str, str]] = {
             "Geen vensters nodig: de batterij dekt het huisverbruik in de "
             "algemene modus uit eigen voorraad."
         ),
+        "plan.tomorrow_predicted_prices": "Morgen: voorspelde prijzen.",
+        "plan.baseline_read": "Basislijn gelezen van omvormer: {windows}",
+        "plan.all_windows_off": "alle vensters uit",
+        "plan.trust_chosen": "Meest betrouwbare voorspelling: {source}.",
+        "plan.trust_chosen_accuracy": "Meest betrouwbare voorspelling: {source} ({accuracy}% nauwkeurig).",
+        "plan.trust_none": "Nog geen nauwkeurigheidsgeschiedenis; de geconfigureerde PV-bron wordt gebruikt.",
         # -- activity log / automation ------------------------------------
         "log.auto_eco": (
             "Auto/ECO-modus ingeschakeld: de omvormer staat in ECO en de "
@@ -424,6 +430,12 @@ CATALOG: dict[str, dict[str, str]] = {
             "No windows needed: the battery covers the house load from its own "
             "charge in general mode."
         ),
+        "plan.tomorrow_predicted_prices": "Tomorrow: predicted prices.",
+        "plan.baseline_read": "Baseline read from inverter: {windows}",
+        "plan.all_windows_off": "all windows off",
+        "plan.trust_chosen": "Most trusted forecast: {source}.",
+        "plan.trust_chosen_accuracy": "Most trusted forecast: {source} ({accuracy}% accuracy).",
+        "plan.trust_none": "No forecast accuracy history yet; using the configured PV source.",
         # -- activity log / automation ------------------------------------
         "log.auto_eco": (
             "Auto/ECO mode enabled: the inverter runs in ECO and the automatic "

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.26";
+const CARD_VERSION = "2.27";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -79,6 +79,8 @@ const LANGS = {
     calc: "Optimale prijzen berekenen",
     apply: "write to inverter",
     applyOpt: "Instellingen toepassen",
+    applying: "Schrijven naar omvormer...",
+    validating: "Valideren op omvormer...",
     removeSchedule: "Verwijder schema",
     notProgrammed: "Niet geprogrammeerd met het optimale schema",
     programmed: "Met het optimale schema geprogrammeerd",
@@ -138,10 +140,8 @@ const LANGS = {
     currentSchedule: "Uit omvormer / handmatig",
     optimizedSchedule: "Optimaal berekend",
     costEstimate: "Prijsindicatie",
-    accepted: "Akkoord",
-    reason: "Reden voor afwijking",
+    reason: "Reden voor afwijking van het geprogrammeerde optimum, we gebruiken dit zodat we het algoritme kunnen verbeteren",
     reasonTitle: "Waarom wijkt deze planning af van het optimum? Dit wordt met het plan gelogd.",
-    reasonRequired: "Vul eerst een reden in voordat je een afwijkende planning schrijft.",
     calcFirst: "Bereken eerst het optimum.",
     appliedOptimum: "Berekend optimum toegepast",
     costBasis: "Indicatie per kW batterijvermogen",
@@ -157,6 +157,8 @@ const LANGS = {
     calc: "Calculate cheapest hours",
     apply: "write to inverter",
     applyOpt: "Apply settings",
+    applying: "Writing to inverter...",
+    validating: "Validating on inverter...",
     removeSchedule: "Remove schedule",
     notProgrammed: "Not programmed with the optimal schedule",
     programmed: "Programmed with the optimal schedule",
@@ -216,10 +218,8 @@ const LANGS = {
     currentSchedule: "From inverter / hand-edited",
     optimizedSchedule: "Calculated optimum",
     costEstimate: "Price estimate",
-    accepted: "Accepted",
     reason: "Reason for deviating",
     reasonTitle: "Why does this plan differ from the optimum? Logged with the plan.",
-    reasonRequired: "Enter a reason before writing a deviating schedule.",
     calcFirst: "Calculate the optimum first.",
     appliedOptimum: "Applied the calculated optimum",
     costBasis: "Estimate per kW of battery power",
@@ -380,7 +380,6 @@ const STYLES = `
   .compare .sched { font-size: .72rem; line-height: 1.45; font-variant-numeric: tabular-nums; white-space: pre-line; }
   .compare .cost { margin-top: 6px; font-size: .9rem; font-weight: 700; }
   .compare .basis { font-size: .66rem; color: var(--secondary-text-color); }
-  .compare .accept { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: .76rem; }
   .compare .reason { display: none; margin-top: 10px; }
   .compare .reason.show { display: block; }
   .compare .reason input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; font-size: .78rem; }
@@ -467,7 +466,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._currentWindows = null;
     this._optimized = null;
     this._differs = false;
-    this._accepted = true;
     this._reason = "";
     this._costCurrent = null;
     this._costOptimal = null;
@@ -754,7 +752,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._currentCostEl = root.querySelector("#currentCost");
     this._optSchedEl = root.querySelector("#optSched");
     this._optCostEl = root.querySelector("#optCost");
-    this._acceptEl = root.querySelector("#accept");
     this._reasonEl = root.querySelector("#reason");
     this._reasonRowEl = root.querySelector("#reasonRow");
     this._reasonsEl = root.querySelector("#reasons");
@@ -791,10 +788,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#apply").addEventListener("click", () => this._apply());
     root.querySelector("#apply_opt").addEventListener("click", () => this._applyOptimized());
     root.querySelector("#remove_schedule").addEventListener("click", () => this._removeSchedule());
-    this._acceptEl.addEventListener("change", () => {
-      this._accepted = this._acceptEl.checked;
-      this._renderCompare();
-    });
     this._reasonEl.addEventListener("input", () => {
       this._reason = this._reasonEl.value;
     });
@@ -1560,7 +1553,6 @@ class GoodweTouPlannerCard extends HTMLElement {
       : "24 hour self consumption mode";
     this._currentCostEl.textContent = this._formatCost(this._costCurrent);
     this._optCostEl.textContent = this._formatCost(this._costOptimal);
-    this._acceptEl.checked = this._accepted;
     this._reasonRowEl.classList.toggle("show", this._differs);
     this._reasonEl.value = this._reason;
   }
@@ -1893,7 +1885,6 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._optimized = { windows, tomorrow: { windows: tomorrowWindows } };
         const optimum = windows.concat(tomorrowWindows);
         this._differs = this._compareWindows(this._currentWindows, optimum);
-        this._accepted = !this._differs;
         this._reason = "";
         this._costCurrent = this._estimateCost(this._currentWindows);
         this._costOptimal = this._estimateCost(optimum);
@@ -2002,7 +1993,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       });
   }
 
-  _applyOptimized() {
+  async _applyOptimized() {
     const windows = (this._optimized && this._optimized.windows) || [];
     const tomorrowWindows =
       (this._optimized && this._optimized.tomorrow && this._optimized.tomorrow.windows) ||
@@ -2010,26 +2001,34 @@ class GoodweTouPlannerCard extends HTMLElement {
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
+    const opt = this.shadowRoot && this.shadowRoot.querySelector("#apply_opt");
+    const prev = opt ? opt.textContent : "";
     this._applyChecks("");
-    this._callService("goodwe_tou", "set_windows", {
-      windows,
-      reason: logged,
-    })
-      .then(() => {
-        this._withPlan("today", () => this._applyPlan(windows));
-        this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
-        this._currentWindows = windows.concat(tomorrowWindows);
-        this._differs = false;
-        this._accepted = true;
-        this._reason = "";
-        this._dirty = false;
-        this._renderBoth();
-        this._applyChecks("✓ ✓ ✓");
-      })
-      .catch((err) => {
-        this._applyChecks("");
-        this._showError(err);
-      });
+    this._setApplyStatus(this._t("applying"));
+    if (opt) { opt.classList.remove("primary"); opt.textContent = this._t("applying"); opt.disabled = true; }
+    try {
+      await this._callService("goodwe_tou", "set_windows", { windows, reason: logged });
+      this._setApplyStatus(this._t("validating"));
+      if (opt) opt.textContent = this._t("validating");
+      await this._callService("button", "press", { entity_id: this._entity("button", "read_from_inverter") });
+      this._withPlan("today", () => this._applyPlan(windows));
+      this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
+      this._currentWindows = windows.concat(tomorrowWindows);
+      this._differs = false;
+      this._reason = "";
+      this._dirty = false;
+      this._renderBoth();
+      this._applyChecks("✓ ✓ ✓");
+      this._setApplyStatus("OK");
+      setTimeout(() => this._setApplyStatus(""), 3000);
+    } catch (err) {
+      this._applyChecks("");
+      this._setApplyStatus("");
+      if (opt) { opt.textContent = prev || this._t("applyOpt"); opt.disabled = this._writeBlocked(); }
+      this._showError(err);
+      return;
+    }
+    if (opt) { opt.textContent = this._t("applyOpt"); opt.disabled = this._writeBlocked(); }
   }
 
   _applyChecks(text) {

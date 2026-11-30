@@ -2166,7 +2166,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         plan = split(today_pairs, full.notes)
         plan.tomorrow = (
-            split(tomorrow_pairs, ["Tomorrow's predicted prices."])
+            split(tomorrow_pairs, [self._t("plan.tomorrow_predicted_prices")])
             if tomorrow_pairs
             else Plan(lang=full.lang, notes=["24 hour self consumption mode"])
         )
@@ -2179,8 +2179,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if window.enabled and window.signed_power
             ]
             plan.notes.append(
-                "Baseline read from inverter: "
-                + ("; ".join(parts) if parts else "all windows off")
+                self._t("plan.baseline_read", windows="; ".join(parts) if parts else self._t("plan.all_windows_off"))
             )
 
         chosen = (self._trust or {}).get("chosen")
@@ -2234,6 +2233,51 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             plan.notes.insert(0, "24 hour self consumption mode")
         return plan
 
+    def _decision_snapshot(self, plan: Plan) -> dict[str, Any]:
+        """Compact snapshot of inputs/influencers for replay and tuning."""
+        now = dt.datetime.now(dt.UTC).astimezone()
+        try:
+            slots = self._price_slots_for({})
+        except Exception:
+            slots = []
+        soc_entity = str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY))
+        pv_entity = str(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY))
+        weather_entity = str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY))
+        pv2_entity = str(self._option("pv2_entity", ""))
+        decision_entities = {
+            "soc": soc_entity, "pv": pv_entity, "pv2": pv2_entity,
+            "weather": weather_entity, "price": str(self._option(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE)),
+        }
+        for cand in ("sensor.bresser_7in1_33868_illuminance", "sensor.bresser_illuminance"):
+            if self.hass.states.get(cand) is not None:
+                decision_entities["illuminance"] = cand
+                break
+        entity_values = {}
+        for k, eid in decision_entities.items():
+            st = self.hass.states.get(eid) if isinstance(eid, str) and eid else None
+            if st is None:
+                entity_values[k] = {"entity_id": eid, "state": None}
+            else:
+                attrs = {a: st.attributes.get(a) for a in ("unit_of_measurement","friendly_name","temperature","humidity","wind_speed","prices","prices_today","raw_today") if a in st.attributes}
+                entity_values[k] = {"entity_id": eid, "state": st.state, "attributes": attrs}
+        influencers = {
+            "weather": {k: entity_values.get(k) for k in ("weather","illuminance") if k in entity_values},
+            "forecast_trust": self._trust,
+            "pv_factor": self._option(CONF_PV_FACTOR, DEFAULT_PV_FACTOR),
+            "battery_cost_per_kwh": self._option(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH),
+            "rte": self._option(CONF_RTE, DEFAULT_RTE),
+            "export_min_spread": self._option(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD),
+            "load_profile_days": self._option(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS),
+        }
+        return {
+            "time": now.isoformat(timespec="seconds"),
+            "decision_entities": entity_values,
+            "influencers": influencers,
+            "prices": [{"t": s.time.isoformat(timespec="minutes"), "p": s.price} for s in slots[:192]],
+            "plan_summary": plan.summary,
+            "tomorrow_summary": plan.tomorrow.summary if plan.tomorrow else "",
+        }
+
     def _remember_plan(self, plan: Plan) -> None:
         """Remember the reasons behind a computed plan, for the status card.
 
@@ -2249,6 +2293,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "summary": plan.tomorrow.summary,
                 "notes": list(plan.tomorrow.notes),
             }
+        history = list((self._plan or {}).get("decision_history") or [])
+        history.insert(0, self._decision_snapshot(plan))
+        del history[96:]
         self._plan = {
             "windows": [window_to_dict(window) for window in plan.windows],
             "reasons": plan.reason_texts(),
@@ -2256,9 +2303,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "notes": list(plan.notes),
             "export_min_spread": plan.export_min_spread,
             "tomorrow": staged,
-            "planned_at": dt.datetime.now(dt.UTC)
-            .astimezone()
-            .isoformat(timespec="seconds"),
+            "planned_at": dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds"),
+            "decision_history": history,
         }
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
         self._publish(self.data)

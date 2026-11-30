@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.26";
+const CARD_VERSION = "2.27";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -196,31 +196,31 @@ const STYLES = `
   .seg button + button { border-left: 1px solid var(--divider-color); }
   .seg button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
 
-  .list { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; }
-  .entry { border: 1px solid var(--divider-color); border-left: 3px solid var(--secondary-text-color); border-radius: 8px; padding: 7px 9px; background: var(--card-background-color); }
+  .list { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; user-select: text; -webkit-user-select: text; }
+  .entry { border: 1px solid var(--divider-color); border-left: 3px solid var(--secondary-text-color); border-radius: 8px; padding: 7px 9px; background: var(--card-background-color); user-select: text; -webkit-user-select: text; cursor: text; }
   .entry.ok { border-left-color: #2e7d32; }
   .entry.error { border-left-color: #c62828; }
   .erow { display: flex; align-items: baseline; gap: 8px; }
-  .etime { font-variant-numeric: tabular-nums; font-size: .82rem; color: var(--secondary-text-color); min-width: 74px; }
-  .eaction { font-size: .88rem; font-weight: 600; color: var(--primary-text-color); }
-  .eretry { font-weight: 500; font-size: .76rem; color: #b26a00; }
-  .ebadge { margin-left: auto; font-size: .7rem; padding: 1px 8px; border-radius: 9px; }
+  .etime { font-variant-numeric: tabular-nums; font-size: .86rem; color: var(--secondary-text-color); min-width: 74px; }
+  .eaction { font-size: .92rem; font-weight: 600; color: var(--primary-text-color); }
+  .eretry { font-weight: 500; font-size: .8rem; color: #b26a00; }
+  .ebadge { margin-left: auto; font-size: .74rem; padding: 1px 8px; border-radius: 9px; user-select: none; }
   .ebadge.ok { background: rgba(46,125,50,.16); color: #2e7d32; }
   .ebadge.error { background: rgba(198,40,40,.16); color: #c62828; }
   .changes { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-  .change { font-size: .78rem; color: var(--secondary-text-color); }
+  .change { font-size: .82rem; color: var(--secondary-text-color); }
   .change .f { color: var(--primary-text-color); }
   .change .act { color: var(--primary-text-color); }
   .change .old { text-decoration: line-through; opacity: .7; }
   .change .arrow { margin: 0 4px; }
   .change .new { color: var(--primary-color); font-weight: 600; }
   .wins { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-  .win { font-size: .78rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .win { font-size: .82rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .win .wlabel { color: var(--primary-text-color); }
-  .reason { margin-top: 6px; font-size: .9rem; line-height: 1.45; white-space: pre-line; color: var(--primary-text-color); background: var(--secondary-background-color); border-radius: 6px; padding: 7px 9px; }
-  .error-text { margin-top: 4px; font-size: .76rem; color: var(--error-color, #d32f2f); }
-  .empty { font-size: .82rem; color: var(--secondary-text-color); padding: 10px 0; }
-  .note { font-size: .74rem; color: var(--secondary-text-color); margin-top: 6px; }
+  .reason { margin-top: 6px; font-size: .94rem; line-height: 1.45; white-space: pre-line; color: var(--primary-text-color); background: var(--secondary-background-color); border-radius: 6px; padding: 7px 9px; user-select: text; -webkit-user-select: text; }
+  .error-text { margin-top: 4px; font-size: .8rem; color: var(--error-color, #d32f2f); }
+  .empty { font-size: .86rem; color: var(--secondary-text-color); padding: 10px 0; }
+  .note { font-size: .78rem; color: var(--secondary-text-color); margin-top: 6px; }
   .retry { display: none; margin-bottom: 10px; font-size: .78rem; color: #b26a00; background: rgba(255,152,0,.14); border: 1px solid rgba(255,152,0,.35); border-radius: 8px; padding: 6px 9px; }
   .retry.on { display: block; }
 `;
