@@ -47,7 +47,7 @@ def test_planner_shows_soc_bars_on_both_columns() -> None:
 
 def test_planner_has_log_navigation_button() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert '<button id="more_info" type="button">more info about your planning decissions</button>' in text
+    assert '<button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>more info about your planning decissions</button>' in text
     assert 'goodwe-tou-diagnostics' in text
     assert 'location-changed' in text
 

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.35";
+const CARD_VERSION = "2.36";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -404,6 +404,7 @@ const STYLES = `
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .actions button { flex: 1 1 30%; padding: 9px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; cursor: pointer; }
   .actions button.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .actions button ha-icon { --mdc-icon-size: 18px; color: var(--primary-color); vertical-align: -3px; margin-right: 4px; }
   .actions button:active { transform: translateY(1px); }
   .apply-checks { min-height: 1em; margin-top: 6px; font-size: .9rem; font-weight: 700; color: var(--success-color, #16a34a); letter-spacing: .18em; }
   .apply-status { display:none; margin-top:6px; padding:8px 10px; border-radius:8px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size:.82rem; }
@@ -768,7 +769,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
           <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
-          <button id="more_info" type="button">more info about your planning decissions</button>
+          <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>more info about your planning decissions</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
