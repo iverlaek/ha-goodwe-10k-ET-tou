@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.42";
+const CARD_VERSION = "2.43";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -450,7 +450,7 @@ class GoodweTouLogCard extends HTMLElement {
         </div>
       </ha-card>
     `;
-    const longDate = new Date().toLocaleDateString(this._lang() === "nl" ? "nl-NL" : "en-GB", {
+    const longDate = new Date().toLocaleDateString(this._lang === "nl" ? "nl-NL" : "en-GB", {
       weekday: "long", year: "numeric", month: "long", day: "numeric",
     });
     root.querySelector(".title").textContent = `${
