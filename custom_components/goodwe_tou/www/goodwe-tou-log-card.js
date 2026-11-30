@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.40";
+const CARD_VERSION = "2.41";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -53,6 +53,12 @@ const LANGS = {
     allWindowsOff: "Alle vensters uit",
     loadFailed: "Kon het logboek niet laden",
     haUnavailable: "Home Assistant is niet beschikbaar",
+    downloadPdf: "PDF downloaden",
+    today: "Vandaag",
+    thisWeek: "Deze week",
+    range: "Periode",
+    cancel: "Annuleren",
+    download: "Downloaden",
     charge: "laden",
     discharge: "ontladen",
     pause: "pauze",
@@ -113,6 +119,12 @@ const LANGS = {
     allWindowsOff: "All windows off",
     loadFailed: "Could not load the log",
     haUnavailable: "Home Assistant is not available",
+    downloadPdf: "Download PDF",
+    today: "Today",
+    thisWeek: "This week",
+    range: "Range",
+    cancel: "Cancel",
+    download: "Download",
     charge: "charge",
     discharge: "discharge",
     pause: "pause",
@@ -394,12 +406,23 @@ class GoodweTouLogCard extends HTMLElement {
   .dl-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--secondary-text-color); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
   .dl-btn:hover { color: var(--primary-color); border-color: var(--primary-color); background: var(--secondary-background-color); }
   .dl-btn ha-icon { --mdc-icon-size: 18px; }
+  .dl-dlg { display:none; position:absolute; right:16px; top:56px; z-index:5; background:var(--card-background-color); border:1px solid var(--divider-color); border-radius:12px; padding:14px; box-shadow:0 8px 24px rgba(0,0,0,.18); min-width:280px; }
+  .dl-dlg.on { display:block; }
+  .dl-dlg h3 { margin:0 0 10px; font-size:.95rem; color:var(--primary-text-color); }
+  .dl-dlg label { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:.9rem; color:var(--primary-text-color); }
+  .dl-dlg .range { display:none; gap:8px; margin:8px 0 4px 24px; align-items:center; }
+  .dl-dlg .range.on { display:flex; }
+  .dl-dlg input[type=date] { font:inherit; font-size:.85rem; padding:4px 6px; border:1px solid var(--divider-color); border-radius:6px; background:var(--card-background-color); color:var(--primary-text-color); }
+  .dl-dlg .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .dl-dlg button { font:inherit; font-size:.85rem; padding:6px 12px; border-radius:8px; border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); cursor:pointer; }
+  .dl-dlg button.primary { background:var(--primary-color); color:var(--text-primary-color,#fff); border-color:var(--primary-color); }
+  ha-card { position: relative; }
 </style>
       <ha-card>
         <div class="head">
           <div class="title"></div><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
           <div class="head-actions">
-            <button class="dl-btn" id="dlpdf" type="button" title="Download PDF" aria-label="Download PDF"><ha-icon icon="mdi:download"></ha-icon></button>
+            <button class="dl-btn" id="dlpdf" type="button" title="${this._t("downloadPdf")}" aria-label="${this._t("downloadPdf")}"><ha-icon icon="mdi:download"></ha-icon></button>
             <div class="count" id="count"></div>
           </div>
         </div>
@@ -416,6 +439,15 @@ class GoodweTouLogCard extends HTMLElement {
         <div class="retry" id="retry"></div>
         <div class="list" id="list"></div>
         <div class="note" id="note"></div>
+        <div class="dl-dlg" id="dldlg">
+          <h3>${this._t("downloadPdf")}</h3>
+          <label><input type="radio" name="dlrange" value="all" checked> ${this._t("all")}</label>
+          <label><input type="radio" name="dlrange" value="today"> ${this._t("today")}</label>
+          <label><input type="radio" name="dlrange" value="week"> ${this._t("thisWeek")}</label>
+          <label><input type="radio" name="dlrange" value="range"> ${this._t("range")}</label>
+          <div class="range" id="dlrange"><input type="date" id="dlfrom"><span>–</span><input type="date" id="dlto"></div>
+          <div class="actions"><button type="button" id="dlcancel">${this._t("cancel")}</button><button type="button" class="primary" id="dlgo">${this._t("download")}</button></div>
+        </div>
       </ha-card>
     `;
     root.querySelector(".title").textContent = `${
@@ -426,7 +458,23 @@ class GoodweTouLogCard extends HTMLElement {
     this._noteEl = root.querySelector("#note");
     this._retryEl = root.querySelector("#retry");
     this._dlBtn = root.querySelector("#dlpdf");
-    if (this._dlBtn) this._dlBtn.addEventListener("click", () => this._downloadPdf());
+    this._dlDlg = root.querySelector("#dldlg");
+    this._dlRange = root.querySelector("#dlrange");
+    const radios = () => Array.from(root.querySelectorAll('input[name="dlrange"]'));
+    const selectedRange = () => { const r = radios().find(x => x.checked); return r ? r.value : 'all'; };
+    const syncRange = () => { if (this._dlRange) this._dlRange.classList.toggle('on', selectedRange() === 'range'); };
+    radios().forEach(r => r.addEventListener('change', syncRange));
+    if (this._dlBtn) this._dlBtn.addEventListener("click", () => { if (this._dlDlg) { this._dlDlg.classList.toggle('on'); syncRange(); } });
+    const dlCancel = root.querySelector('#dlcancel');
+    if (dlCancel) dlCancel.addEventListener('click', () => { if (this._dlDlg) this._dlDlg.classList.remove('on'); });
+    const dlGo = root.querySelector('#dlgo');
+    if (dlGo) dlGo.addEventListener('click', () => {
+      const mode = selectedRange();
+      const from = root.querySelector('#dlfrom')?.value || '';
+      const to = root.querySelector('#dlto')?.value || '';
+      if (this._dlDlg) this._dlDlg.classList.remove('on');
+      this._downloadPdf({ mode, from, to });
+    });
 
     const resultSeg = root.querySelector("#resultseg");
     this._resultBtns = [];
@@ -759,8 +807,29 @@ class GoodweTouLogCard extends HTMLElement {
     return line;
   }
 
-  _downloadPdf() {
-    const entries = this._entries.filter((entry) => this._matches(entry));
+  _downloadPdf(opts = {}) {
+    const mode = opts.mode || "all";
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfWeek = new Date(startOfToday);
+    const day = startOfWeek.getDay();
+    const diff = (day + 6) % 7; // Monday start
+    startOfWeek.setDate(startOfWeek.getDate() - diff);
+    const fromDate = opts.from ? new Date(opts.from + "T00:00:00") : null;
+    const toDate = opts.to ? new Date(opts.to + "T23:59:59.999") : null;
+    const inPeriod = (entry) => {
+      const t = new Date(entry.time);
+      if (Number.isNaN(t.getTime())) return mode === "all";
+      if (mode === "today") return t >= startOfToday;
+      if (mode === "week") return t >= startOfWeek;
+      if (mode === "range") {
+        if (fromDate && t < fromDate) return false;
+        if (toDate && t > toDate) return false;
+        return true;
+      }
+      return true;
+    };
+    const entries = this._entries.filter((entry) => this._matches(entry) && inPeriod(entry));
     const esc = (s) => String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
@@ -783,7 +852,6 @@ class GoodweTouLogCard extends HTMLElement {
       const err = e.error ? `<div class="err">${esc(e.error)}</div>` : "";
       return `<div class="entry ${ok ? "ok" : "err"}"><div class="etop"><span class="etime">${fmtTime(e.time)}</span><span class="eaction">${esc(this._t("actions")[e.action] || e.action || this._t("changeFallback"))}</span>${retry}<span class="badge ${ok ? "ok" : "err"}">${esc(badge)}</span></div>${reason}${changes ? `<div class="changes">${changes}</div>` : ""}${wins}${err}</div>`;
     }).join("");
-    const now = new Date();
     const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const title = `${this._title || this._t("title")} (V.${CARD_VERSION})`;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>

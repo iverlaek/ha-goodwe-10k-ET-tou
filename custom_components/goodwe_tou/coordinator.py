@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .activity import (
     filter_entries,
     make_entry,
+    prune_older_than,
     trim,
     window_changes,
     window_summary,
@@ -529,6 +530,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if isinstance(stored, list):
             self._activity = [entry for entry in stored if isinstance(entry, dict)]
+            prune_older_than(self._activity, 28)
             trim(self._activity, self._log_size())
         self._publish(self.data)
 
@@ -616,6 +618,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 retry=retry,
             ),
         )
+        prune_older_than(self._activity, 28)
         trim(self._activity, self._log_size())
         self._schedule_save()
         self._publish(self.data)

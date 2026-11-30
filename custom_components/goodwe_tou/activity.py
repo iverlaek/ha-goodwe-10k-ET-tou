@@ -140,6 +140,29 @@ def make_entry(
     }
 
 
+def prune_older_than(
+    entries: list[dict[str, Any]], days: int = 28, *, now: dt.datetime | None = None
+) -> list[dict[str, Any]]:
+    """Drop entries older than ``days`` days (newest first)."""
+    if days <= 0:
+        return entries
+    cutoff = (now or dt.datetime.now(dt.UTC)).astimezone() - dt.timedelta(days=days)
+    keep: list[dict[str, Any]] = []
+    for entry in entries:
+        raw = entry.get("time")
+        try:
+            when = dt.datetime.fromisoformat(str(raw))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=cutoff.tzinfo)
+        except Exception:
+            keep.append(entry)
+            continue
+        if when >= cutoff:
+            keep.append(entry)
+    entries[:] = keep
+    return entries
+
+
 def trim(entries: list[dict[str, Any]], limit: int = MAX_ENTRIES) -> list[dict[str, Any]]:
     """Drop the oldest entries so at most ``limit`` remain (newest first)."""
     if limit <= 0:
