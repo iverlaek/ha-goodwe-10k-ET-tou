@@ -117,6 +117,10 @@ The `tou` tab's status markdown now includes staged windows from `sensor.goodwe_
 
 Dutch UI text no longer falls back to English in the planner: the auto-recalc button, the optimized-settings button and the “programmed” state are Dutch. The `write to inverter` / `write is blocked` button texts, the `24 hour self consumption mode` fallback and the inverter-unavailable warning stay in English because those are fixed contracts. The settings tab buttons and their markdown now say `Instellingen toepassen` / `Standaardwaarden`, and the TOU log shortcut says `Toon logboek`.
 
+## System configuration settings — 2026-11-30 (v2.22)
+
+The `Instellingen` tab now exposes system configuration: inverter count and per-inverter max charge/discharge kW; battery count, per-battery capacity kWh, per-battery max charge/discharge kW, chemistry (LFP/NMC/NCA/LTO), coupling (shared/separate), and phase count. Defaults: 1 inverter, 7 kW charge/discharge per inverter, 3 batteries, 10 kWh / 7 kW charge/discharge per battery, LFP, coupled on one 3-phase connection. Settings stage like existing conditions and are written only on `Instellingen toepassen`; `Standaardwaarden` restores defaults. Planner effective capacity is `battery_count * battery_capacity_kwh`; effective charge/discharge power is `min(inverter_count * inverter_kw, battery_count * battery_kw)`. Chemistry/coupling/phases are stored for configuration and future charge-curve/connection-limit modeling.
+
 ## Deployment rule — from 2026-11-29
 
 After every update to `.20.112`, restart Home Assistant before calling the deployment done. Wait for it to come back, then re-check the update entity, saved options, dashboard views/resources and the staged plan before reporting success. Do not restart after a documentation-only change; that is not an update.

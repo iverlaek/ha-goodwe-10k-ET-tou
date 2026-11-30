@@ -26,11 +26,20 @@ from .activity import (
     window_summary,
 )
 from .const import (
+    BATTERY_COUPLED_SHARED,
+    BATTERY_CHEMISTRY_LFP,
     CELL_VOLTAGE_REGISTERS,
     CONF_ADAPTIVE_LOAD,
     CONF_AUTO_REPLAN,
     CONF_AUTO_WRITE,
+    CONF_BATTERY_CAPACITY_KWH,
+    CONF_BATTERY_CHEMISTRY,
     CONF_BATTERY_COST_PER_KWH,
+    CONF_BATTERY_COUNT,
+    CONF_BATTERY_COUPLED,
+    CONF_BATTERY_CHARGE_KW,
+    CONF_BATTERY_DISCHARGE_KW,
+    CONF_BATTERY_PHASES,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -41,6 +50,9 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_MIN_SPREAD,
     CONF_EXPORT_LIMIT,
+    CONF_INVERTER_CHARGE_KW,
+    CONF_INVERTER_COUNT,
+    CONF_INVERTER_DISCHARGE_KW,
     CONF_LANGUAGE,
     CONF_LOAD_ENTITY,
     CONF_LOG_SIZE,
@@ -71,6 +83,13 @@ from .const import (
     DEFAULT_ADAPTIVE_LOAD,
     DEFAULT_AUTO_REPLAN,
     DEFAULT_AUTO_WRITE,
+    DEFAULT_BATTERY_CAPACITY_KWH,
+    DEFAULT_BATTERY_CHEMISTRY,
+    DEFAULT_BATTERY_COUPLED,
+    DEFAULT_BATTERY_COUNT,
+    DEFAULT_BATTERY_CHARGE_KW,
+    DEFAULT_BATTERY_DISCHARGE_KW,
+    DEFAULT_BATTERY_PHASES,
     DEFAULT_BATTERY_COST_PER_KWH,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_CHARGE_KW,
@@ -82,6 +101,9 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_MIN_SPREAD,
     DEFAULT_EXPORT_LIMIT,
+    DEFAULT_INVERTER_CHARGE_KW,
+    DEFAULT_INVERTER_COUNT,
+    DEFAULT_INVERTER_DISCHARGE_KW,
     DEFAULT_LANGUAGE,
     DEFAULT_LOAD_ENTITY,
     DEFAULT_LOG_SIZE,
@@ -294,13 +316,31 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         CONF_BATTERY_COST_PER_KWH: 0.01,
         CONF_RTE: 0.01,
         CONF_MAX_CHARGE_POWER: 1.0,
+        CONF_INVERTER_COUNT: 1.0,
+        CONF_INVERTER_CHARGE_KW: 1.0,
+        CONF_INVERTER_DISCHARGE_KW: 1.0,
+        CONF_BATTERY_COUNT: 1.0,
+        CONF_BATTERY_CAPACITY_KWH: 1.0,
+        CONF_BATTERY_CHARGE_KW: 1.0,
+        CONF_BATTERY_DISCHARGE_KW: 1.0,
+        CONF_BATTERY_PHASES: 1.0,
     }
     #: Defaults used by Revert settings, in the units stored in the options.
-    SETTING_DEFAULTS: dict[str, float] = {
+    SETTING_DEFAULTS: dict[str, float | str] = {
         CONF_EXPORT_MIN_SPREAD: DEFAULT_EXPORT_MIN_SPREAD,
         CONF_BATTERY_COST_PER_KWH: DEFAULT_BATTERY_COST_PER_KWH,
         CONF_RTE: DEFAULT_RTE,
         CONF_MAX_CHARGE_POWER: DEFAULT_MAX_CHARGE_KW,
+        CONF_INVERTER_COUNT: DEFAULT_INVERTER_COUNT,
+        CONF_INVERTER_CHARGE_KW: DEFAULT_INVERTER_CHARGE_KW,
+        CONF_INVERTER_DISCHARGE_KW: DEFAULT_INVERTER_DISCHARGE_KW,
+        CONF_BATTERY_COUNT: DEFAULT_BATTERY_COUNT,
+        CONF_BATTERY_CAPACITY_KWH: DEFAULT_BATTERY_CAPACITY_KWH,
+        CONF_BATTERY_CHARGE_KW: DEFAULT_BATTERY_CHARGE_KW,
+        CONF_BATTERY_DISCHARGE_KW: DEFAULT_BATTERY_DISCHARGE_KW,
+        CONF_BATTERY_CHEMISTRY: DEFAULT_BATTERY_CHEMISTRY,
+        CONF_BATTERY_COUPLED: DEFAULT_BATTERY_COUPLED,
+        CONF_BATTERY_PHASES: DEFAULT_BATTERY_PHASES,
     }
 
     """Reads and writes the four Time-of-Use windows of the inverter."""
@@ -1859,15 +1899,20 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return self._settings[key]
         return self.config_entry.options.get(key, default)
 
-    def setting_value(self, key: str) -> float:
-        """Current value of an editable condition, in the entity's unit."""
-        scale = self.SETTING_SCALE[key]
+    def setting_value(self, key: str) -> float | str:
+        """Current value of an editable setting, in the entity's unit."""
         stored = self._option(key, self.SETTING_DEFAULTS[key])
+        if isinstance(stored, str):
+            return stored
+        scale = self.SETTING_SCALE.get(key, 1.0)
         return float(stored) / scale
 
-    async def async_stage_setting(self, key: str, value: float) -> None:
+    async def async_stage_setting(self, key: str, value: float | str) -> None:
         """Hold an edit until Apply; do not touch the stored options yet."""
-        self._settings[key] = float(value) * self.SETTING_SCALE[key]
+        if isinstance(value, str):
+            self._settings[key] = value
+        else:
+            self._settings[key] = float(value) * self.SETTING_SCALE.get(key, 1.0)
         self.async_update_listeners()
 
     async def async_apply_settings(self, values: Mapping[str, Any] | None = None) -> None:
@@ -1908,27 +1953,27 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _power_settings(
         self, overrides: Mapping[str, Any]
     ) -> tuple[float, float]:
-        """Charge and discharge power, honouring an explicitly set legacy power.
-
-        ``power_kw`` predates the separate ``charge_kw``/``discharge_kw`` and is
-        only used as the fallback for both when the user actually set it (in the
-        options or in the service call); otherwise the GoodWe's own limits apply.
-        """
+        """Effective charge/discharge power derived from inverter+battery settings."""
 
         def setting(key: str, default: Any) -> Any:
             if key in overrides and overrides[key] is not None:
                 return overrides[key]
             return self._option(key, default)
 
+        inverter_count = max(1, int(float(setting(CONF_INVERTER_COUNT, DEFAULT_INVERTER_COUNT))))
+        battery_count = max(1, int(float(setting(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT))))
+        inv_charge = max(0.0, float(setting(CONF_INVERTER_CHARGE_KW, DEFAULT_INVERTER_CHARGE_KW)))
+        inv_discharge = max(0.0, float(setting(CONF_INVERTER_DISCHARGE_KW, DEFAULT_INVERTER_DISCHARGE_KW)))
+        bat_charge = max(0.0, float(setting(CONF_BATTERY_CHARGE_KW, DEFAULT_BATTERY_CHARGE_KW)))
+        bat_discharge = max(0.0, float(setting(CONF_BATTERY_DISCHARGE_KW, DEFAULT_BATTERY_DISCHARGE_KW)))
+
         legacy = setting(CONF_POWER_KW, None)
-        charge_default = float(legacy) if legacy is not None else DEFAULT_CHARGE_KW
-        discharge_default = (
-            float(legacy) if legacy is not None else DEFAULT_DISCHARGE_KW
-        )
-        return (
-            float(setting(CONF_CHARGE_KW, charge_default)),
-            float(setting(CONF_DISCHARGE_KW, discharge_default)),
-        )
+        if legacy is not None and CONF_INVERTER_CHARGE_KW not in self.config_entry.options:
+            inv_charge = inv_discharge = max(0.0, float(legacy))
+
+        charge = min(inv_charge * inverter_count, bat_charge * battery_count)
+        discharge = min(inv_discharge * inverter_count, bat_discharge * battery_count)
+        return (charge, discharge)
 
     def _state(self, entity_id: str) -> State | None:
         return self.hass.states.get(entity_id) if entity_id else None
@@ -2033,7 +2078,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         soc_entity = setting(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)
         pv_entity = setting(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)
-        capacity_kwh = float(setting(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH))
+        battery_count = int(float(setting(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT)))
+        battery_capacity = float(setting(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH))
+        capacity_kwh = max(0.0, battery_count * battery_capacity)
+        if CONF_CAPACITY_KWH in overrides and overrides[CONF_CAPACITY_KWH] is not None:
+            capacity_kwh = float(overrides[CONF_CAPACITY_KWH])
         charge_kw, discharge_kw = self._power_settings(overrides)
         standby_kw = self._standby_setting(overrides)
         export_hours = setting(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)

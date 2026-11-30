@@ -171,8 +171,8 @@ async def test_setup_creates_entities(
     assert "Activiteitenlogboek" in activity.name
     assert activity.attributes["language"] == "nl"
 
-    # no more select entities
-    assert not any(i.startswith("select.goodwe_time_of_use") for i in ids)
+    assert "select.goodwe_time_of_use_battery_chemistry" in ids
+    assert "select.goodwe_time_of_use_battery_coupled" in ids
 
     # window 2 has the switch off -> signed power 0
     assert hass.states.get("number.goodwe_time_of_use_window_2_power").state == "0.0"
@@ -603,7 +603,7 @@ async def test_cheapest_hours_service(
 async def test_condition_settings_stage_apply_and_revert(
     hass: HomeAssistant, entry: MockConfigEntry, store: list[int]
 ):
-    """Editing a condition stages it; only Apply writes options, Revert resets."""
+    """Editing settings stages them; only Apply writes options, Revert resets."""
     with (
         patch.object(GoodweUdpClient, "read_registers", side_effect=_read_from(store)),
         patch.object(GoodweUdpClient, "write_register", side_effect=_write_to(store)),
@@ -620,13 +620,35 @@ async def test_condition_settings_stage_apply_and_revert(
         assert float(hass.states.get(entity).state) == 35
         assert entry.options.get("export_min_spread", 0.2) == 0.2
 
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": "number.goodwe_time_of_use_battery_count", "value": 2},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {
+                "entity_id": "select.goodwe_time_of_use_battery_chemistry",
+                "option": "NMC (nikkel-mangaan-kobalt)",
+            },
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert entry.options.get("battery_count", 3) == 3
+
         await hass.services.async_call(DOMAIN, "apply_settings", {}, blocking=True)
         await hass.async_block_till_done()
         assert entry.options["export_min_spread"] == pytest.approx(0.35)
+        assert entry.options["battery_count"] == 2
+        assert entry.options["battery_chemistry"] == "nmc"
 
         await hass.services.async_call(DOMAIN, "revert_settings", {}, blocking=True)
         await hass.async_block_till_done()
         assert entry.options["export_min_spread"] == pytest.approx(0.2)
+        assert entry.options["battery_count"] == 3
+        assert entry.options["battery_chemistry"] == "lfp"
 
 
 @pytest.mark.asyncio
@@ -1218,10 +1240,10 @@ async def test_calculate_cheapest_hours_returns_reasons(
     assert response["summary"]
     # The PV forecast is reported as a discount, not a reduction of the charge.
     assert any("PV-prognose" in note for note in response["notes"])
-    # The GoodWe charges at 6 kW by default (the legacy power_kw is not set).
+    # Default install: 1 inverter x 7 kW, 3 batteries x 7 kW => 7 kW effective.
     charge_texts = [reason["text"] for reason in reasons if reason["mode"] == "charge"]
     assert charge_texts
-    assert all("6 kW" in text for text in charge_texts)
+    assert all("7 kW" in text for text in charge_texts)
 
 
 @pytest.mark.asyncio

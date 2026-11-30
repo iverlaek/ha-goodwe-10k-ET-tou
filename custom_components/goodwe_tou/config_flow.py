@@ -15,7 +15,17 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    BATTERY_CHEMISTRIES,
+    BATTERY_COUPLED_SHARED,
+    BATTERY_COUPLINGS,
     CONF_ADAPTIVE_LOAD,
+    CONF_BATTERY_CAPACITY_KWH,
+    CONF_BATTERY_CHARGE_KW,
+    CONF_BATTERY_CHEMISTRY,
+    CONF_BATTERY_COUNT,
+    CONF_BATTERY_COUPLED,
+    CONF_BATTERY_DISCHARGE_KW,
+    CONF_BATTERY_PHASES,
     CONF_CAPACITY_KWH,
     CONF_CHARGE_KW,
     CONF_CHARGE_WINDOWS,
@@ -28,6 +38,9 @@ from .const import (
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_MIN_SPREAD,
     CONF_HOST,
+    CONF_INVERTER_CHARGE_KW,
+    CONF_INVERTER_COUNT,
+    CONF_INVERTER_DISCHARGE_KW,
     CONF_LANGUAGE,
     CONF_LOAD_ENTITY,
     CONF_LOG_SIZE,
@@ -58,6 +71,13 @@ from .const import (
     CONF_WEATHER_ENTITY,
     CONF_WINDOW_POWER,
     DEFAULT_ADAPTIVE_LOAD,
+    DEFAULT_BATTERY_CAPACITY_KWH,
+    DEFAULT_BATTERY_CHARGE_KW,
+    DEFAULT_BATTERY_CHEMISTRY,
+    DEFAULT_BATTERY_COUNT,
+    DEFAULT_BATTERY_COUPLED,
+    DEFAULT_BATTERY_DISCHARGE_KW,
+    DEFAULT_BATTERY_PHASES,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_CHARGE_KW,
     DEFAULT_CHARGE_WINDOWS,
@@ -70,6 +90,9 @@ from .const import (
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
     DEFAULT_HOST,
+    DEFAULT_INVERTER_CHARGE_KW,
+    DEFAULT_INVERTER_COUNT,
+    DEFAULT_INVERTER_DISCHARGE_KW,
     DEFAULT_LANGUAGE,
     DEFAULT_LOAD_ENTITY,
     DEFAULT_LOG_SIZE,
@@ -249,6 +272,52 @@ class GoodweTouOptionsFlow(OptionsFlow):
                     CONF_PV_ENTITY,
                     default=default(CONF_PV_ENTITY, DEFAULT_PV_ENTITY),
                 ): str,
+                vol.Optional(
+                    CONF_INVERTER_COUNT,
+                    default=default(CONF_INVERTER_COUNT, DEFAULT_INVERTER_COUNT),
+                ): vol.All(int, vol.Range(min=1, max=8)),
+                vol.Optional(
+                    CONF_INVERTER_CHARGE_KW,
+                    default=default(CONF_INVERTER_CHARGE_KW, DEFAULT_INVERTER_CHARGE_KW),
+                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+                vol.Optional(
+                    CONF_INVERTER_DISCHARGE_KW,
+                    default=default(
+                        CONF_INVERTER_DISCHARGE_KW, DEFAULT_INVERTER_DISCHARGE_KW
+                    ),
+                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+                vol.Optional(
+                    CONF_BATTERY_COUNT,
+                    default=default(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT),
+                ): vol.All(int, vol.Range(min=1, max=16)),
+                vol.Optional(
+                    CONF_BATTERY_CAPACITY_KWH,
+                    default=default(
+                        CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH
+                    ),
+                ): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=200)),
+                vol.Optional(
+                    CONF_BATTERY_CHARGE_KW,
+                    default=default(CONF_BATTERY_CHARGE_KW, DEFAULT_BATTERY_CHARGE_KW),
+                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+                vol.Optional(
+                    CONF_BATTERY_DISCHARGE_KW,
+                    default=default(
+                        CONF_BATTERY_DISCHARGE_KW, DEFAULT_BATTERY_DISCHARGE_KW
+                    ),
+                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+                vol.Optional(
+                    CONF_BATTERY_CHEMISTRY,
+                    default=default(CONF_BATTERY_CHEMISTRY, DEFAULT_BATTERY_CHEMISTRY),
+                ): vol.In(BATTERY_CHEMISTRIES),
+                vol.Optional(
+                    CONF_BATTERY_COUPLED,
+                    default=default(CONF_BATTERY_COUPLED, DEFAULT_BATTERY_COUPLED),
+                ): vol.In(BATTERY_COUPLINGS),
+                vol.Optional(
+                    CONF_BATTERY_PHASES,
+                    default=default(CONF_BATTERY_PHASES, DEFAULT_BATTERY_PHASES),
+                ): vol.All(int, vol.Range(min=1, max=3)),
                 vol.Optional(
                     CONF_CAPACITY_KWH,
                     default=default(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH),

@@ -46,6 +46,17 @@ CONF_RTE: Final = "rte"
 CONF_BATTERY_COST_PER_KWH: Final = "battery_cost"
 #: Cap for dynamic charging, in kW. The planner estimates cost with this value.
 CONF_MAX_CHARGE_POWER: Final = "max_charge_power"
+#: System configuration shown on the settings menu.
+CONF_INVERTER_COUNT: Final = "inverter_count"
+CONF_INVERTER_CHARGE_KW: Final = "inverter_charge_kw"
+CONF_INVERTER_DISCHARGE_KW: Final = "inverter_discharge_kw"
+CONF_BATTERY_COUNT: Final = "battery_count"
+CONF_BATTERY_CAPACITY_KWH: Final = "battery_capacity_kwh"
+CONF_BATTERY_CHARGE_KW: Final = "battery_charge_kw"
+CONF_BATTERY_DISCHARGE_KW: Final = "battery_discharge_kw"
+CONF_BATTERY_CHEMISTRY: Final = "battery_chemistry"
+CONF_BATTERY_COUPLED: Final = "battery_coupled"
+CONF_BATTERY_PHASES: Final = "battery_phases"
 CONF_AUTO_REPLAN: Final = "auto_replan"
 CONF_AUTO_WRITE: Final = "auto_write"
 CONF_CHARGE_WINDOWS: Final = "charge_windows"
@@ -132,6 +143,29 @@ DEFAULT_PV_FACTOR: Final = 0.5
 DEFAULT_RTE: Final = 0.85
 #: Dynamic charging cap used by the planner's cost estimate.
 DEFAULT_MAX_CHARGE_KW: Final = 7.0
+DEFAULT_INVERTER_COUNT: Final = 1
+DEFAULT_INVERTER_CHARGE_KW: Final = 7.0
+DEFAULT_INVERTER_DISCHARGE_KW: Final = 7.0
+DEFAULT_BATTERY_COUNT: Final = 3
+DEFAULT_BATTERY_CAPACITY_KWH: Final = 10.0
+DEFAULT_BATTERY_CHARGE_KW: Final = 7.0
+DEFAULT_BATTERY_DISCHARGE_KW: Final = 7.0
+BATTERY_CHEMISTRY_LFP: Final = "lfp"
+BATTERY_CHEMISTRY_NMC: Final = "nmc"
+BATTERY_CHEMISTRY_NCA: Final = "nca"
+BATTERY_CHEMISTRY_LTO: Final = "lto"
+BATTERY_CHEMISTRIES: Final = (
+    BATTERY_CHEMISTRY_LFP,
+    BATTERY_CHEMISTRY_NMC,
+    BATTERY_CHEMISTRY_NCA,
+    BATTERY_CHEMISTRY_LTO,
+)
+DEFAULT_BATTERY_CHEMISTRY: Final = BATTERY_CHEMISTRY_LFP
+BATTERY_COUPLED_SHARED: Final = "shared"
+BATTERY_COUPLED_SEPARATE: Final = "separate"
+BATTERY_COUPLINGS: Final = (BATTERY_COUPLED_SHARED, BATTERY_COUPLED_SEPARATE)
+DEFAULT_BATTERY_COUPLED: Final = BATTERY_COUPLED_SHARED
+DEFAULT_BATTERY_PHASES: Final = 3
 #: Re-check the plan every quarter hour and apply it automatically.
 DEFAULT_AUTO_REPLAN: Final = True
 #: How many of the four windows the planner may use for charging and discharging.

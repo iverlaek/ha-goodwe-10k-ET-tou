@@ -9,8 +9,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    CONF_BATTERY_CAPACITY_KWH,
+    CONF_BATTERY_CHARGE_KW,
+    CONF_BATTERY_COUNT,
+    CONF_BATTERY_DISCHARGE_KW,
     CONF_BATTERY_COST_PER_KWH,
+    CONF_BATTERY_PHASES,
     CONF_EXPORT_MIN_SPREAD,
+    CONF_INVERTER_CHARGE_KW,
+    CONF_INVERTER_COUNT,
+    CONF_INVERTER_DISCHARGE_KW,
     CONF_MAX_CHARGE_POWER,
     CONF_RTE,
     DOMAIN,
@@ -62,6 +70,86 @@ SETTINGS = (
         0,
         10,
         0.1,
+    ),
+    (
+        CONF_INVERTER_COUNT,
+        "inverter_count",
+        "Aantal omvormers",
+        "mdi:solar-power",
+        None,
+        1,
+        8,
+        1,
+    ),
+    (
+        CONF_INVERTER_CHARGE_KW,
+        "inverter_charge_kw",
+        "Max. laadvermogen omvormer",
+        "mdi:battery-arrow-down",
+        UnitOfPower.KILO_WATT,
+        0.1,
+        50,
+        0.1,
+    ),
+    (
+        CONF_INVERTER_DISCHARGE_KW,
+        "inverter_discharge_kw",
+        "Max. ontlaadvermogen omvormer",
+        "mdi:battery-arrow-up",
+        UnitOfPower.KILO_WATT,
+        0.1,
+        50,
+        0.1,
+    ),
+    (
+        CONF_BATTERY_COUNT,
+        "battery_count",
+        "Aantal batterijen",
+        "mdi:battery-multiple",
+        None,
+        1,
+        16,
+        1,
+    ),
+    (
+        CONF_BATTERY_CAPACITY_KWH,
+        "battery_capacity_kwh",
+        "Capaciteit per batterij",
+        "mdi:battery-high",
+        "kWh",
+        0.5,
+        100,
+        0.5,
+    ),
+    (
+        CONF_BATTERY_CHARGE_KW,
+        "battery_charge_kw",
+        "Max. laadvermogen per batterij",
+        "mdi:battery-plus",
+        UnitOfPower.KILO_WATT,
+        0.1,
+        50,
+        0.1,
+    ),
+    (
+        CONF_BATTERY_DISCHARGE_KW,
+        "battery_discharge_kw",
+        "Max. ontlaadvermogen per batterij",
+        "mdi:battery-minus",
+        UnitOfPower.KILO_WATT,
+        0.1,
+        50,
+        0.1,
+    ),
+    (
+        CONF_BATTERY_PHASES,
+        "battery_phases",
+        "Aantal fasen",
+        "mdi:transmission-tower",
+        None,
+        1,
+        3,
+        1,
     ),
 )
 
@@ -151,7 +239,8 @@ class SettingNumberEntity(GoodweTouEntity, NumberEntity):
 
     @property
     def native_value(self) -> float:
-        return float(self.coordinator.setting_value(self._key))
+        value = self.coordinator.setting_value(self._key)
+        return float(value)
 
     async def async_set_native_value(self, value: float) -> None:
         await self.coordinator.async_stage_setting(self._key, float(value))

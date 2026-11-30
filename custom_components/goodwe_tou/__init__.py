@@ -70,6 +70,7 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [
     Platform.TIME,
     Platform.NUMBER,
+    Platform.SELECT,
     Platform.TEXT,
     Platform.BUTTON,
     Platform.SWITCH,
