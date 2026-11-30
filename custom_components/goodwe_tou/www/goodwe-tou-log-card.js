@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.45";
+const CARD_VERSION = "2.46";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -35,6 +35,7 @@ const LANGS = {
     title: "Logboek",
     result: "Resultaat",
     nr: "Nr",
+    windowWord: "Venster",
     all: "Alles",
     ok: "Gelukt",
     error: "Mislukt",
@@ -101,6 +102,7 @@ const LANGS = {
     title: "Log",
     result: "Result",
     nr: "No.",
+    windowWord: "Window",
     all: "All",
     ok: "Succeeded",
     error: "Failed",
@@ -230,6 +232,14 @@ const STYLES = `
   .wins { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
   .win { font-size: .82rem; color: var(--primary-text-color); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--primary-color) 8%, var(--secondary-background-color)); border: 1px solid color-mix(in srgb, var(--primary-color) 18%, var(--divider-color)); padding: 3px 10px; border-radius: 999px; }
   .win .wlabel { color: var(--primary-text-color); font-weight: 650; }
+  .wins.schedule { flex-direction: column; gap: 0; border: 1px solid var(--divider-color); border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--secondary-background-color) 35%, transparent); }
+  .win.slot { display: grid; grid-template-columns: 110px minmax(120px,1fr) minmax(90px,1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 0; border: none; border-bottom: 1px solid var(--divider-color); background: transparent; font-size: .86rem; }
+  .win.slot:last-child { border-bottom: none; }
+  .win.slot.off { display: block; color: var(--secondary-text-color); }
+  .slot-time { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--primary-text-color); }
+  .slot-action { color: var(--primary-text-color); }
+  .slot-days { color: var(--secondary-text-color); }
+  .slot-n { color: var(--secondary-text-color); font-size: .78rem; text-align: right; }
   .reason { margin-top: 8px; font-size: .92rem; line-height: 1.55; white-space: pre-line; color: var(--primary-text-color); background: color-mix(in srgb, var(--secondary-background-color) 70%, transparent); border-left: 3px solid color-mix(in srgb, var(--primary-color) 35%, var(--divider-color)); border-radius: 0 8px 8px 0; padding: 10px 12px; user-select: text; -webkit-user-select: text; }
   .error-text { margin-top: 8px; font-size: .84rem; color: var(--error-color, #d32f2f); background: rgba(214,69,69,.08); border-radius: 8px; padding: 7px 10px; }
   .empty { font-size: .92rem; color: var(--secondary-text-color); padding: 24px 0; text-align: center; }
@@ -666,29 +676,31 @@ class GoodweTouLogCard extends HTMLElement {
     const active = windows.filter((window) => Number(window.power) !== 0);
     if (active.length) {
       const box = document.createElement("div");
-      box.className = "wins";
+      box.className = "wins schedule";
       for (const window of active) {
         const line = document.createElement("div");
-        line.className = "win";
-        const label = document.createElement("span");
-        label.className = "wlabel";
-        label.textContent = `${window.n}: `;
-        line.appendChild(label);
-        line.appendChild(
-          document.createTextNode(
-            `${this._formatAction(window.power)} ${window.start}\u2013${
-              window.stop
-            } \u00b7 ${this._formatDays(window.days)}`
-          )
-        );
+        line.className = "win slot";
+        const t = document.createElement("span");
+        t.className = "slot-time";
+        t.textContent = `${window.start}\u2013${window.stop}`;
+        const a = document.createElement("span");
+        a.className = "slot-action";
+        a.textContent = `${this._formatAction(window.power)} ${Number(window.power) < 0 ? Math.abs(Number(window.power)) : Number(window.power)}%`;
+        const d = document.createElement("span");
+        d.className = "slot-days";
+        d.textContent = this._formatDays(window.days);
+        const n = document.createElement("span");
+        n.className = "slot-n";
+        n.textContent = `${this._t("windowWord")} ${window.n}`;
+        line.append(t, a, d, n);
         box.appendChild(line);
       }
       row.appendChild(box);
     } else if (windows.length && !changes.length) {
       const box = document.createElement("div");
-      box.className = "wins";
+      box.className = "wins schedule";
       const line = document.createElement("div");
-      line.className = "win";
+      line.className = "win slot off";
       line.textContent = this._t("allWindowsOff");
       box.appendChild(line);
       row.appendChild(box);
@@ -733,6 +745,28 @@ class GoodweTouLogCard extends HTMLElement {
     return lines;
   }
 
+  _windowStateLabel(start, stop, power, days) {
+    const p = Number(power) || 0;
+    const d = String(days || "none");
+    const off = p === 0 || d === "none" || d === "off";
+    if (off) return this._t("off");
+    return `${this._formatAction(p)} ${p < 0 ? Math.abs(p) : p}% ${start}\u2013${stop} (${this._formatDays(d)})`;
+  }
+
+  _windowChangeText(n, fields, windows) {
+    const win = windows.find((window) => Number(window.n) === n) || {};
+    const g = (k) => fields[k];
+    const newStart = g("start") ? g("start").new : win.start;
+    const oldStart = g("start") ? g("start").old : newStart;
+    const newStop = g("stop") ? g("stop").new : win.stop;
+    const oldStop = g("stop") ? g("stop").old : newStop;
+    const newPower = g("power") ? g("power").new : win.power;
+    const oldPower = g("power") ? g("power").old : newPower;
+    const newDays = g("days") ? g("days").new : win.days;
+    const oldDays = g("days") ? g("days").old : newDays;
+    return `${this._t("windowWord")} ${n}: ${this._windowStateLabel(oldStart, oldStop, oldPower, oldDays)} → ${this._windowStateLabel(newStart, newStop, newPower, newDays)}`;
+  }
+
   _fillWindowChange(line, n, fields, windows) {
     const win = windows.find((window) => Number(window.n) === n) || {};
     const startC = fields.start;
@@ -744,30 +778,15 @@ class GoodweTouLogCard extends HTMLElement {
     const oldStart = startC ? startC.old : newStart;
     const newStop = stopC ? stopC.new : win.stop;
     const oldStop = stopC ? stopC.old : newStop;
-    const power = powerC ? powerC.new : win.power;
+    const newPower = powerC ? powerC.new : win.power;
+    const oldPower = powerC ? powerC.old : newPower;
+    const newDays = daysC ? daysC.new : win.days;
+    const oldDays = daysC ? daysC.old : newDays;
 
-    line.appendChild(this._valueSpan("f", `${n}: `));
-    line.appendChild(this._valueSpan("act", `${this._formatAction(power)} `));
-
-    if (startC || stopC) {
-      line.appendChild(this._valueSpan("old", `${oldStart}\u2013${oldStop}`));
-      line.appendChild(this._valueSpan("arrow", "\u2192"));
-      line.appendChild(this._valueSpan("new", `${newStart}\u2013${newStop}`));
-    } else if (powerC) {
-      line.appendChild(this._valueSpan("old", this._formatAction(powerC.old)));
-      line.appendChild(this._valueSpan("arrow", "\u2192"));
-      line.appendChild(this._valueSpan("new", this._formatAction(powerC.new)));
-    }
-
-    if (daysC) {
-      if (startC || stopC || powerC) {
-        line.appendChild(this._valueSpan("arrow", " \u00b7 "));
-      }
-      line.appendChild(this._valueSpan("old", this._formatDays(daysC.old)));
-      line.appendChild(this._valueSpan("arrow", "\u2192"));
-      line.appendChild(this._valueSpan("new", this._formatDays(daysC.new)));
-    }
-
+    line.appendChild(this._valueSpan("f", `${this._t("windowWord")} ${n}: `));
+    line.appendChild(this._valueSpan("old", this._windowStateLabel(oldStart, oldStop, oldPower, oldDays)));
+    line.appendChild(this._valueSpan("arrow", " \u2192 "));
+    line.appendChild(this._valueSpan("new", this._windowStateLabel(newStart, newStop, newPower, newDays)));
     return line;
   }
 
@@ -844,12 +863,28 @@ class GoodweTouLogCard extends HTMLElement {
       const badge = ok ? this._t("badgeOk", e.attempts) : this._t("badgeError", e.attempts);
       const retry = Number(e.retry) > 0 ? `<span class="retry">${esc(this._t("retrySuffix", Number(e.retry)))}</span>` : "";
       const reason = e.reason ? `<div class="reason">${esc(e.reason).replace(/\n/g, "<br>")}</div>` : "";
-      const changes = (e.changes || []).map((c) => {
+      const grouped = new Map();
+      const plainChanges = [];
+      for (const c of (e.changes || [])) {
+        const m = /^window_(\d+)_(\w+)$/.exec(String(c.field || ""));
+        if (!m) { plainChanges.push(c); continue; }
+        const n = Number(m[1]);
+        if (!grouped.has(n)) grouped.set(n, {});
+        grouped.get(n)[m[2]] = c;
+      }
+      const changeLines = [];
+      for (const [n, fields] of grouped) {
+        changeLines.push(`<div class="ch"><span class="f">${esc(this._windowChangeText(n, fields, e.windows || []))}</span></div>`);
+      }
+      for (const c of plainChanges) {
         const f = this._fieldLabel(c.field);
-        return `<div class="ch"><span class="f">${esc(f)}</span> <span class="old">${esc(this._formatValue(c.field, c.old))}</span><span class="arr">→</span><span class="new">${esc(this._formatValue(c.field, c.new))}</span></div>`;
-      }).join("");
+        changeLines.push(`<div class="ch"><span class="f">${esc(f)}</span> <span class="old">${esc(this._formatValue(c.field, c.old))}</span><span class="arr">→</span><span class="new">${esc(this._formatValue(c.field, c.new))}</span></div>`);
+      }
+      const changes = changeLines.join("");
       const active = (e.windows || []).filter((w) => Number(w.power) !== 0);
-      const wins = active.length ? `<div class="wins">${active.map((w) => `<span class="win"><b>W${esc(w.n)}</b> ${esc(this._formatAction(w.power))} ${esc(w.start)}–${esc(w.stop)} · ${esc(this._formatDays(w.days))}</span>`).join("")}</div>` : "";
+      const wins = active.length
+        ? `<div class="wins">${active.map((w) => `<div class="win"><span class="wt">${esc(w.start)}–${esc(w.stop)}</span><span>${esc(this._formatAction(w.power))} ${esc(Math.abs(Number(w.power)||0))}%</span><span>${esc(this._formatDays(w.days))}</span><span class="wn">${esc(this._t("windowWord"))} ${esc(w.n)}</span></div>`).join("")}</div>`
+        : ((e.windows || []).length && !(e.changes || []).length ? `<div class="wins"><div class="win"><span>${esc(this._t("allWindowsOff"))}</span></div></div>` : "");
       const err = e.error ? `<div class="err">${esc(e.error)}</div>` : "";
       return `<div class="entry ${ok ? "ok" : "err"}"><div class="etop"><span class="etime">${fmtTime(e.time)}</span><span class="eaction">${esc(this._t("actions")[e.action] || e.action || this._t("changeFallback"))}</span>${retry}<span class="badge ${ok ? "ok" : "err"}">${esc(badge)}</span></div>${reason}${changes ? `<div class="changes">${changes}</div>` : ""}${wins}${err}</div>`;
     }).join("");
@@ -865,7 +900,7 @@ h1{font-size:22px;margin:0 0 2px;color:#111827}.sub{color:#6b7280;font-size:11px
 .badge{margin-left:auto;font-size:10px;font-weight:600;padding:2px 8px;border-radius:999px}.badge.ok{background:#dcfce7;color:#166534}.badge.err{background:#fee2e2;color:#991b1b}
 .reason{background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:0 8px 8px 0;padding:8px 10px;color:#374151;margin:6px 0;white-space:normal}
 .changes{margin:6px 0;display:flex;flex-direction:column;gap:3px}.ch{font-size:10px;color:#374151}.ch .f{font-weight:600;color:#111827}.ch .old{color:#6b7280;text-decoration:line-through}.ch .arr{color:#9ca3af;margin:0 5px}.ch .new{color:#0f766e;font-weight:600}
-.wins{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.win{background:#f0f9ff;border:1px solid #dbeafe;color:#1e3a8a;border-radius:999px;padding:2px 8px;font-size:10px}
+.wins{margin-top:6px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden}.win{display:grid;grid-template-columns:110px 140px 1fr auto;gap:8px;padding:6px 8px;border-bottom:1px solid #e5e7eb;font-size:10px;color:#374151;background:#fff}.win:last-child{border-bottom:none}.win .wt{font-weight:700;color:#111827}.win .wn{color:#6b7280}
 .err{margin-top:6px;color:#b91c1c;font-size:10px}
 </style></head><body><h1>${esc(title)}</h1><div class="sub">Generated ${esc(stamp)} · ${entries.length} ${entries.length === 1 ? "entry" : "entries"}</div>${rows || `<div>${esc(this._t("emptyNone"))}</div>`}</body></html>`;
     const w = window.open("", "_blank");
