@@ -1120,7 +1120,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "tomorrow_available": tomorrow_available(now),
             "today": "defined",
             "tomorrow": "predicted",
-            "window": "from 13:00",
+            "window": "from 15:00",
             "checked_at": now.isoformat(),
         }
 

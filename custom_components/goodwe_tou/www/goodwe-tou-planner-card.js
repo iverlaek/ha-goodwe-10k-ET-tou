@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.33";
+const CARD_VERSION = "2.34";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -294,6 +294,10 @@ const STYLES = `
   .modes { display: flex; gap: 6px; }
   .modebtn { font: inherit; font-size: .78rem; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   .modebtn.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
+  .modebtn.toggle { width: 32px; height: 32px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+  .modebtn.toggle.on { background: var(--success-color, #16a34a); border-color: var(--success-color, #16a34a); color: #fff; }
+  .modebtn.toggle.off { background: var(--error-color, #dc2626); border-color: var(--error-color, #dc2626); color: #fff; }
+  .modebtn.toggle ha-icon { --mdc-icon-size: 20px; }
 
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .plan { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; background: var(--secondary-background-color); }
@@ -706,7 +710,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="head">
           <div class="title"></div>
           <div class="modes">
-            <button id="auto_recalc" class="modebtn" type="button"></button>
+            <button id="auto_recalc" class="modebtn toggle" type="button"></button>
           </div>
         </div>
         <div class="plans">
@@ -760,6 +764,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
           <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
+          <button id="more_info" type="button">more info about your planning decissions</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
@@ -826,6 +831,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#calc").addEventListener("click", () => this._calc());
     root.querySelector("#apply").addEventListener("click", () => this._apply());
     root.querySelector("#apply_opt").addEventListener("click", () => this._applyOptimized());
+    root.querySelector("#more_info").addEventListener("click", () => this._openLog());
     root.querySelector("#remove_schedule").addEventListener("click", () => this._removeSchedule());
     this._reasonEl.addEventListener("input", () => {
       this._reason = this._reasonEl.value;
@@ -1128,6 +1134,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     for (let i = 0; i < MAX_WINDOWS; i++) this._renderRow(i);
     this._reorderRows();
     this._renderHint();
+  }
+
+  _openLog() {
+    const dashboard = location.pathname.split("/").filter(Boolean)[0] || "lovelace";
+    history.pushState(null, "", `/${dashboard}/goodwe-tou-diagnostics`);
+    window.dispatchEvent(
+      new CustomEvent("location-changed", { detail: { replace: false } })
+    );
   }
 
   _renderApplyButtons() {
@@ -1703,8 +1717,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!btn) return;
     const auto = this._state(this._entity("switch", "auto_herberekening"));
     const autoOn = !!auto && auto.state === "on";
-    btn.textContent = autoOn ? this._t("autoRecalc") : this._t("paused");
-    btn.classList.toggle("active", autoOn);
+    btn.innerHTML = autoOn
+      ? '<ha-icon icon="mdi:check"></ha-icon>'
+      : '<ha-icon icon="mdi:close"></ha-icon>';
+    btn.classList.toggle("on", autoOn);
+    btn.classList.toggle("off", !autoOn);
     btn.title = this._t("autoRecalcTitle");
   }
 

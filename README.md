@@ -963,7 +963,7 @@ automation:
   - alias: Plan the cheapest hours every afternoon
     triggers:
       - trigger: time
-        at: "13:00:00"
+        at: "15:00:00"
     actions:
       - action: goodwe_tou.set_cheapest_hours
 ```

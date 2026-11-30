@@ -44,6 +44,22 @@ def test_planner_shows_soc_at_top_of_today_column() -> None:
     assert 'this._config.soc_entity' in text
 
 
+def test_planner_has_log_navigation_button() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert '<button id="more_info" type="button">more info about your planning decissions</button>' in text
+    assert 'goodwe-tou-diagnostics' in text
+    assert 'location-changed' in text
+
+
+def test_auto_recalc_is_coloured_check_cross_toggle() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'class="modebtn toggle"' in text
+    assert 'icon="mdi:check"' in text
+    assert 'icon="mdi:close"' in text
+    assert '.modebtn.toggle.on' in text
+    assert '.modebtn.toggle.off' in text
+
+
 def _version() -> str:
     return json.loads(_MANIFEST.read_text(encoding="utf-8"))["version"]
 

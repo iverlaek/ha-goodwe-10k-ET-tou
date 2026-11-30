@@ -42,7 +42,7 @@ Implemented in **v2.29** (items 1–8 below): brand logo/icon recoloured with a 
 
 - **Weather / meteogram:** the existing Meteogram card on `/goodwe-tou/tou` is configured with `entity_id: weather.forecast_home`. Its code calls HA `weather.get_forecasts` for that entity; the entity attribution is Met.no. So the card and the hourly forecast are the same forecast source, not two sources, and must not be double-counted. Use that hourly forecast as the machine-readable weather input; do not scrape the card. Card coordinates are `51.3289979, 6.0077388`, altitude `20`. The card's unused fallback would fetch MET.no directly from `https://aa015h6buqvih86i1.api.met.no/weatherapi/locationforecast/2.0/complete` using those coordinates.
 - **Trust sources:** score MET.no (`weather.forecast_home`) for cloud/sunshine/rain accuracy, plus Solcast and `forecast_solar` for solar production. The Meteogram card itself is only a view of MET.no, so it is not an additional trust source.
-- **Price labels:** today's slots are *defined*; tomorrow stays *predicted* even after it appears between 13:00 and 15:00.
+- **Price labels:** today's slots are *defined*; tomorrow stays *predicted* even after it appears from 15:00.
 - **Trust metric:** weighted MAE blend per source, weighting recent days and solar-relevant hours more heavily.
 - **Solar sources:** score both Solcast and `forecast_solar`; trust decides which one the optimizer uses.
 - **Writes:** for now, manual apply only after a preview. The 15-minute recalculation stays a preview/toggle; automatic writes are a later change. Every deviation from the plan must be logged with a human-readable reason, e.g. “house consumed more than expected” or “predicted sunshine did not reach the house”.
@@ -62,7 +62,7 @@ Implemented in **v2.29** (items 1–8 below): brand logo/icon recoloured with a 
 The user's numbering is kept, including the missing step 6.
 
 1. **Baseline:** read the current TOU settings/window values from the inverter before calculating; keep that as the baseline for comparison.
-2. **Prices:** read current prices. Tomorrow's prices are only available between about 13:00 and 15:00 local time. Until then, tomorrow must be shown as *not available yet*. Once available, today is *defined* and tomorrow remains *predicted*.
+2. **Prices:** read current prices. Tomorrow's prices are only available from about 15:00 local time. Until then, tomorrow must be shown as *not available yet*. Once available, today is *defined* and tomorrow remains *predicted*.
 3. **Weather:** get the hourly forecast from `weather.forecast_home` — the same source the Meteogram card renders — and extract cloud coverage, sunshine/UV and precipitation that hinder solar production. Available hourly fields include `condition`, `datetime`, `cloud_coverage`, `uv_index`, `temperature`, `precipitation` and `humidity`.
 4. **Radar:** show the existing `custom:weather-radar-card` Buienradar chart on its own tab and use its rain picture as an input/scenario note. The card already uses the HA location; observed locations are `.20` `51.3260645, 6.0036449` and `.55` `51.3261006, 6.0037327`.
 5. **Solar:** get the solar production forecast.
@@ -86,7 +86,7 @@ The user's numbering is kept, including the missing step 6.
 ## Implementation notes from the current code
 
 - `goodwe_tou.calculate_cheapest_hours` already returns a preview and does not write; `goodwe_tou.set_cheapest_hours` is the verified write path. Keep that split for “manual apply only after preview”. **Superseded 2026-11-29:** the 15-minute recalculation must now use the same validated write path, gated by the block-write setting; see the next-iteration note.
-- `_price_slots` already understands `prices`, `prices_today + prices_tomorrow`, and `raw_today + raw_tomorrow`. The new work is the 13:00–15:00 availability gate and the defined/predicted label, not a new price parser.
+- `_price_slots` already understands `prices`, `prices_today + prices_tomorrow`, and `raw_today + raw_tomorrow`. The new work is the 15:00 availability gate and the defined/predicted label, not a new price parser.
 - `_weather_now()` currently reads only temperature, humidity and wind speed. `cloud_coverage` is available on the weather entity but unused; `weather.get_forecasts` supplies the hourly cloud/UV/precipitation series the Meteogram card shows. That is the hook for the meteo input.
 - The optimizer's PV input is a note/discount only (`pv_entity × pv_factor`). Rain, radar and forecast scoring do not exist yet and must be added as new inputs.
 - The planner card's `.band` already draws the 24-hour bar and the small vertical now line. The 15-minute source markers belong there, not on each draggable window row.
@@ -94,7 +94,7 @@ The user's numbering is kept, including the missing step 6.
 
 ## Acceptance criteria
 
-- Before ~13:00 local, tomorrow has no usable price values in the UI or the optimizer.
+- Before ~15:00 local, tomorrow has no usable price values in the UI or the optimizer.
 - The baseline read from the inverter is visible in the calculation/compare output and in the activity log.
 - Each forecast source has a stored accuracy/trust score and a graph on its own tab.
 - The chosen scenario and its reason are logged with the plan.
