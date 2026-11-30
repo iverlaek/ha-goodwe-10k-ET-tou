@@ -126,29 +126,6 @@ views:
         show_legend: true
         color_palette: classic-solar
 
-      # Solar production forecast as a clock (today / tomorrow / remaining),
-      # the same card as on the start screen. Needs the HACS
-      # "pv-forecast-card" (custom:clock-pv-forecast-card).
-      - type: custom:clock-pv-forecast-card
-        bar_style: gradient
-        bar_type: segmented
-        color_thresholds_manual: ""
-        date_format: short
-        display_mode: relative
-        entity_remaining: sensor.energy_production_today_remaining
-        entity_today: sensor.energy_production_today
-        entity_tomorrow: sensor.energy_production_tomorrow
-        gradient_fixed: false
-        max_value: 75
-        relative_plus_one: false
-        remaining_blink: false
-        remaining_indicator: marker
-        remaining_inverted: false
-        remaining_threshold: 41
-        scale_mode: fixed
-        show_attribute_value: false
-        show_tooltips: true
-
       # Manual charge / discharge. Only visible while the automation is paused
       # (Auto re-check off). They flip the direction of one window - window 4 by
       # default, see the "manual_window" addon option - and leave its start, stop
@@ -195,6 +172,27 @@ views:
                         var p = hass.states['number.goodwe_time_of_use_window_4_power'];
                         return p && Number(p.state) > 0 ? '#ff9800' : 'var(--disabled-text-color)';
                       ]]]
+
+      # Small solar forecast clock.
+      - type: custom:clock-pv-forecast-card
+        bar_style: gradient
+        bar_type: segmented
+        color_thresholds_manual: ""
+        date_format: short
+        display_mode: relative
+        entity_remaining: sensor.energy_production_today_remaining
+        entity_today: sensor.energy_production_today
+        entity_tomorrow: sensor.energy_production_tomorrow
+        gradient_fixed: false
+        max_value: 75
+        relative_plus_one: false
+        remaining_blink: false
+        remaining_indicator: marker
+        remaining_inverted: false
+        remaining_threshold: 41
+        scale_mode: fixed
+        show_attribute_value: false
+        show_tooltips: true
 
       # Day-ahead price card, fed by the integration's Tibber price sensor.
       # Needs the HACS "apexcharts-card" frontend card.
@@ -285,8 +283,6 @@ views:
             name: Auto/ECO Mode (automatisch)
           - entity: button.goodwe_time_of_use_manual_override
             name: Manual override (pauzeer automatisering)
-          - entity: button.goodwe_time_of_use_remove_schedule
-            name: Verwijder schema (handmatig / algemeen)
           - entity: switch.goodwe_time_of_use_eco_mode
             name: ECO mode (Time-of-Use active)
           - entity: sensor.goodwe_time_of_use_laagste_celspanning

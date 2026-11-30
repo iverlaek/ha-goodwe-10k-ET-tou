@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.23";
+const CARD_VERSION = "2.24";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -79,8 +79,10 @@ const LANGS = {
     calc: "Optimale prijzen berekenen",
     apply: "write to inverter",
     applyOpt: "Instellingen toepassen",
+    removeSchedule: "Verwijder schema",
     notProgrammed: "Niet geprogrammeerd met het optimale schema",
     programmed: "Met het optimale schema geprogrammeerd",
+    programmedInfo: "Met het optimale schema geprogrammeerd",
     spread: "min. export-spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
     batteryCost: "batt.verlies",
@@ -155,8 +157,10 @@ const LANGS = {
     calc: "Calculate cheapest hours",
     apply: "write to inverter",
     applyOpt: "Apply settings",
+    removeSchedule: "Remove schedule",
     notProgrammed: "Not programmed with the optimal schedule",
     programmed: "Programmed with the optimal schedule",
+    programmedInfo: "Programmed with the optimal schedule",
     spread: "min. spread",
     spreadTitle: "Minimum export spread over the purchase price, in cents per kWh. Change it and then click \u201cCalculate cheapest hours\u201d.",
     batteryCost: "batt. loss",
@@ -387,6 +391,9 @@ const STYLES = `
   .actions button.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .actions button:active { transform: translateY(1px); }
   .apply-checks { min-height: 1em; margin-top: 6px; font-size: .9rem; font-weight: 700; color: var(--success-color, #16a34a); letter-spacing: .18em; }
+  .programmed-info { margin-top: 4px; font-size: .82rem; color: var(--secondary-text-color); display: none; align-items: center; gap: 6px; }
+  .programmed-info.show { display: inline-flex; }
+  .programmed-info .info { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; border:1px solid var(--secondary-text-color); font-size:.72rem; font-weight:700; line-height:1; }
   .economics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
   .economics label { flex: 1 1 30%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .economics label input { flex: 1 1 auto; min-width: 44px; width: 56px; padding: 6px 4px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; text-align: right; }
@@ -727,8 +734,10 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
           <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
+          <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
+        <div class="programmed-info" id="programmedInfo"></div>
         <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
       </ha-card>
@@ -778,6 +787,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#calc").addEventListener("click", () => this._calc());
     root.querySelector("#apply").addEventListener("click", () => this._apply());
     root.querySelector("#apply_opt").addEventListener("click", () => this._applyOptimized());
+    root.querySelector("#remove_schedule").addEventListener("click", () => this._removeSchedule());
     this._acceptEl.addEventListener("change", () => {
       this._accepted = this._acceptEl.checked;
       this._renderCompare();
@@ -1088,12 +1098,22 @@ class GoodweTouPlannerCard extends HTMLElement {
       manual.textContent = blocked ? "write is blocked" : this._t("apply");
       manual.disabled = blocked;
     }
+    const remove = root && root.querySelector("#remove_schedule");
+    if (remove) remove.disabled = blocked;
     const differs = !!this._differs;
     opt.textContent = blocked
       ? "write is blocked"
-      : this._t(differs ? "applyOpt" : "programmed");
+      : this._t("applyOpt");
     opt.classList.toggle("primary", differs && !blocked);
     opt.disabled = blocked;
+    const info = root && root.querySelector("#programmedInfo");
+    if (info) {
+      const show = !differs && !blocked;
+      info.classList.toggle("show", show);
+      info.innerHTML = show
+        ? `<span class="info">i</span><span>${escapeHtml(this._t("programmedInfo"))}</span>`
+        : "";
+    }
   }
 
   _renderPlanHead() {
@@ -1798,6 +1818,13 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._dirty = false;
     this._callService("button", "press", {
       entity_id: this._entity("button", "read_from_inverter"),
+    }).catch((err) => this._showError(err));
+  }
+
+  _removeSchedule() {
+    this._dirty = false;
+    this._callService("button", "press", {
+      entity_id: this._entity("button", "remove_schedule"),
     }).catch((err) => this._showError(err));
   }
 

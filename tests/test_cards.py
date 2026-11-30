@@ -371,8 +371,8 @@ def test_planner_card_shows_eco_message_for_an_empty_optimum() -> None:
         '      : "24 hour self consumption mode";'
     ) in text
     assert '24 hour self consumption mode"' in text  # also in the hint above the rows
-    assert 'programmed: "Programmed with the optimal schedule"' in text
-    assert 'this._t(differs ? "applyOpt" : "programmed")' in text
+    assert 'programmedInfo: "Programmed with the optimal schedule"' in text
+    assert 'id="programmedInfo"' in text
     # An empty optimum can be applied: no "calcFirst" guard in _applyOptimized.
     apply_opt = text.split("_applyOptimized() {")[1].split("_applyChecks(")[0]
     assert 'this._t("calcFirst")' not in apply_opt
