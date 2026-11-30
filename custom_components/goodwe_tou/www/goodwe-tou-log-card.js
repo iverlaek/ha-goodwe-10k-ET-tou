@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.44";
+const CARD_VERSION = "2.45";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -174,11 +174,15 @@ const resolveLangCode = (value) => {
 
 const pad = (value) => String(value).padStart(2, "0");
 
-const formatTime = (iso) => {
+const formatTime = (iso, lang = "nl") => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso || "");
-  const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} ${hm}`;
+  const locale = lang === "en" ? "en-GB" : "nl-NL";
+  const d = date.toLocaleDateString(locale, {
+    weekday: "long", year: "numeric", month: "long", day: "numeric",
+  });
+  const t = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${d} ${t}`;
 };
 
 const touchesWindow = (entry, number) => {
@@ -209,8 +213,8 @@ const STYLES = `
   .entry { border: 1px solid var(--divider-color); border-left: 4px solid var(--secondary-text-color); border-radius: 12px; padding: 12px 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--card-background-color) 96%, var(--secondary-background-color)) 0%, var(--card-background-color) 100%); user-select: text; -webkit-user-select: text; cursor: text; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
   .entry.ok { border-left-color: #22a06b; }
   .entry.error { border-left-color: #d64545; }
-  .erow { display: flex; align-items: flex-start; gap: 10px; }
-  .etime { font-variant-numeric: tabular-nums; font-size: .82rem; color: var(--secondary-text-color); min-width: 78px; padding-top: 2px; white-space: nowrap; }
+  .erow { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .etime { font-variant-numeric: tabular-nums; font-size: .82rem; color: var(--secondary-text-color); flex: 0 0 100%; min-width: 0; padding-top: 0; white-space: normal; }
   .eaction { font-size: 1rem; font-weight: 650; color: var(--primary-text-color); line-height: 1.3; }
   .eretry { font-weight: 500; font-size: .82rem; color: #b26a00; margin-left: 4px; }
   .ebadge { margin-left: auto; font-size: .72rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; user-select: none; white-space: nowrap; letter-spacing: .01em; }
@@ -615,7 +619,7 @@ class GoodweTouLogCard extends HTMLElement {
 
     const time = document.createElement("span");
     time.className = "etime";
-    time.textContent = formatTime(entry.time);
+    time.textContent = formatTime(entry.time, this._lang);
     head.appendChild(time);
 
     const action = document.createElement("span");
@@ -830,7 +834,10 @@ class GoodweTouLogCard extends HTMLElement {
     const fmtTime = (iso) => {
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return esc(iso);
-      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const locale = this._lang === "en" ? "en-GB" : "nl-NL";
+      const day = d.toLocaleDateString(locale, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+      const tm = d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+      return `${day} ${tm}`;
     };
     const rows = entries.map((e) => {
       const ok = e.result === "ok";
@@ -853,7 +860,7 @@ class GoodweTouLogCard extends HTMLElement {
 h1{font-size:22px;margin:0 0 2px;color:#111827}.sub{color:#6b7280;font-size:11px;margin-bottom:14px}
 .entry{border:1px solid #e5e7eb;border-left:4px solid #9ca3af;border-radius:10px;padding:10px 12px;margin-bottom:8px;break-inside:avoid}
 .entry.ok{border-left-color:#16a34a}.entry.err{border-left-color:#dc2626}
-.etop{display:flex;gap:10px;align-items:center;margin-bottom:4px}.etime{width:120px;color:#6b7280;font-variant-numeric:tabular-nums;font-size:10px}
+.etop{display:flex;gap:10px;align-items:center;margin-bottom:4px;flex-wrap:wrap}.etime{width:100%;color:#6b7280;font-variant-numeric:tabular-nums;font-size:10px}
 .eaction{font-weight:700;font-size:12px;color:#111827}.retry{color:#b45309;font-size:10px;font-weight:600}
 .badge{margin-left:auto;font-size:10px;font-weight:600;padding:2px 8px;border-radius:999px}.badge.ok{background:#dcfce7;color:#166534}.badge.err{background:#fee2e2;color:#991b1b}
 .reason{background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:0 8px 8px 0;padding:8px 10px;color:#374151;margin:6px 0;white-space:normal}
