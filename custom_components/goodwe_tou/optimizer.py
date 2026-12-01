@@ -1159,6 +1159,28 @@ def build_plan(
                     kwh=daily,
                 )
             )
+        if isinstance(profile, Mapping) and profile.get("temp_bins"):
+            day_temps = profile.get("day_temps") or {}
+            temp_c = day_temps.get(now.date().isoformat(), profile.get("default_temp_c"))
+            if temp_c is not None:
+                bin_c = float(profile.get("bin_c", 1.0))
+                bin_t = int(round(float(temp_c) / max(0.5, bin_c)) * max(0.5, bin_c))
+                resolved = _resolve_profile(profile, now)
+                if isinstance(resolved, (list, tuple)):
+                    step = max(1, int(slot_minutes))
+                    start_idx = (now.hour * 60 + now.minute) // step
+                    parts = []
+                    for i in range(start_idx, 96):
+                        h, m = divmod(i * step, 60)
+                        if h >= 24:
+                            break
+                        val = float(resolved[i]) if i < len(resolved) else 0.0
+                        parts.append(f"{h:02d}:{m:02d} {val:.2f}kW")
+                    if parts:
+                        notes.append(
+                            f"Verbruiksprofiel {float(temp_c):.1f}°C → {bin_t}°C (bin): "
+                            + ", ".join(parts)
+                        )
     elif standby_kw > 0:
         notes.append(translate(lang, "plan.standby_note", standby=standby_kw))
 

@@ -24,7 +24,7 @@ Point = tuple[dt.datetime, float | None]
 TempPoint = tuple[dt.datetime, float | None]
 
 #: Temperature bin width in °C for the temperature-aware profile.
-TEMP_BIN_C: float = 2.0
+TEMP_BIN_C: float = 1.0
 
 
 def quarter_index(moment: dt.datetime, slot_minutes: int = DEFAULT_SLOT_MINUTES) -> int:
@@ -55,9 +55,9 @@ def average_by_quarter(
 
 
 def _bin_temp(temp_c: float, bin_c: float = TEMP_BIN_C) -> int:
-    """Round a temperature to the center of its bin (integer °C)."""
+    """Round a temperature to the nearest degree/bin."""
     width = max(0.5, float(bin_c))
-    return int(round(round(float(temp_c) / width) * width))
+    return int(round(float(temp_c) / width) * width)
 
 
 def _day_mean_temps(
