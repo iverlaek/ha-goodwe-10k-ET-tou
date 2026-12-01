@@ -274,8 +274,8 @@ DEFAULT_PROFILE_GRID_INVERT: Final = False
 DEFAULT_PROFILE_TEMP_ENTITY: Final = ""
 DEFAULT_PROFILE_TEMP_FALLBACK: Final = ""
 #: Hard bounds for the profile window (days).
-MIN_PROFILE_DAYS: Final = 1
-MAX_PROFILE_DAYS: Final = 60
+MIN_PROFILE_DAYS: Final = 0
+MAX_PROFILE_DAYS: Final = 3650
 
 # Price slots are 15 minutes in the ENTSO-e attribute.
 SLOT_MINUTES: Final = 15

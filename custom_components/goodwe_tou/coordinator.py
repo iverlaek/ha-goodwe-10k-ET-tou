@@ -375,6 +375,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         CONF_BATTERY_CHARGE_KW: 1.0,
         CONF_BATTERY_DISCHARGE_KW: 1.0,
         CONF_BATTERY_PHASES: 1.0,
+        CONF_PROFILE_DAYS: 1.0,
     }
     #: Defaults used by Revert settings, in the units stored in the options.
     SETTING_DEFAULTS: dict[str, float | str] = {
@@ -395,6 +396,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         CONF_BATTERY_CHEMISTRY: DEFAULT_BATTERY_CHEMISTRY,
         CONF_BATTERY_COUPLED: DEFAULT_BATTERY_COUPLED,
         CONF_BATTERY_PHASES: DEFAULT_BATTERY_PHASES,
+        CONF_PROFILE_DAYS: DEFAULT_PROFILE_DAYS,
     }
 
     """Reads and writes the four Time-of-Use windows of the inverter."""
@@ -910,9 +912,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return bool(self._option(CONF_PROFILE_ENABLED, DEFAULT_PROFILE_ENABLED))
 
     def _profile_days(self) -> int:
-        """How many days of history the profile averages over."""
+        """How many days of history the profile averages over. 0 = unlimited."""
         value = int(self._option(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS))
-        return max(MIN_PROFILE_DAYS, min(MAX_PROFILE_DAYS, value))
+        value = max(MIN_PROFILE_DAYS, min(MAX_PROFILE_DAYS, value))
+        return 3650 if value == 0 else value
 
     def _profile_load_entity(self) -> str:
         return str(self._option(CONF_PROFILE_LOAD_ENTITY, DEFAULT_PROFILE_LOAD_ENTITY))
@@ -1087,6 +1090,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Temperature-binned profiles: merge temp sources by priority per day.
         temp_bins: dict[str, list[float]] = {}
         temp_bin_days: dict[str, int] = {}
+        temp_bin_dates: dict[str, list[str]] = {}
         day_temps_merged: dict[dt.date, float] = {}
         for entity_id in reversed(self._profile_temp_entities()):
             # reversed so higher-priority overwrites
@@ -1135,12 +1139,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 (dt.datetime.combine(d, dt.time(12, 0), tzinfo=now.tzinfo), t)
                 for d, t in day_temps_merged.items()
             ]
-            raw_bins, raw_bin_days = average_by_quarter_and_temp(load_points, merged_points)
+            raw_bins, raw_bin_days, raw_bin_dates = average_by_quarter_and_temp(load_points, merged_points)
             temp_bins = {
                 k: [round(max(0.0, v) / 1000.0, 4) for v in vals]
                 for k, vals in raw_bins.items()
             }
             temp_bin_days = {str(k): int(v) for k, v in raw_bin_days.items()}
+            temp_bin_dates = {str(k): list(v) for k, v in raw_bin_dates.items()}
 
         # Per-temp, per-meter, per-hour table (kW). 15-min = hourly / 1 (same kW).
         hourly_table: dict[str, dict[str, Any]] = {}
@@ -1234,6 +1239,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data["temp_bins"] = temp_bins
         if temp_bin_days:
             data["temp_bin_days"] = temp_bin_days
+        if temp_bin_dates:
+            data["temp_bin_dates"] = temp_bin_dates
         if hourly_table:
             data["hourly_table"] = hourly_table
         return data
@@ -2467,6 +2474,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._settings.clear()
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.async_update_listeners()
+        if CONF_PROFILE_DAYS in staged:
+            self.hass.async_create_task(self.async_refresh_profile())
 
     async def async_revert_settings(self) -> None:
         """Restore the default conditions."""
@@ -2945,6 +2954,60 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             reason = "24 hour self consumption mode"
         await self.async_set_windows(windows, reason=reason)
 
+    def _log_profile_temp_bin_days(self) -> None:
+        """Log the days that form the selected temperature bin (midnight)."""
+        summary = self.profile_summary()
+        temp_bins = summary.get("temp_bins") or {}
+        bin_dates = summary.get("temp_bin_dates") or {}
+        if not temp_bins:
+            return
+        # selected temp: today's forecast or current weather temp
+        temp = None
+        weather = self.hass.states.get("weather.forecast_home")
+        if weather:
+            try:
+                fc = weather.attributes.get("forecast") or []
+                today = dt.datetime.now(dt.UTC).astimezone().date()
+                for f in fc:
+                    dtv = f.get("datetime")
+                    if dtv is None:
+                        continue
+                    try:
+                        fd = dt.datetime.fromisoformat(str(dtv).replace("Z", "+00:00"))
+                    except ValueError:
+                        continue
+                    fd = fd.astimezone().date() if fd.tzinfo else fd.date()
+                    if fd == today:
+                        temp = f.get("temperature")
+                        break
+            except Exception:
+                pass
+            if temp is None:
+                temp = weather.attributes.get("temperature")
+        if temp is None:
+            return
+        try:
+            tr = round(float(temp))
+        except (TypeError, ValueError):
+            return
+        keys = []
+        for k in temp_bins.keys():
+            try:
+                keys.append(int(k))
+            except (TypeError, ValueError):
+                pass
+        if not keys:
+            return
+        best = min(keys, key=lambda k: abs(k - tr))
+        bkey = str(best)
+        dates = bin_dates.get(bkey) or []
+        # entities used
+        load_entity = summary.get("load_entity") or self._option(CONF_LOAD_ENTITY, "")
+        temp_entities = ",".join(self._profile_temp_entities()) or "weather.forecast_home"
+        lines = [f"entities: load={load_entity}; temp={temp_entities}", f"selected_bin:{best}C; days:{len(dates)}"]
+        lines.extend(dates)
+        self._record("profile_temp_days", reason="\n".join(lines))
+
     async def async_rotate_plans(self) -> None:
         """After midnight, promote tomorrow's plan and clear the new tomorrow."""
         if self._plan is None:
@@ -2957,6 +3020,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._plan["notes"] = staged.get("notes") or []
         self._plan["tomorrow"] = None
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._log_profile_temp_bin_days()
         self._publish(self.data)
 
     async def async_calculate_cheapest_hours(

@@ -82,21 +82,21 @@ def average_by_quarter_and_temp(
     slot_minutes: int = DEFAULT_SLOT_MINUTES,
     quarters: int = QUARTERS,
     bin_c: float = TEMP_BIN_C,
-) -> tuple[dict[str, list[float]], dict[str, int]]:
+) -> tuple[dict[str, list[float]], dict[str, int], dict[str, list[str]]]:
     """Average power (W) per quarter-of-day, grouped by outdoor temperature bin.
 
     Days are binned by their mean outdoor temperature. Each bin contains the
     96-slot average over days falling in that bin. Bins with no data are omitted.
-    Returns ``(bins, day_counts)`` where day_counts is days per bin.
+    Returns ``(bins, day_counts, day_dates)`` where day_dates are yy.mm.dd per bin.
     """
     day_temps = _day_mean_temps(temp_points)
     if not day_temps:
-        return {}, {}
+        return {}, {}, {}
 
     step = max(1, int(slot_minutes))
     bins: dict[int, list[float]] = {}
     bin_counts: dict[int, list[int]] = {}
-    bin_days: dict[int, set] = {}
+    bin_days: dict[int, dict] = {}  # date -> mean temp
     for moment, value in points:
         if moment is None or value is None:
             continue
@@ -108,8 +108,8 @@ def average_by_quarter_and_temp(
         if b not in bins:
             bins[b] = [0.0] * quarters
             bin_counts[b] = [0] * quarters
-            bin_days[b] = set()
-        bin_days[b].add(day)
+            bin_days[b] = {}
+        bin_days[b][day] = float(day_temp)
         index = quarter_index(moment, step)
         if 0 <= index < quarters:
             bins[b][index] += float(value)
@@ -117,14 +117,18 @@ def average_by_quarter_and_temp(
 
     result: dict[str, list[float]] = {}
     day_counts: dict[str, int] = {}
+    day_dates: dict[str, list[str]] = {}
     for b, sums in bins.items():
         counts = bin_counts[b]
-        result[str(b)] = [
+        key = str(b)
+        result[key] = [
             round(sums[i] / counts[i], 4) if counts[i] else 0.0
             for i in range(quarters)
         ]
-        day_counts[str(b)] = len(bin_days.get(b, set()))
-    return result, day_counts
+        days = sorted(bin_days.get(b, {}).items(), key=lambda x: x[0])
+        day_counts[key] = len(days)
+        day_dates[key] = [f"{d.strftime('%y.%m.%d')},{t:.1f}" for d, t in days]
+    return result, day_counts, day_dates
 
 
 def profile_for_temp(
