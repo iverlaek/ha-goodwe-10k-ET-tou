@@ -921,17 +921,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return bool(self._option(CONF_PROFILE_GRID_INVERT, DEFAULT_PROFILE_GRID_INVERT))
 
     def _profile_temp_entities(self) -> list[str]:
-        """Outdoor temperature entities for profile binning, in fallback order."""
+        """Meteo/weather entities for profile binning (local sensors ignored)."""
         entities: list[str] = []
         for key, default in (
             (CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY),
             (CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK),
         ):
             value = str(self._option(key, default) or "").strip()
-            if value and value not in entities:
+            if value and value.startswith("weather.") and value not in entities:
                 entities.append(value)
         weather = str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY) or "").strip()
-        if weather and weather not in entities:
+        if weather and weather.startswith("weather.") and weather not in entities:
             entities.append(weather)
         return entities
 
@@ -1029,7 +1029,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         points: list[tuple[dt.datetime, float]] = []
         for state in states:
             temp = _as_float(state.attributes.get("temperature"))
-            if temp is None:
+            if temp is None or not -30.0 <= temp <= 55.0:
                 continue
             when = state.last_changed
             if when is None:
@@ -1104,6 +1104,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 temp_points = []
             if not temp_points and entity_id.startswith("weather."):
                 temp_points = self._weather_temp_history(entity_id, start, now)
+            # Drop sensor spikes: keep plausible outdoor range and reject outliers.
+            temp_points = [
+                (m, v) for m, v in temp_points if v is not None and -30.0 <= v <= 55.0
+            ]
+            if len(temp_points) >= 4:
+                vals = sorted(v for _, v in temp_points)
+                med = vals[len(vals) // 2]
+                temp_points = [(m, v) for m, v in temp_points if abs(v - med) <= 15.0]
             if not temp_points:
                 continue
             # merge per day
