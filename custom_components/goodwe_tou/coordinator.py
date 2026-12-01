@@ -1141,13 +1141,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             best_eid = None
             best_days = len(day_temps_merged)
             skip_words = ("inverter", "battery", "radiator", "dewpoint", "module", "internal", "cpu", "gpu", "disk")
-            for eid, cur in (temp_cands or []):
+            def _try_temp_eid(eid: str, cur: float | None) -> None:
+                nonlocal best_days, best_eid, day_temps_merged
                 low = eid.lower()
                 if any(w in low for w in skip_words):
-                    continue
-                if meteo_now is not None and abs(cur - meteo_now) > 6.0:
-                    continue
-                # check how much statistics history it has
+                    return
+                if cur is not None and meteo_now is not None and abs(cur - meteo_now) > 6.0:
+                    return
                 try:
                     t_res = recorder_stats.statistics_during_period(
                         self.hass, start, now, statistic_ids={eid}, period="day", types={"mean"}
@@ -1156,8 +1156,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception:
                     stat_days = 0
                 if stat_days <= best_days:
-                    continue
-                # use it
+                    return
                 try:
                     t_result2 = recorder_stats.statistics_during_period(
                         self.hass, start, now, statistic_ids={eid}, period="5minute", types={"mean"}
@@ -1166,10 +1165,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception:
                     tp = []
                 if not tp:
-                    continue
+                    return
                 tp = [(m, v) for m, v in tp if v is not None and -30.0 <= v <= 55.0]
                 if not tp:
-                    continue
+                    return
                 day_sums2: dict[dt.date, float] = {}
                 day_counts2: dict[dt.date, int] = {}
                 for m, v in tp:
@@ -1181,6 +1180,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     best_days = len(merged2)
                     best_eid = eid
                     day_temps_merged = merged2
+
+            for eid, cur in (temp_cands or []):
+                _try_temp_eid(eid, cur)
+            # Statistic-only outdoor sensors imported from another HA (no state entity).
+            for eid in ("sensor.buiten_temperature_avg", "sensor.outside_temperature_avg", "sensor.openweathermap_temperature"):
+                if any(e == eid for e, _ in (temp_cands or [])):
+                    continue
+                _try_temp_eid(eid, None)
             if best_eid:
                 temp_history_warning = f"used_fallback_temp:{best_eid}"
         if not day_temps_merged:
