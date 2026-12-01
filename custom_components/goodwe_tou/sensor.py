@@ -253,7 +253,7 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
     _attr_native_unit_of_measurement = "kWh"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    _unrecorded_attributes = frozenset({"load", "import", "export"})
+    _unrecorded_attributes = frozenset({"load", "import", "export", "temp_bins", "consumers"})
 
     def __init__(self, coordinator: GoodweTouCoordinator) -> None:
         super().__init__(
@@ -278,6 +278,9 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
             "load": summary.get("load", []),
             "import": summary.get("import", []),
             "export": summary.get("export", []),
+            "temp_bins": summary.get("temp_bins", {}),
+            "bin_c": summary.get("bin_c"),
+            "consumers": summary.get("consumers", []),
             "load_daily_kwh": summary.get("load_daily_kwh"),
             "import_daily_kwh": summary.get("import_daily_kwh"),
             "export_daily_kwh": summary.get("export_daily_kwh"),
