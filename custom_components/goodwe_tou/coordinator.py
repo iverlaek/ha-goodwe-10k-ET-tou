@@ -1012,7 +1012,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             mean = row.get("mean")
             if start is None or mean is None:
                 continue
-            moment = dt.datetime.fromtimestamp(float(start), dt.UTC).astimezone()
+            if isinstance(start, dt.datetime):
+                moment = start if start.tzinfo else start.replace(tzinfo=dt.UTC)
+                moment = moment.astimezone()
+            else:
+                sv = float(start)
+                if sv > 1_000_000_000_000:
+                    sv = sv / 1000.0
+                moment = dt.datetime.fromtimestamp(sv, dt.UTC).astimezone()
             points.append((moment, float(mean)))
         return points
 
@@ -1186,7 +1193,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.hass, start, now, statistic_ids={eid}, period="day", types={"mean"}
                     )
                     stat_days = len(t_res.get(eid, []))
-                except Exception:
+                except Exception as err:
+                    _LOGGER.warning("Profile temp fallback day-count failed %s: %s", eid, err)
                     stat_days = 0
                 if stat_days <= best_days:
                     # Imported hourly-only stats may have no daily rollup.
@@ -1195,13 +1203,16 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             self.hass, start, now, statistic_ids={eid}, period="hour", types={"mean"}
                         )
                         def _ts_day(v):
+                            if isinstance(v, dt.datetime):
+                                vv = v if v.tzinfo else v.replace(tzinfo=dt.UTC)
+                                return vv.date()
                             v = float(v)
                             if v > 1_000_000_000_000:
                                 v = v / 1000.0
                             return dt.datetime.fromtimestamp(v, dt.UTC).date()
                         stat_days = len({_ts_day(r["start"]) for r in t_res_h.get(eid, []) if r.get("start")})
-                    except Exception:
-                        pass
+                    except Exception as err:
+                        _LOGGER.warning("Profile temp fallback hour-count failed %s: %s", eid, err)
                 if stat_days <= best_days:
                     return
                 try:
