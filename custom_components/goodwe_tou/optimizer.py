@@ -775,14 +775,28 @@ def build_plan(
     # profile, so the plan follows the real daily rhythm instead of one number. A
     # zero quarter is a real zero (the recorder had no draw then); a quarter the
     # profile does not cover falls back to the configured standby.
+    temp_profile: Mapping[str, Any] | None = (
+        load_profile if isinstance(load_profile, Mapping) else None
+    )
     profile: list[float] | None = (
-        [max(0.0, float(value)) for value in load_profile] if load_profile else None
+        None
+        if temp_profile is not None
+        else (
+            [max(0.0, float(value)) for value in load_profile]
+            if load_profile
+            else None
+        )
     )
 
     def _drain_kwh(begin: dt.datetime, finish: dt.datetime) -> float:
-        if profile is not None:
+        resolved = (
+            _resolve_profile(temp_profile, begin)
+            if temp_profile is not None
+            else profile
+        )
+        if resolved is not None:
             return _profile_load_kwh(
-                profile,
+                resolved,
                 begin,
                 finish,
                 slot_minutes=slot_minutes,
@@ -791,7 +805,11 @@ def build_plan(
         return standby_kw * max(0.0, (finish - begin).total_seconds() / 3600.0)
 
     def _load_kw(begin: dt.datetime, finish: dt.datetime) -> float:
-        resolved = _resolve_profile(profile, begin)
+        resolved = (
+            _resolve_profile(temp_profile, begin)
+            if temp_profile is not None
+            else profile
+        )
         if resolved is not None:
             return _profile_average_kw(
                 resolved,
