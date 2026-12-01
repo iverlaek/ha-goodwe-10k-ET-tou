@@ -2954,12 +2954,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 try:
                     start = w.get("start", "00:00")
                     stop = w.get("stop", "00:00")
+                    raw_power = int(float(w.get("power", 0)))
+                    mode = str(w.get("mode", "off"))
+                    if mode == "charge":
+                        power = min(100, abs(raw_power))
+                    elif mode == "discharge":
+                        power = min(100, abs(raw_power))
+                    else:
+                        # Infer from signed power if mode missing/off
+                        if raw_power < 0:
+                            mode, power = "charge", min(100, abs(raw_power))
+                        elif raw_power > 0:
+                            mode, power = "discharge", min(100, abs(raw_power))
+                        else:
+                            power = 0
                     windows.append(
                         TouWindow(
                             start=dt.time.fromisoformat(str(start)[:5]),
                             stop=dt.time.fromisoformat(str(stop)[:5]),
-                            mode=str(w.get("mode", "off")),
-                            power=int(float(w.get("power", 0))),
+                            mode=mode,
+                            power=power,
                             days=str(w.get("days", "none")),
                         )
                     )
