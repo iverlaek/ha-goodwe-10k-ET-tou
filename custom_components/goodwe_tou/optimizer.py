@@ -114,6 +114,9 @@ class Plan:
     export_min_spread: float | None = None
     #: The plan for the following day, when the horizon spans two days.
     tomorrow: "Plan | None" = None
+    #: 15-min slot schedule for rolling 4-window execution. Each entry is
+    #: {"time": iso, "mode": "charge|discharge|off", "power": int}
+    slot_schedule: list[dict[str, object]] = field(default_factory=list)
 
     @property
     def summary(self) -> str:
@@ -846,6 +849,7 @@ def build_plan(
     # cheapest quarter hours, or hold it back for a peak with a small charge
     # window (without one the inverter would self-consume the energy away).
     charge_idx: list[int] = []
+    discharge_idx: list[int] = []
     charge_avg = 0.0
     reference_avg = 0.0
     skipped_charge = False
@@ -1299,12 +1303,36 @@ def build_plan(
 
     windows = windows[:budget]
     reasons = [reason for reason in reasons if reason.window <= budget]
+
+    # 15-min slot schedule for rolling execution / diagnostics.
+    charge_set = set(charge_idx)
+    discharge_set = set(discharge_idx)
+    hold_set = set()
+    if hold_run is not None:
+        hold_set = set(range(hold_run[0], hold_run[1] + 1))
+    slot_schedule = []
+    for idx, slot in enumerate(future):
+        if idx in hold_set:
+            mode, pct = "charge", int(DEFAULT_HOLD_WINDOW_PERCENT)
+        elif idx in charge_set:
+            mode, pct = "charge", int(power_percent)
+        elif idx in discharge_set:
+            mode, pct = "discharge", int(power_percent)
+        else:
+            mode, pct = "off", 0
+        slot_schedule.append({
+            "time": slot.time.isoformat(),
+            "mode": mode,
+            "power": pct,
+        })
+
     return Plan(
         windows=windows,
         reasons=reasons,
         notes=notes,
         lang=lang,
         export_min_spread=export_min_spread,
+        slot_schedule=slot_schedule,
     )
 
 

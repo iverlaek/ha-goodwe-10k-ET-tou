@@ -433,6 +433,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         #: The reasoning behind the last computed plan (for the status card).
         self._plan: dict[str, Any] | None = None
         self._plan_store: Store = Store(hass, 1, f"{DOMAIN}_plan_{entry.entry_id}")
+        #: 15-min slot schedule for rolling execution.
+        self._slot_schedule: list[dict[str, Any]] = []
         #: The measured quarter-hour consumption profile (load + import + export),
         #: built from the recorder's 5-minute statistics. It replaces the flat
         #: standby the planner used to assume, so the plan follows the real daily
@@ -529,6 +531,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if isinstance(stored, dict):
             self._plan = stored
+            ss = stored.get("slot_schedule")
+            self._slot_schedule = list(ss) if isinstance(ss, list) else []
         self._publish(self.data)
 
     async def async_load_retries(self) -> None:
@@ -2605,7 +2609,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 discharge_power_kw=discharge_kw,
                 target_soc=target_soc,
                 min_soc=min_soc,
-                pv_credit_kwh=pv_remaining * pv_factor,
+                pv_credit_kwh=0.0,  # solar charging paused per spec
                 standby_kw=standby_kw,
                 load_profile=load_profile,
                 export_hours=None if export_hours is None else float(export_hours),
@@ -2765,6 +2769,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         history = list((self._plan or {}).get("decision_history") or [])
         history.insert(0, self._decision_snapshot(plan))
         del history[96:]
+        self._slot_schedule = list(plan.slot_schedule or [])
         self._plan = {
             "windows": [window_to_dict(window) for window in plan.windows],
             "reasons": plan.reason_texts(),
@@ -2772,6 +2777,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "notes": list(plan.notes),
             "export_min_spread": plan.export_min_spread,
             "tomorrow": staged,
+            "slot_schedule": self._slot_schedule,
             "planned_at": dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds"),
             "decision_history": history,
         }
@@ -3012,10 +3018,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         *,
         action: str = "cheapest_hours",
         reason: str | None = None,
+        plan: Plan | None = None,
     ) -> Plan:
         """Plan and apply the cheapest charging / most expensive discharging hours."""
         await self._async_refresh_tibber_prices()
-        plan = self._plan_cheapest_hours(overrides)
+        if plan is None:
+            plan = self._plan_cheapest_hours(overrides)
         self._remember_plan(plan)
         after = dict(zip(WINDOWS, plan_registers(plan.windows), strict=True))
         changes = window_changes(dict(self.data["windows"]), after)
@@ -3175,6 +3183,66 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._publish(self.data)
         return True
 
+    def _rolling_windows_from_schedule(self, now: dt.datetime) -> list[TouWindow] | None:
+        """Build up to 4 TOU windows from the 15-min slot schedule.
+
+        Enables rolling execution: every 15-min recheck rewrites windows so
+        non-contiguous charge slots are honored despite the 4-window limit.
+        """
+        sched = self._slot_schedule or []
+        if not sched:
+            return None
+        # Parse slots from now onward
+        slots = []
+        for entry in sched:
+            try:
+                t = dt.datetime.fromisoformat(str(entry.get("time")))
+                if t.tzinfo is None:
+                    t = t.replace(tzinfo=now.tzinfo)
+                if t < now - dt.timedelta(minutes=15):
+                    continue
+                slots.append((t, str(entry.get("mode", "off")), int(entry.get("power", 0))))
+            except Exception:
+                continue
+        if not slots:
+            return None
+        slots.sort(key=lambda x: x[0])
+        # Merge contiguous same-mode/power into runs
+        runs = []
+        cur = None
+        for t, mode, power in slots:
+            if mode == "off":
+                if cur:
+                    runs.append(cur)
+                    cur = None
+                continue
+            if cur and cur[0] == mode and cur[1] == power and t == cur[3]:
+                cur = (cur[0], cur[1], cur[2], t + dt.timedelta(minutes=15))
+            else:
+                if cur:
+                    runs.append(cur)
+                cur = (mode, power, t, t + dt.timedelta(minutes=15))
+        if cur:
+            runs.append(cur)
+        if not runs:
+            return [TouWindow(start=dt.time(0, 0), stop=dt.time(0, 0), mode="off", power=0, days="none")]
+        # Take first 4 runs covering nearest future
+        runs = runs[:4]
+        windows: list[TouWindow] = []
+        for mode, power, start, stop in runs:
+            days = _i18n_day_label("en", start.date(), start.date())  # not right
+            # Use actual weekday
+            from .registers import days_to_mask, mask_to_days
+            mask = day_bit(start)
+            windows.append(TouWindow(
+                start=start.timetz().replace(tzinfo=None) if hasattr(start, 'timetz') else start.time(),
+                stop=stop.timetz().replace(tzinfo=None) if hasattr(stop, 'timetz') else stop.time(),
+                mode=mode,
+                power=max(0, min(100, power)),
+                days=mask_to_days(mask),
+            ))
+        return windows
+
     async def async_auto_replan(self, *, force: bool = False) -> Plan | None:
         """Re-check the plan and apply it when it is no longer optimal.
 
@@ -3198,7 +3266,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # re-check must not replace the staged tomorrow plan at that moment.
         if now.hour == 23 and now.minute >= 59:
             return None
-        if not force and self._active_window() is not None:
+        rolling = bool(self._slot_schedule)
+        if not force and not rolling and self._active_window() is not None:
             _LOGGER.debug("Auto-replan skipped: a Time-of-Use window is running")
             return None
         current = self._current_windows()
@@ -3213,14 +3282,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Auto-replan skipped: %s", err)
             return None
 
+        # Rolling 15-min execution: apply schedule-derived windows so
+        # non-contiguous slots can be honored with only 4 TOU windows.
+        if rolling:
+            roll_windows = self._rolling_windows_from_schedule(now)
+            if roll_windows is not None:
+                plan.windows = roll_windows[:4]
+
         target = plan_registers(plan.windows)
         if self._same_windows(current, target):
-            # Nothing to write, but the plan still explains the windows that are
-            # already on the inverter, so keep its reasons for the status card.
             self._remember_plan(plan)
             return None
 
         reason = self._replan_reason(current, plan, slots)
         return await self.async_set_cheapest_hours(
-            action="auto_replan", reason=reason
+            action="auto_replan", reason=reason, plan=plan
         )

@@ -167,7 +167,7 @@ DEFAULT_TARGET_SOC: Final = 100
 DEFAULT_MIN_SOC: Final = 20
 DEFAULT_PV_FACTOR: Final = 0.5
 #: Round-trip efficiency of the battery (energy in vs energy out).
-DEFAULT_RTE: Final = 0.85
+DEFAULT_RTE: Final = 0.95
 #: Dynamic charging cap used by the planner's cost estimate.
 DEFAULT_MAX_CHARGE_KW: Final = 7.0
 DEFAULT_INVERTER_COUNT: Final = 1

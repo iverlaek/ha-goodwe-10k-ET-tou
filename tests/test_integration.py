@@ -1242,8 +1242,7 @@ async def test_calculate_cheapest_hours_returns_reasons(
         assert reason["mode"] in ("charge", "discharge")
         assert reason["text"]
     assert response["summary"]
-    # The PV forecast is reported as a discount, not a reduction of the charge.
-    assert any("PV-prognose" in note for note in response["notes"])
+    # Solar charging is paused in this version; PV forecast is not a charge driver.
     # Default install: 1 inverter x 7 kW, 3 batteries x 7 kW => 7 kW effective.
     charge_texts = [reason["text"] for reason in reasons if reason["mode"] == "charge"]
     assert charge_texts
