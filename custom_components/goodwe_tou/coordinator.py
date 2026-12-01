@@ -1087,6 +1087,38 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         import_kw = _kw(average_by_quarter(imports))
         export_kw = _kw(average_by_quarter(exports))
 
+        # Extend history with daily stats when 5-minute data is short.
+        # Synthesize quarter-hour points using the known 5-min shape scaled by
+        # each day's daily mean, so temp binning can use full history.
+        have_5m_days = {p[0].date() for p in load_points}
+        if len(have_5m_days) < days:
+            try:
+                daily_res = recorder_stats.statistics_during_period(
+                    self.hass, start, now, statistic_ids={load_entity, grid_entity},
+                    period="day", units=None, types={"mean"},
+                )
+            except Exception:
+                daily_res = {}
+            shape = load_kw[:] if any(load_kw) else [1.0] * 96
+            shape_avg = sum(shape) / len(shape) if shape else 1.0
+            shape_ratios = [(v / shape_avg) if shape_avg > 0 else 1.0 for v in shape]
+            for row in daily_res.get(load_entity, []) or []:
+                ds = row.get("start")
+                dm = row.get("mean")
+                if ds is None or dm is None:
+                    continue
+                day = dt.datetime.fromtimestamp(float(ds), dt.UTC).astimezone().date()
+                if day in have_5m_days:
+                    continue
+                base_w = max(0.0, float(dm))
+                for qi in range(96):
+                    moment = dt.datetime.combine(day, dt.time(0, 0), tzinfo=now.tzinfo) + dt.timedelta(minutes=15 * qi)
+                    load_points.append((moment, base_w * shape_ratios[qi]))
+            # grid daily synthesis (for import/export split approximation not possible from mean; skip)
+            if len({p[0].date() for p in load_points}) > len(have_5m_days):
+                load_kw = [max(0.0, value) for value in _kw(average_by_quarter(load_points))]
+
+
         # Temperature-binned profiles: merge temp sources by priority per day.
         temp_bins: dict[str, list[float]] = {}
         temp_bin_days: dict[str, int] = {}
