@@ -372,7 +372,7 @@ def test_plan_summary_names_the_day_of_each_window():
     assert "vandaag" in plan.summary
     assert "morgen" in plan.summary
     # The overview leads; the general notes follow.
-    assert plan.notes[0].startswith("Vensterplan")
+    assert plan.notes[0].startswith("Geplande tijdvakken")
 
 
 def test_plan_can_speak_english():

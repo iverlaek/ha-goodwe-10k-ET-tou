@@ -92,7 +92,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.no_prices": "Geen prijzen beschikbaar.",
         "plan.no_future_prices": "Geen toekomstige prijzen beschikbaar.",
         "plan.summary_empty": "Geen vensters nodig.",
-        "plan.overview": "Vensterplan \u2014 {parts}.",
+        "plan.overview": "Geplande tijdvakken \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
         "plan.overview_item": "{verb} {start}\u2013{stop}",
         "plan.skipped_charge": (
