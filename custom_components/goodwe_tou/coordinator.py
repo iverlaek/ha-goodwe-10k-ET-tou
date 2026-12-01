@@ -202,10 +202,13 @@ from .i18n import resolve_language, translate
 from .profile import (
     QUARTERS,
     TEMP_BIN_C,
+    average_by_hour,
+    average_by_hour_and_temp,
     average_by_quarter,
     average_by_quarter_and_temp,
     covered_days,
     daily_kwh,
+    hourly_to_quarters,
     split_grid,
 )
 from .optimizer import (
@@ -1137,6 +1140,78 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for k, vals in raw_bins.items()
             }
 
+        # Per-temp, per-meter, per-hour table (kW). 15-min = hourly / 1 (same kW).
+        hourly_table: dict[str, dict[str, Any]] = {}
+        temp_points_for_table = [
+            (dt.datetime.combine(d, dt.time(12, 0), tzinfo=now.tzinfo), t)
+            for d, t in day_temps_merged.items()
+        ] if day_temps_merged else []
+        consumers_meta = list(getattr(self, "_profile_consumers", []) or [])
+        if temp_points_for_table and consumers_meta:
+            # Build total house hourly per temp from load_points (W -> kW)
+            total_hourly_by_temp: dict[str, list[float]] = {}
+            raw_total = average_by_hour_and_temp(load_points, temp_points_for_table)
+            for k, vals in raw_total.items():
+                total_hourly_by_temp[k] = [round(max(0.0, v) / 1000.0, 4) for v in vals]
+
+            # Query meters in batches
+            meter_hourly_by_temp: dict[str, dict[str, list[float]]] = {k: {} for k in total_hourly_by_temp}
+            batch_size = 30
+            for i in range(0, len(consumers_meta), batch_size):
+                batch = consumers_meta[i:i + batch_size]
+                energy_ids = {m["entity_id"] for m in batch if m.get("kind") == "energy"}
+                power_ids = {m["entity_id"] for m in batch if m.get("kind") == "power"}
+                try:
+                    if energy_ids:
+                        e_res = recorder_stats.statistics_during_period(
+                            self.hass, start, now, statistic_ids=energy_ids,
+                            period="hour", units=None, types={"change"},
+                        )
+                    else:
+                        e_res = {}
+                except Exception:
+                    e_res = {}
+                try:
+                    if power_ids:
+                        p_res = recorder_stats.statistics_during_period(
+                            self.hass, start, now, statistic_ids=power_ids,
+                            period="hour", units=None, types={"mean"},
+                        )
+                    else:
+                        p_res = {}
+                except Exception:
+                    p_res = {}
+                for m in batch:
+                    eid = m["entity_id"]
+                    pts: list[tuple[dt.datetime, float]] = []
+                    if eid in energy_ids:
+                        for row in e_res.get(eid) or []:
+                            st = row.get("start"); ch = row.get("change")
+                            if st is None or ch is None: continue
+                            moment = dt.datetime.fromtimestamp(float(st), dt.UTC).astimezone()
+                            pts.append((moment, max(0.0, float(ch)) * 1000.0))  # kWh/h = kW, store as W for helper
+                    else:
+                        pts = self._profile_points(p_res.get(eid))
+                        pts = [(mm, max(0.0, vv)) for mm, vv in pts]
+                    if not pts:
+                        continue
+                    raw = average_by_hour_and_temp(pts, temp_points_for_table)
+                    for temp_k, vals in raw.items():
+                        kw_vals = [round(max(0.0, v) / 1000.0, 4) for v in vals]
+                        meter_hourly_by_temp.setdefault(temp_k, {})[eid] = kw_vals
+
+            for temp_k, total_vals in total_hourly_by_temp.items():
+                meters = meter_hourly_by_temp.get(temp_k, {})
+                untracked = []
+                for h in range(24):
+                    tracked = sum(meters[eid][h] for eid in meters if h < len(meters[eid]))
+                    untracked.append(round(max(0.0, total_vals[h] - tracked), 4))
+                hourly_table[temp_k] = {
+                    "total": total_vals,
+                    "meters": meters,
+                    "untracked": untracked,
+                }
+
         data: dict[str, Any] = {
             "load": load_kw,
             "import": import_kw,
@@ -1151,20 +1226,22 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "grid_invert": self._profile_grid_invert(),
             "updated": now.isoformat(timespec="seconds"),
             "bin_c": float(TEMP_BIN_C),
-            "consumers": list(getattr(self, "_profile_consumers", []) or []),
+            "consumers": [m["entity_id"] if isinstance(m, dict) else m for m in consumers_meta],
         }
         if temp_bins:
             data["temp_bins"] = temp_bins
+        if hourly_table:
+            data["hourly_table"] = hourly_table
         return data
 
-    def _profile_consumer_entities(self) -> list[str]:
+    def _profile_consumer_entities(self) -> list[dict[str, str]]:
         """Energy sensors that look like consumers (no battery/pv/grid totals)."""
         skip = (
             "battery", "pv", "solar", "grid", "import", "export", "production",
             "meter_total_energy", "envoy", "inverter", "accu", "total_load",
             "today_load", "goodwe_tou", "forecast", "tariff",
         )
-        consumers: list[str] = []
+        consumers: list[dict[str, str]] = []
         for state in self.hass.states.async_all("sensor"):
             attrs = state.attributes
             if attrs.get("device_class") != "energy":
@@ -1174,9 +1251,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             eid = state.entity_id.lower()
             if any(s in eid for s in skip):
                 continue
-            # prefer _total or _energy cumulative sensors
-            consumers.append(state.entity_id)
-        return sorted(set(consumers))
+            unit = str(attrs.get("unit_of_measurement") or "").lower()
+            kind = "power" if unit in ("w", "kw") else "energy"
+            consumers.append({"entity_id": state.entity_id, "kind": kind, "unit": unit})
+        return sorted(consumers, key=lambda x: x["entity_id"])
 
     async def async_refresh_profile(self) -> dict[str, Any] | None:
         """Rebuild the profile from the recorder and publish it."""

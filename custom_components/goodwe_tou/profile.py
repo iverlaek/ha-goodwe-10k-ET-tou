@@ -245,6 +245,66 @@ def average_kw(
     ) / hours
 
 
+def average_by_hour(
+    points: Iterable[Point],
+) -> list[float]:
+    """Average power (W) per hour-of-day over every day in ``points``."""
+    sums = [0.0] * 24
+    counts = [0] * 24
+    for moment, value in points:
+        if moment is None or value is None:
+            continue
+        h = int(moment.hour)
+        if 0 <= h < 24:
+            sums[h] += float(value)
+            counts[h] += 1
+    return [round(sums[i] / counts[i], 4) if counts[i] else 0.0 for i in range(24)]
+
+
+def hourly_to_quarters(hourly_kw: Sequence[float]) -> list[float]:
+    """Expand 24 hourly kW values to 96 quarter-hour values."""
+    out: list[float] = []
+    for h in range(24):
+        val = float(hourly_kw[h]) if h < len(hourly_kw) else 0.0
+        out.extend([round(val, 4)] * 4)
+    return out
+
+
+def average_by_hour_and_temp(
+    points: Iterable[Point],
+    temp_points: Iterable[TempPoint],
+    *,
+    bin_c: float = TEMP_BIN_C,
+) -> dict[str, list[float]]:
+    """Average power (W) per hour-of-day, grouped by outdoor temperature bin."""
+    day_temps = _day_mean_temps(temp_points)
+    if not day_temps:
+        return {}
+    bins: dict[int, list[float]] = {}
+    bin_counts: dict[int, list[int]] = {}
+    for moment, value in points:
+        if moment is None or value is None:
+            continue
+        day_temp = day_temps.get(moment.date())
+        if day_temp is None:
+            continue
+        b = _bin_temp(day_temp, bin_c)
+        if b not in bins:
+            bins[b] = [0.0] * 24
+            bin_counts[b] = [0] * 24
+        h = int(moment.hour)
+        if 0 <= h < 24:
+            bins[b][h] += float(value)
+            bin_counts[b][h] += 1
+    result: dict[str, list[float]] = {}
+    for b, sums in bins.items():
+        counts = bin_counts[b]
+        result[str(b)] = [
+            round(sums[i] / counts[i], 4) if counts[i] else 0.0 for i in range(24)
+        ]
+    return result
+
+
 def covered_days(points: Iterable[Point]) -> int:
     """How many distinct local calendar days the points span."""
     days = set()
