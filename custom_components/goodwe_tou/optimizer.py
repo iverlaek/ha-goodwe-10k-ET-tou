@@ -353,17 +353,13 @@ def _morning_charge_indices(
     RTE cost nearly equals the peak it displaces. The user's rule is simpler:
     when 05:00-11:00 is clearly dearer than the night before it, charge from
     midnight to 06:00 and leave the peak to self consumption. The long window
-    also gives the slow last 20% of the charge curve time to finish. Only a
-    full future day (tomorrow) is considered, so a partial current night never
-    turns into a charge window.
+    also gives the slow last 20% of the charge curve time to finish.
     """
     empty: tuple[list[int], float, float] = ([], 0.0, 0.0)
     by_day: dict[dt.date, list[tuple[int, PriceSlot]]] = {}
     for index, slot in indexed:
         by_day.setdefault(slot.time.date(), []).append((index, slot))
-    if len(by_day) < 2:
-        return empty
-    for day in sorted(by_day)[1:]:
+    for day in sorted(by_day):
         slots = by_day[day]
         night = [item for item in slots if item[1].time.hour < 5]
         morning = [item for item in slots if 5 <= item[1].time.hour < 11]

@@ -839,6 +839,49 @@ def test_two_day_plan_charges_before_the_morning_peak():
     assert not any("vasthouden" in note for note in plan.notes)
 
 
+def test_morning_charge_includes_current_night_when_early():
+    """At 00:04 the remaining 00:00-06:00 night is still cheap and usable."""
+    start = dt.datetime(2026, 12, 1, 0, 4)
+    prices = []
+    for minute in range(0, 2 * 24 * 60, 15):
+        moment = start + dt.timedelta(minutes=minute)
+        clock = moment.hour * 60 + moment.minute
+        if moment.date() == dt.date(2026, 12, 1):
+            if clock < 300:
+                price = 0.18
+            elif 300 <= clock < 660:
+                price = 0.26
+            else:
+                price = 0.20
+        else:
+            price = 0.20
+        prices.append(price)
+    plan = optimizer.build_plan(
+        _slots_from_prices(start, prices),
+        start,
+        soc=20,
+        capacity_kwh=30,
+        charge_power_kw=6,
+        discharge_power_kw=6,
+        target_soc=100,
+        min_soc=20,
+        standby_kw=0.0,
+        load_profile=_flat_profile(1.5),
+        rte=0.85,
+        battery_cost_per_kwh=0.05,
+        export_min_spread=0.2,
+        export_hours=1.0,
+        charge_windows=2,
+        discharge_windows=2,
+        lang="nl",
+        end=optimizer.horizon_end(start),
+    )
+    charges = [w for w in plan.windows if w.mode == "charge"]
+    assert any(
+        w.days == "tue" and w.start.hour == 0 and w.stop.hour == 6 for w in charges
+    ), "should charge remaining current night 00:00-06:00"
+
+
 def test_charge_decision_reports_the_euro_comparison():
     """The planner logs what charging would cost against leaving the battery."""
     start = dt.datetime(2026, 11, 16, 0, 0)
