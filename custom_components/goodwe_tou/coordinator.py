@@ -2942,6 +2942,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         standby_kw = self._standby_setting(overrides)
         target_soc = float(setting(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         min_soc = float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC))
+        max_soc = float(overrides.get("max_soc", 70))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
         soc = self._float_state(soc_entity, target_soc)
@@ -3001,6 +3002,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             base_load_kw=standby_kw,
             load_profile=self._load_profile_sequence(),
             min_soc=min_soc,
+            max_soc=max_soc,
             rte=rte,
         )
 

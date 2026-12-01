@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.76";
+const CARD_VERSION = "2.77";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1181,7 +1181,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
     this._forecastSocAt = at;
     try {
-      const data = { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0 };
+      const data = { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0, max_soc: 70 };
       let wins = [];
       if (this._optimized) {
         wins = (this._optimized.windows || []).concat(

@@ -530,7 +530,12 @@ def _simulate_cost(
     for index, slot in enumerate(future):
         load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
         if index in charge and soc < usable_kwh - 1e-9:
-            drawn = max(0.0, charge_kw) * slot_hours
+            kw = max(0.0, charge_kw)
+            if usable_kwh > 0:
+                frac = max(0.0, min(1.0, soc / usable_kwh))
+                if frac >= 0.9:
+                    kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
+            drawn = kw * slot_hours
             soc = min(usable_kwh, soc + drawn * rte)
             cost += drawn * (slot.price + battery_cost_per_kwh)
             cost += load * slot.price
@@ -1494,6 +1499,11 @@ def forecast_soc(
                     if charge_curve
                     else window.power / 100.0 * charge_kw
                 )
+                # LFP taper: hold near-full power until 90% of max, then ramp down.
+                if max_soc > 0:
+                    frac = max(0.0, min(1.0, current / max_soc))
+                    if frac >= 0.9:
+                        kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
                 energy_kwh = kw * rte * overlap_hours
             elif window.mode == "discharge":
                 kw = (
