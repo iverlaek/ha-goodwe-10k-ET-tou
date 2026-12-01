@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.71";
+const CARD_VERSION = "2.72";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -492,7 +492,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._todayIdx = weekdayIndex(this._now);
     this._day = this._todayIdx;
     this._dayOffset = 0;
-    this._expectedEndSoc = null;
+    this._expectedEndSoc = { today: null, tomorrow: null };
     this._forecastSocAt = 0;
     this._order = [];
     this._orderKey = "";
@@ -1179,31 +1179,28 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
     this._forecastSocAt = at;
     try {
-      const reported = this._state(this._socEntity);
-      const effective = this._state("sensor.goodwe_effective_soc");
-      const rawOffset =
-        Number(reported && reported.state) - Number(effective && effective.state);
-      const offset =
-        Number.isFinite(rawOffset) && rawOffset >= 0 && rawOffset <= 100
-          ? rawOffset
-          : 30;
       const response = await this._callServiceWithResponse(
         "goodwe_tou",
         "forecast_soc",
-        { soc_entity: this._socEntity, min_soc: offset }
+        { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0 }
       );
-      const midnight = new Date(this._now || new Date());
-      midnight.setHours(24, 0, 0, 0);
-      let expected = null;
+      const now = this._now || new Date();
+      const endToday = new Date(now);
+      endToday.setHours(24, 0, 0, 0);
+      const endTomorrow = new Date(endToday);
+      endTomorrow.setDate(endTomorrow.getDate() + 1);
+      let today = null;
+      let tomorrow = null;
       for (const point of (response && response.points) || []) {
         const moment = new Date(point.time);
-        if (moment >= midnight) break;
         const value = Number(point.soc);
-        if (!Number.isNaN(value)) expected = value;
+        if (Number.isNaN(value)) continue;
+        if (moment <= endToday) today = value;
+        if (moment <= endTomorrow) tomorrow = value;
       }
-      this._expectedEndSoc = expected;
+      this._expectedEndSoc = { today, tomorrow };
     } catch (err) {
-      this._expectedEndSoc = null;
+      this._expectedEndSoc = { today: null, tomorrow: null };
     }
     this._renderSoc();
   }
@@ -1256,8 +1253,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     const state = this._state(this._socEntity);
     const value = state ? Number(state.state) : NaN;
     const current = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
+    const expected = this._expectedEndSoc || {};
     this._paintSoc(this._plans.today.socEl, current);
-    this._paintSoc(this._plans.tomorrow.socEl, this._expectedEndSoc);
+    this._paintSoc(this._plans.tomorrow.socEl, expected.tomorrow ?? null);
   }
 
   _paintSoc(root, raw) {

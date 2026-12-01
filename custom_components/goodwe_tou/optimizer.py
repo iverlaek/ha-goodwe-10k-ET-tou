@@ -50,6 +50,7 @@ from .const import (
     SLOT_MINUTES,
     WINDOWS,
 )
+from .calibration import curve_value
 from .i18n import day_label as _i18n_day_label
 from .i18n import translate, weekday_name
 from .profile import average_kw as _profile_average_kw
@@ -1389,6 +1390,8 @@ def forecast_soc(
     power_kw: float = DEFAULT_POWER_KW,
     charge_power_kw: float | None = None,
     discharge_power_kw: float | None = None,
+    charge_curve: Sequence[float] | Mapping[int, float] | None = None,
+    discharge_curve: Sequence[float] | Mapping[int, float] | None = None,
     base_load_kw: float = 0.0,
     load_profile: Sequence[float] | Mapping[str, Any] | None = None,
     step_minutes: int = SLOT_MINUTES,
@@ -1468,9 +1471,19 @@ def forecast_soc(
                 continue
             overlap_hours = (overlap_stop - overlap_start).total_seconds() / 3600.0
             if window.mode == "charge":
-                energy_kwh = window.power / 100.0 * charge_kw * rte * overlap_hours
+                kw = (
+                    min(charge_kw, curve_value(charge_curve, window.power))
+                    if charge_curve
+                    else window.power / 100.0 * charge_kw
+                )
+                energy_kwh = kw * rte * overlap_hours
             elif window.mode == "discharge":
-                energy_kwh = -window.power / 100.0 * discharge_kw * overlap_hours
+                kw = (
+                    min(discharge_kw, curve_value(discharge_curve, window.power))
+                    if discharge_curve
+                    else window.power / 100.0 * discharge_kw
+                )
+                energy_kwh = -kw * overlap_hours
             else:
                 energy_kwh = 0.0
             delta += energy_kwh / capacity_kwh * 100.0

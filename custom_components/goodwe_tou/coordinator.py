@@ -2959,6 +2959,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             capacity_kwh=capacity_kwh,
             charge_power_kw=charge_kw,
             discharge_power_kw=discharge_kw,
+            charge_curve=self.charge_curve,
+            discharge_curve=self.discharge_curve,
             base_load_kw=standby_kw,
             load_profile=self._load_profile_sequence(),
             min_soc=min_soc,

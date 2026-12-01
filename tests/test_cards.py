@@ -42,7 +42,7 @@ def test_planner_shows_soc_bars_on_both_columns() -> None:
     assert 'SOC Now' in text
     assert 'expected SOC at midnight' in text
     assert '"forecast_soc"' in text
-    assert 'soc_entity: this._socEntity, min_soc: offset' in text
+    assert 'soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0' in text
     assert 'return_response: true' in text
     assert 'this._config.soc_entity' in text
 
