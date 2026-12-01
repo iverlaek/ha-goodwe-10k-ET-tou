@@ -1156,6 +1156,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception:
                     stat_days = 0
                 if stat_days <= best_days:
+                    # Imported hourly-only stats may have no daily rollup.
+                    try:
+                        t_res_h = recorder_stats.statistics_during_period(
+                            self.hass, start, now, statistic_ids={eid}, period="hour", types={"mean"}
+                        )
+                        stat_days = len({dt.datetime.fromtimestamp(r["start"]/1000, dt.UTC).date() for r in t_res_h.get(eid, []) if r.get("start")})
+                    except Exception:
+                        pass
+                if stat_days <= best_days:
                     return
                 try:
                     t_result2 = recorder_stats.statistics_during_period(
@@ -1164,6 +1173,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     tp = self._profile_points(t_result2.get(eid))
                 except Exception:
                     tp = []
+                if not tp:
+                    try:
+                        t_result2 = recorder_stats.statistics_during_period(
+                            self.hass, start, now, statistic_ids={eid}, period="hour", types={"mean"}
+                        )
+                        tp = self._profile_points(t_result2.get(eid))
+                    except Exception:
+                        tp = []
                 if not tp:
                     return
                 tp = [(m, v) for m, v in tp if v is not None and -30.0 <= v <= 55.0]
