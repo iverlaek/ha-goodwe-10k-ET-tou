@@ -1190,7 +1190,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     return
                 try:
                     t_res = recorder_stats.statistics_during_period(
-                        self.hass, start, now, statistic_ids={eid}, period="day", types={"mean"}
+                        self.hass, start, now, statistic_ids={eid}, period="day", units=None, types={"mean"}
                     )
                     stat_days = len(t_res.get(eid, []))
                 except Exception as err:
@@ -1200,7 +1200,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     # Imported hourly-only stats may have no daily rollup.
                     try:
                         t_res_h = recorder_stats.statistics_during_period(
-                            self.hass, start, now, statistic_ids={eid}, period="hour", types={"mean"}
+                            self.hass, start, now, statistic_ids={eid}, period="hour", units=None, types={"mean"}
                         )
                         def _ts_day(v):
                             if isinstance(v, dt.datetime):
@@ -1217,7 +1217,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     return
                 try:
                     t_result2 = recorder_stats.statistics_during_period(
-                        self.hass, start, now, statistic_ids={eid}, period="5minute", types={"mean"}
+                        self.hass, start, now, statistic_ids={eid}, period="5minute", units=None, types={"mean"}
                     )
                     tp = self._profile_points(t_result2.get(eid))
                 except Exception:
@@ -1225,7 +1225,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if not tp:
                     try:
                         t_result2 = recorder_stats.statistics_during_period(
-                            self.hass, start, now, statistic_ids={eid}, period="hour", types={"mean"}
+                            self.hass, start, now, statistic_ids={eid}, period="hour", units=None, types={"mean"}
                         )
                         tp = self._profile_points(t_result2.get(eid))
                     except Exception:
