@@ -1202,6 +1202,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         t_res_h = recorder_stats.statistics_during_period(
                             self.hass, start, now, statistic_ids={eid}, period="hour", units=None, types={"mean"}
                         )
+                        rows_h = t_res_h.get(eid, [])
+                        _LOGGER.warning("Profile temp fallback hour-res %s keys=%s rows=%s", eid, list(t_res_h.keys())[:3], len(rows_h))
                         def _ts_day(v):
                             if isinstance(v, dt.datetime):
                                 vv = v if v.tzinfo else v.replace(tzinfo=dt.UTC)
@@ -1210,7 +1212,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             if v > 1_000_000_000_000:
                                 v = v / 1000.0
                             return dt.datetime.fromtimestamp(v, dt.UTC).date()
-                        stat_days = len({_ts_day(r["start"]) for r in t_res_h.get(eid, []) if r.get("start")})
+                        stat_days = len({_ts_day(r["start"]) for r in rows_h if r.get("start")})
                     except Exception as err:
                         _LOGGER.warning("Profile temp fallback hour-count failed %s: %s", eid, err)
                 if stat_days <= best_days:
