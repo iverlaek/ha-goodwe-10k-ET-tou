@@ -1193,7 +1193,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         t_res_h = recorder_stats.statistics_during_period(
                             self.hass, start, now, statistic_ids={eid}, period="hour", types={"mean"}
                         )
-                        stat_days = len({dt.datetime.fromtimestamp(r["start"]/1000, dt.UTC).date() for r in t_res_h.get(eid, []) if r.get("start")})
+                        def _ts_day(v):
+                            v = float(v)
+                            if v > 1_000_000_000_000:
+                                v = v / 1000.0
+                            return dt.datetime.fromtimestamp(v, dt.UTC).date()
+                        stat_days = len({_ts_day(r["start"]) for r in t_res_h.get(eid, []) if r.get("start")})
                     except Exception:
                         pass
                 if stat_days <= best_days:
