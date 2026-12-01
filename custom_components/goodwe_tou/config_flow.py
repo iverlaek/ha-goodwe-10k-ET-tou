@@ -67,6 +67,8 @@ from .const import (
     CONF_PROFILE_GRID_ENTITY,
     CONF_PROFILE_GRID_INVERT,
     CONF_PROFILE_LOAD_ENTITY,
+    CONF_PROFILE_TEMP_ENTITY,
+    CONF_PROFILE_TEMP_FALLBACK,
     CONF_RECHECK_MINUTES,
     CONF_RTE,
     CONF_SCAN_INTERVAL,
@@ -127,6 +129,8 @@ from .const import (
     DEFAULT_PROFILE_GRID_ENTITY,
     DEFAULT_PROFILE_GRID_INVERT,
     DEFAULT_PROFILE_LOAD_ENTITY,
+    DEFAULT_PROFILE_TEMP_ENTITY,
+    DEFAULT_PROFILE_TEMP_FALLBACK,
     DEFAULT_RECHECK_MINUTES,
     DEFAULT_RTE,
     DEFAULT_SCAN_INTERVAL,
@@ -537,6 +541,18 @@ class GoodweTouOptionsFlow(OptionsFlow):
                         CONF_PROFILE_GRID_INVERT, DEFAULT_PROFILE_GRID_INVERT
                     ),
                 ): bool,
+                vol.Optional(
+                    CONF_PROFILE_TEMP_ENTITY,
+                    default=default(
+                        CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY
+                    ),
+                ): str,
+                vol.Optional(
+                    CONF_PROFILE_TEMP_FALLBACK,
+                    default=default(
+                        CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK
+                    ),
+                ): str,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

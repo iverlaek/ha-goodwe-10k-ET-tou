@@ -446,16 +446,45 @@ class _ChargeChoice:
     morning_peak: bool = False
 
 
+def _resolve_profile(
+    profile: Sequence[float] | Mapping[str, Any] | None,
+    moment: dt.datetime,
+) -> Sequence[float] | None:
+    """Resolve a temp-aware profile dict to a 96-slot sequence for ``moment``."""
+    if profile is None:
+        return None
+    if isinstance(profile, Mapping):
+        flat = profile.get("flat") or profile.get("load")
+        temp_bins = profile.get("temp_bins") or profile.get("bins")
+        if not isinstance(flat, list):
+            return None
+        day_temps = profile.get("day_temps") or {}
+        temp_c = day_temps.get(moment.date().isoformat())
+        if temp_c is None:
+            # try datetime key or fallback
+            temp_c = profile.get("default_temp_c")
+        from .profile import profile_for_temp
+
+        return profile_for_temp(
+            temp_bins if isinstance(temp_bins, dict) else None,
+            flat,
+            float(temp_c) if temp_c is not None else None,
+            bin_c=float(profile.get("bin_c", 2.0)),
+        )
+    return profile
+
+
 def _slot_load_kwh(
-    profile: Sequence[float] | None,
+    profile: Sequence[float] | Mapping[str, Any] | None,
     standby_kw: float,
     moment: dt.datetime,
     slot_minutes: int,
 ) -> float:
     """Energy the house draws in one slot, from the measured profile if we have it."""
-    if profile is not None:
+    resolved = _resolve_profile(profile, moment)
+    if resolved is not None:
         return _profile_load_kwh(
-            profile,
+            resolved,
             moment,
             moment + dt.timedelta(minutes=slot_minutes),
             slot_minutes=slot_minutes,
@@ -466,7 +495,7 @@ def _slot_load_kwh(
 
 def _simulate_cost(
     future: Sequence[PriceSlot],
-    profile: Sequence[float] | None,
+    profile: Sequence[float] | Mapping[str, Any] | None,
     standby_kw: float,
     slot_minutes: int,
     *,
@@ -551,7 +580,7 @@ def _hold_starts(
 def _choose_charge(
     indexed: Sequence[tuple[int, PriceSlot]],
     future: Sequence[PriceSlot],
-    profile: Sequence[float] | None,
+    profile: Sequence[float] | Mapping[str, Any] | None,
     standby_kw: float,
     slot_minutes: int,
     *,
@@ -671,7 +700,7 @@ def build_plan(
     min_soc: float = DEFAULT_MIN_SOC,
     pv_credit_kwh: float = 0.0,
     standby_kw: float = DEFAULT_STANDBY_KW,
-    load_profile: Sequence[float] | None = None,
+    load_profile: Sequence[float] | Mapping[str, Any] | None = None,
     export_hours: float | None = DEFAULT_EXPORT_HOURS,
     rte: float = DEFAULT_RTE,
     battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
@@ -761,9 +790,10 @@ def build_plan(
         return standby_kw * max(0.0, (finish - begin).total_seconds() / 3600.0)
 
     def _load_kw(begin: dt.datetime, finish: dt.datetime) -> float:
-        if profile is not None:
+        resolved = _resolve_profile(profile, begin)
+        if resolved is not None:
             return _profile_average_kw(
-                profile,
+                resolved,
                 begin,
                 finish,
                 slot_minutes=slot_minutes,
@@ -1118,15 +1148,17 @@ def build_plan(
                 )
             )
     if profile is not None:
-        daily = _profile_daily_kwh(profile, slot_minutes=slot_minutes)
-        notes.append(
-            translate(
-                lang,
-                "plan.profile_note",
-                load=daily / 24.0,
-                kwh=daily,
+        flat_profile = profile.get("flat", profile) if isinstance(profile, Mapping) else profile
+        if isinstance(flat_profile, (list, tuple)):
+            daily = _profile_daily_kwh(flat_profile, slot_minutes=slot_minutes)
+            notes.append(
+                translate(
+                    lang,
+                    "plan.profile_note",
+                    load=daily / 24.0,
+                    kwh=daily,
+                )
             )
-        )
     elif standby_kw > 0:
         notes.append(translate(lang, "plan.standby_note", standby=standby_kw))
 
@@ -1336,7 +1368,7 @@ def forecast_soc(
     charge_power_kw: float | None = None,
     discharge_power_kw: float | None = None,
     base_load_kw: float = 0.0,
-    load_profile: Sequence[float] | None = None,
+    load_profile: Sequence[float] | Mapping[str, Any] | None = None,
     step_minutes: int = SLOT_MINUTES,
     min_soc: float = 0.0,
     max_soc: float = 100.0,
@@ -1364,8 +1396,17 @@ def forecast_soc(
         power_kw if discharge_power_kw is None else max(0.0, float(discharge_power_kw))
     )
     base_load_kw = max(0.0, float(base_load_kw))
+    temp_profile: Mapping[str, Any] | None = (
+        load_profile if isinstance(load_profile, Mapping) else None
+    )
     profile: list[float] | None = (
-        [max(0.0, float(value)) for value in load_profile] if load_profile else None
+        None
+        if temp_profile is not None
+        else (
+            [max(0.0, float(value)) for value in load_profile]
+            if load_profile
+            else None
+        )
     )
     rte = min(1.0, max(0.1, float(rte)))
     step = dt.timedelta(minutes=max(1, int(step_minutes)))
@@ -1379,15 +1420,16 @@ def forecast_soc(
         hours = (boundary - moment).total_seconds() / 3600.0
         # The house load drains the battery every step. With a measured profile
         # the load follows the time of day; without one the flat standby is used.
+        resolved = _resolve_profile(temp_profile, moment) if temp_profile else profile
         load_kw = (
             _profile_average_kw(
-                profile,
+                resolved,
                 moment,
                 boundary,
                 slot_minutes=step_minutes,
                 fallback_kw=base_load_kw,
             )
-            if profile is not None
+            if resolved is not None
             else base_load_kw
         )
         delta = -load_kw * hours / capacity_kwh * 100.0

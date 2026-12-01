@@ -92,6 +92,8 @@ from .const import (
     CONF_PROFILE_GRID_ENTITY,
     CONF_PROFILE_GRID_INVERT,
     CONF_PROFILE_LOAD_ENTITY,
+    CONF_PROFILE_TEMP_ENTITY,
+    CONF_PROFILE_TEMP_FALLBACK,
     CONF_RTE,
     CONF_SCAN_INTERVAL,
     CONF_SOLCAST_ENTITY,
@@ -150,6 +152,8 @@ from .const import (
     DEFAULT_PROFILE_GRID_ENTITY,
     DEFAULT_PROFILE_GRID_INVERT,
     DEFAULT_PROFILE_LOAD_ENTITY,
+    DEFAULT_PROFILE_TEMP_ENTITY,
+    DEFAULT_PROFILE_TEMP_FALLBACK,
     DEFAULT_RTE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SOC_ENTITY,
@@ -197,7 +201,9 @@ from .goodwe_udp import (
 from .i18n import resolve_language, translate
 from .profile import (
     QUARTERS,
+    TEMP_BIN_C,
     average_by_quarter,
+    average_by_quarter_and_temp,
     covered_days,
     daily_kwh,
     split_grid,
@@ -460,6 +466,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._profile_store: Store = Store(
             hass, 1, f"{DOMAIN}_profile_{entry.entry_id}"
         )
+        self._profile_consumers: list[str] = []
+        #: Forecast outside temperature per day (iso date -> °C), for temp-binned
+        #: profile selection during planning.
+        self._forecast_day_temps: dict[str, float] = {}
         #: Forecast predictions and the trust scores derived from them. Only the
         #: derived records are stored; the raw states stay in the recorder.
         self._trust_records: list[dict[str, Any]] = []
@@ -910,19 +920,71 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _profile_grid_invert(self) -> bool:
         return bool(self._option(CONF_PROFILE_GRID_INVERT, DEFAULT_PROFILE_GRID_INVERT))
 
-    def _load_profile_sequence(self) -> list[float] | None:
-        """The 96 quarter-hour house loads in kW, or ``None`` for the flat load.
+    def _profile_temp_entities(self) -> list[str]:
+        """Outdoor temperature entities for profile binning, in fallback order."""
+        entities: list[str] = []
+        for key, default in (
+            (CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY),
+            (CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK),
+        ):
+            value = str(self._option(key, default) or "").strip()
+            if value and value not in entities:
+                entities.append(value)
+        weather = str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY) or "").strip()
+        if weather and weather not in entities:
+            entities.append(weather)
+        return entities
 
-        ``None`` means the planner keeps using its flat standby: either the profile
-        is switched off or there is not a complete profile yet (fresh install, or
-        the recorder has no statistics for the sensor).
+    def _profile_default_temp(self) -> float | None:
+        """Current outdoor temperature for profile selection fallback."""
+        temp, _, _ = self._weather_now()
+        if temp is not None:
+            return temp
+        for entity_id in self._profile_temp_entities():
+            state = self._state(entity_id)
+            if state is None:
+                continue
+            value = _as_float(state.state)
+            if value is None:
+                value = _as_float(state.attributes.get("temperature"))
+            if value is not None:
+                return value
+        return None
+
+    def _profile_day_temps(self) -> dict[str, float]:
+        """Forecast mean outdoor temperature per day for profile selection."""
+        temps = dict(self._forecast_day_temps)
+        now = dt.datetime.now(dt.UTC).astimezone()
+        today = now.date().isoformat()
+        if today not in temps:
+            current = self._profile_default_temp()
+            if current is not None:
+                temps[today] = current
+        return temps
+
+    def _load_profile_sequence(self) -> list[float] | dict[str, Any] | None:
+        """The house-load profile for the planner.
+
+        Returns a temp-aware dict when temperature bins are available, else the
+        flat 96-slot list, else ``None`` to fall back to standby.
         """
         if not self._profile_enabled():
             return None
-        load = (self._profile or {}).get("load")
+        profile = self._profile or {}
+        load = profile.get("load")
         if not isinstance(load, list) or len(load) != QUARTERS:
             return None
-        return [float(value) for value in load]
+        flat = [float(value) for value in load]
+        temp_bins = profile.get("temp_bins")
+        if isinstance(temp_bins, dict) and temp_bins:
+            return {
+                "flat": flat,
+                "temp_bins": temp_bins,
+                "day_temps": self._profile_day_temps(),
+                "bin_c": float(profile.get("bin_c", TEMP_BIN_C)),
+                "default_temp_c": self._profile_default_temp(),
+            }
+        return flat
 
     async def async_load_profile(self) -> None:
         """Load the persisted profile (if any) into memory."""
@@ -948,15 +1010,37 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             points.append((moment, float(mean)))
         return points
 
-    def _collect_profile(self) -> dict[str, Any] | None:
-        """Build the profile from the recorder's 5-minute statistics (executor).
+    def _weather_temp_history(
+        self, entity_id: str, start: dt.datetime, end: dt.datetime
+    ) -> list[tuple[dt.datetime, float]]:
+        """Read weather entity temperature attribute from recorder history."""
+        try:
+            from homeassistant.components.recorder.history import (
+                state_changes_during_period,
+            )
+        except Exception:  # pragma: no cover
+            return []
+        try:
+            states = state_changes_during_period(
+                self.hass, start, end, entity_id, no_attributes=False
+            ).get(entity_id.lower(), [])
+        except Exception:
+            return []
+        points: list[tuple[dt.datetime, float]] = []
+        for state in states:
+            temp = _as_float(state.attributes.get("temperature"))
+            if temp is None:
+                continue
+            when = state.last_changed
+            if when is None:
+                continue
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=dt.UTC)
+            points.append((when.astimezone(), float(temp)))
+        return points
 
-        This is blocking (database) work, so it runs in the executor. The power
-        statistics are means in watt; they are averaged per quarter of the *local*
-        day and turned into kW, because the profile is keyed by the local time of
-        day. The GoodWe meter reports a negative value while drawing from the
-        grid, so the import/export split honours that (or ``grid_invert``).
-        """
+    def _collect_profile(self) -> dict[str, Any] | None:
+        """Build the profile from recorder statistics (executor)."""
         if not self._profile_enabled():
             return None
         load_entity = self._profile_load_entity()
@@ -964,7 +1048,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         days = self._profile_days()
         try:
             from homeassistant.components.recorder import statistics as recorder_stats
-        except Exception:  # pragma: no cover - recorder always present in HA
+        except Exception:  # pragma: no cover
             return None
         now = dt.datetime.now(dt.UTC).astimezone()
         start = now - dt.timedelta(days=days)
@@ -990,19 +1074,58 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         def _kw(values: list[float]) -> list[float]:
             return [round(value / 1000.0, 4) for value in values]
 
-        # The house-consumption sensor is derived from the PV, battery and meter
-        # readings, which the dongle samples a moment apart. While the battery
-        # charges hard from the panels the balance briefly tips negative, which is
-        # physically impossible for a load. Clamp at zero so the curve is the real
-        # *net* house load: the part the panels do not cover, which is exactly the
-        # dip in the "duck curve".
         load_kw = [max(0.0, value) for value in _kw(average_by_quarter(load_points))]
         imports, exports = split_grid(
             grid_points, invert=self._profile_grid_invert()
         )
         import_kw = _kw(average_by_quarter(imports))
         export_kw = _kw(average_by_quarter(exports))
-        return {
+
+        # Temperature-binned profiles: merge temp sources by priority per day.
+        temp_bins: dict[str, list[float]] = {}
+        day_temps_merged: dict[dt.date, float] = {}
+        for entity_id in reversed(self._profile_temp_entities()):
+            # reversed so higher-priority overwrites
+            if not entity_id:
+                continue
+            temp_points: list[tuple[dt.datetime, float]] = []
+            try:
+                t_result = recorder_stats.statistics_during_period(
+                    self.hass,
+                    start,
+                    now,
+                    statistic_ids={entity_id},
+                    period="5minute",
+                    units=None,
+                    types={"mean"},
+                )
+                temp_points = self._profile_points(t_result.get(entity_id))
+            except Exception:
+                temp_points = []
+            if not temp_points and entity_id.startswith("weather."):
+                temp_points = self._weather_temp_history(entity_id, start, now)
+            if not temp_points:
+                continue
+            # merge per day
+            day_sums: dict[dt.date, float] = {}
+            day_counts: dict[dt.date, int] = {}
+            for moment, val in temp_points:
+                d = moment.date()
+                day_sums[d] = day_sums.get(d, 0.0) + val
+                day_counts[d] = day_counts.get(d, 0) + 1
+            for d, s in day_sums.items():
+                c = day_counts.get(d, 0)
+                if c:
+                    day_temps_merged[d] = s / c
+        if day_temps_merged:
+            # build synthetic temp points as day means for binning
+            merged_points = [
+                (dt.datetime.combine(d, dt.time(12, 0), tzinfo=now.tzinfo), t)
+                for d, t in day_temps_merged.items()
+            ]
+            temp_bins = average_by_quarter_and_temp(load_points, merged_points)
+
+        data: dict[str, Any] = {
             "load": load_kw,
             "import": import_kw,
             "export": export_kw,
@@ -1015,15 +1138,37 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "grid_entity": grid_entity,
             "grid_invert": self._profile_grid_invert(),
             "updated": now.isoformat(timespec="seconds"),
+            "bin_c": float(TEMP_BIN_C),
+            "consumers": list(getattr(self, "_profile_consumers", []) or []),
         }
+        if temp_bins:
+            data["temp_bins"] = temp_bins
+        return data
+
+    def _profile_consumer_entities(self) -> list[str]:
+        """Energy sensors that look like consumers (no battery/pv/grid totals)."""
+        skip = (
+            "battery", "pv", "solar", "grid", "import", "export", "production",
+            "meter_total_energy", "envoy", "inverter", "accu", "total_load",
+            "today_load", "goodwe_tou", "forecast", "tariff",
+        )
+        consumers: list[str] = []
+        for state in self.hass.states.async_all("sensor"):
+            attrs = state.attributes
+            if attrs.get("device_class") != "energy":
+                continue
+            if state.state in ("unknown", "unavailable"):
+                continue
+            eid = state.entity_id.lower()
+            if any(s in eid for s in skip):
+                continue
+            # prefer _total or _energy cumulative sensors
+            consumers.append(state.entity_id)
+        return sorted(set(consumers))
 
     async def async_refresh_profile(self) -> dict[str, Any] | None:
-        """Rebuild the profile from the recorder and publish it.
-
-        Runs the blocking database read in the executor. A failure leaves the
-        previous profile in place, so a hiccup never drops the planner back to the
-        flat load mid-day.
-        """
+        """Rebuild the profile from the recorder and publish it."""
+        self._profile_consumers = self._profile_consumer_entities()
         try:
             profile = await self.hass.async_add_executor_job(self._collect_profile)
         except Exception:  # pragma: no cover - executor/DB hiccups
@@ -1193,6 +1338,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         forecast = payload.get("forecast") if isinstance(payload, Mapping) else None
         fields = {"cloud": "cloud_coverage", "uv": "uv_index", "rain": "precipitation"}
+        day_temps: dict[str, list[float]] = {}
         for item in forecast or []:
             if not isinstance(item, Mapping):
                 continue
@@ -1203,6 +1349,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._remember_forecast(
                     "meteo", metric, moment, _as_float(item.get(field))
                 )
+            temp = _as_float(item.get("temperature"))
+            if temp is not None:
+                day_temps.setdefault(moment.date().isoformat(), []).append(temp)
+        if day_temps:
+            for day, values in day_temps.items():
+                if values:
+                    self._forecast_day_temps[day] = round(sum(values) / len(values), 2)
 
     def _capture_solar_forecast(self, now: dt.datetime) -> None:
         """Snapshot forecast_solar / Solcast daily and hourly PV predictions."""

@@ -1180,7 +1180,7 @@ async def test_activity_log_loads_persisted_entries(
     await seed.async_save(
         [
             {
-                "time": "2026-01-01T00:00:00+00:00",
+                "time": dt.datetime.now(dt.UTC).isoformat(),
                 "action": "eco",
                 "result": "ok",
                 "error": None,

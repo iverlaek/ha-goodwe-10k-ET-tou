@@ -82,6 +82,8 @@
           "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
           "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
+          "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
+          "profile_temp_fallback": "Reserve buitentemperatuursensor",
           "inverter_type": "Omvormertype (voor het kalibratiebestand, bijv. ET 10K)",
           "inverter_serial": "Serienummer omvormer (voor het kalibratiebestand)",
           "charge_calibration_mode": "Laadregeling test",

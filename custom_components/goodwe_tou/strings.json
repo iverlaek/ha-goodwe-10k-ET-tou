@@ -82,6 +82,8 @@
           "profile_load_entity": "House consumption sensor (load profile)",
           "profile_grid_entity": "Grid power sensor (import/export profile)",
           "profile_grid_invert": "Invert the grid sign (positive = import)",
+          "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
+          "profile_temp_fallback": "Fallback outdoor temperature sensor",
           "inverter_type": "Inverter type (for the calibration file, e.g. ET 10K)",
           "inverter_serial": "Inverter serial number (for the calibration file)",
           "charge_calibration_mode": "Charge control test",

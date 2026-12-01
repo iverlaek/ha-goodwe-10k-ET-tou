@@ -93,6 +93,10 @@ CONF_PROFILE_DAYS: Final = "profile_days"
 CONF_PROFILE_LOAD_ENTITY: Final = "profile_load_entity"
 CONF_PROFILE_GRID_ENTITY: Final = "profile_grid_entity"
 CONF_PROFILE_GRID_INVERT: Final = "profile_grid_invert"
+#: Outdoor temperature used to bin the consumption profile. When the primary
+#: sensor is unavailable (e.g. Netatmo battery empty), the fallback is used.
+CONF_PROFILE_TEMP_ENTITY: Final = "profile_temp_entity"
+CONF_PROFILE_TEMP_FALLBACK: Final = "profile_temp_fallback"
 #: Charge control: the kW behind a window's power percentage. A measured sweep
 #: (stored per inverter type + serial) replaces the 100 W per percent assumption.
 CONF_INVERTER_TYPE: Final = "inverter_type"
@@ -266,6 +270,9 @@ DEFAULT_PROFILE_LOAD_ENTITY: Final = "sensor.house_consumption"
 DEFAULT_PROFILE_GRID_ENTITY: Final = "sensor.meter_active_power_total"
 #: Flip the grid sign for a meter that reports positive while importing.
 DEFAULT_PROFILE_GRID_INVERT: Final = False
+#: Outdoor temperature for profile binning. Empty = use weather entity.
+DEFAULT_PROFILE_TEMP_ENTITY: Final = ""
+DEFAULT_PROFILE_TEMP_FALLBACK: Final = ""
 #: Hard bounds for the profile window (days).
 MIN_PROFILE_DAYS: Final = 1
 MAX_PROFILE_DAYS: Final = 60

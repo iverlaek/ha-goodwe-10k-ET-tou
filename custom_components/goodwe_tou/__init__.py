@@ -436,14 +436,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     async def _refresh_profile(_now: object) -> None:
-        """Rebuild the consumption profile a few times a day."""
+        """Rebuild the consumption profile once a day (and on startup if empty)."""
         try:
             await coordinator.async_refresh_profile()
         except Exception:  # pragma: no cover - never let the scheduler die
             _LOGGER.warning("Could not refresh the consumption profile", exc_info=True)
 
     entry.async_on_unload(
-        async_track_time_interval(hass, _refresh_profile, dt.timedelta(hours=6))
+        async_track_time_change(hass, _refresh_profile, hour=0, minute=5, second=0)
     )
 
     async def _refresh_trust(_now: object) -> None:

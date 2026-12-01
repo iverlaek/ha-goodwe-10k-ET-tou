@@ -1,20 +1,11 @@
-"""Quarter-hour consumption profiles built from the recorder history.
+"""Quarter-hour consumption profiles built from recorder history.
 
-The planner used to assume one flat house load (a configured standby power plus
-a temperature correction). That is a single number for the whole day, while a
-real house has a clear daily rhythm: a quiet night, a morning peak, a low
-midday (the "duck curve" of a home with solar) and an evening peak.
+The planner needs a realistic house-load prediction per 15-minute slot. This
+module builds that profile from historical load statistics and buckets it by
+outside temperature, so a cold day uses averages from similar cold days.
 
-This module turns a history of *power* samples into a **day profile**: the
-average power in each of the 96 quarter hours of the day. Two profiles are built
-from the grid meter — how much the house *imported* and how much it *exported* —
-and a third from the house-consumption sensor, which is the load the battery
-really has to cover.
-
-Everything here is pure (no Home Assistant imports) so it is easy to test. The
-coordinator reads the recorder's 5-minute statistics and feeds the
-``(moment, value)`` points in; the times must already be in the local timezone,
-because the profile is keyed by the local time of day.
+Everything here is pure (no Home Assistant imports) so it is easy to test.
+Times must already be in local timezone.
 """
 
 from __future__ import annotations
@@ -29,6 +20,11 @@ DEFAULT_SLOT_MINUTES = 15
 
 #: One point of a power series: the local moment and the power in watt.
 Point = tuple[dt.datetime, float | None]
+#: A temperature sample: local moment and temperature in °C.
+TempPoint = tuple[dt.datetime, float | None]
+
+#: Temperature bin width in °C for the temperature-aware profile.
+TEMP_BIN_C: float = 2.0
 
 
 def quarter_index(moment: dt.datetime, slot_minutes: int = DEFAULT_SLOT_MINUTES) -> int:
@@ -42,12 +38,7 @@ def average_by_quarter(
     slot_minutes: int = DEFAULT_SLOT_MINUTES,
     quarters: int = QUARTERS,
 ) -> list[float]:
-    """Average power (W) per quarter-of-day over every day in ``points``.
-
-    Each sample counts for the quarter it falls in, so the result is the mean
-    over all occurrences of that quarter in the window. Quarters with no sample
-    come out as ``0.0``. The samples must already be in local time.
-    """
+    """Average power (W) per quarter-of-day over every day in ``points``."""
     step = max(1, int(slot_minutes))
     sums = [0.0] * quarters
     counts = [0] * quarters
@@ -61,6 +52,115 @@ def average_by_quarter(
     return [
         round(sums[i] / counts[i], 4) if counts[i] else 0.0 for i in range(quarters)
     ]
+
+
+def _bin_temp(temp_c: float, bin_c: float = TEMP_BIN_C) -> int:
+    """Round a temperature to the center of its bin (integer °C)."""
+    width = max(0.5, float(bin_c))
+    return int(round(round(float(temp_c) / width) * width))
+
+
+def _day_mean_temps(
+    temp_points: Iterable[TempPoint],
+) -> dict[dt.date, float]:
+    """Mean outdoor temperature per local calendar day."""
+    sums: dict[dt.date, float] = {}
+    counts: dict[dt.date, int] = {}
+    for moment, value in temp_points:
+        if moment is None or value is None:
+            continue
+        day = moment.date()
+        sums[day] = sums.get(day, 0.0) + float(value)
+        counts[day] = counts.get(day, 0) + 1
+    return {day: sums[day] / counts[day] for day in sums if counts.get(day)}
+
+
+def average_by_quarter_and_temp(
+    points: Iterable[Point],
+    temp_points: Iterable[TempPoint],
+    *,
+    slot_minutes: int = DEFAULT_SLOT_MINUTES,
+    quarters: int = QUARTERS,
+    bin_c: float = TEMP_BIN_C,
+) -> dict[str, list[float]]:
+    """Average power (W) per quarter-of-day, grouped by outdoor temperature bin.
+
+    Days are binned by their mean outdoor temperature. Each bin contains the
+    96-slot average over days falling in that bin. Bins with no data are omitted.
+    """
+    day_temps = _day_mean_temps(temp_points)
+    if not day_temps:
+        return {}
+
+    step = max(1, int(slot_minutes))
+    bins: dict[int, list[float]] = {}
+    bin_counts: dict[int, list[int]] = {}
+    for moment, value in points:
+        if moment is None or value is None:
+            continue
+        day_temp = day_temps.get(moment.date())
+        if day_temp is None:
+            continue
+        b = _bin_temp(day_temp, bin_c)
+        if b not in bins:
+            bins[b] = [0.0] * quarters
+            bin_counts[b] = [0] * quarters
+        index = quarter_index(moment, step)
+        if 0 <= index < quarters:
+            bins[b][index] += float(value)
+            bin_counts[b][index] += 1
+
+    result: dict[str, list[float]] = {}
+    for b, sums in bins.items():
+        counts = bin_counts[b]
+        result[str(b)] = [
+            round(sums[i] / counts[i], 4) if counts[i] else 0.0
+            for i in range(quarters)
+        ]
+    return result
+
+
+def profile_for_temp(
+    temp_bins: dict[str, list[float]] | None,
+    flat: Sequence[float],
+    temp_c: float | None,
+    *,
+    bin_c: float = TEMP_BIN_C,
+) -> list[float]:
+    """Pick the 96-slot profile for ``temp_c``, interpolating between bins.
+
+    Falls back to ``flat`` when no temperature bins or temperature is available.
+    """
+    if not temp_bins or temp_c is None:
+        return [float(v) for v in flat]
+
+    available: list[tuple[int, list[float]]] = []
+    for key, values in temp_bins.items():
+        try:
+            available.append((int(key), [float(v) for v in values]))
+        except (TypeError, ValueError):
+            continue
+    if not available:
+        return [float(v) for v in flat]
+    available.sort(key=lambda item: item[0])
+
+    t = float(temp_c)
+    # Exact or out-of-range: clamp to nearest bin.
+    if t <= available[0][0]:
+        return list(available[0][1])
+    if t >= available[-1][0]:
+        return list(available[-1][1])
+
+    for (t0, v0), (t1, v1) in zip(available, available[1:]):
+        if t0 <= t <= t1:
+            if t1 == t0:
+                return list(v0)
+            ratio = (t - t0) / (t1 - t0)
+            return [
+                round(v0[i] + (v1[i] - v0[i]) * ratio, 4)
+                for i in range(min(len(v0), len(v1)))
+            ]
+    return [float(v) for v in flat]
 
 
 def split_grid(
