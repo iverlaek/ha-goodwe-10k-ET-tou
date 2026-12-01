@@ -1223,7 +1223,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.hass, start, now, statistic_ids={eid}, period="5minute", units=None, types={"mean"}
                     )
                     tp = self._profile_points(t_result2.get(eid))
-                except Exception:
+                except Exception as err:
+                    _LOGGER.warning("Profile temp fallback 5m-pts failed %s: %s", eid, err)
                     tp = []
                 if not tp:
                     try:
@@ -1231,8 +1232,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             self.hass, start, now, statistic_ids={eid}, period="hour", units=None, types={"mean"}
                         )
                         tp = self._profile_points(t_result2.get(eid))
-                    except Exception:
+                    except Exception as err:
+                        _LOGGER.warning("Profile temp fallback hour-pts failed %s: %s", eid, err)
                         tp = []
+                _LOGGER.warning("Profile temp fallback points %s tp=%s", eid, len(tp))
                 if not tp:
                     return
                 tp = [(m, v) for m, v in tp if v is not None and -30.0 <= v <= 55.0]
