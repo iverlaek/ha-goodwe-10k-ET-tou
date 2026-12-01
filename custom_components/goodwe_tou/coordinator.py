@@ -1123,7 +1123,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 (dt.datetime.combine(d, dt.time(12, 0), tzinfo=now.tzinfo), t)
                 for d, t in day_temps_merged.items()
             ]
-            temp_bins = average_by_quarter_and_temp(load_points, merged_points)
+            raw_bins = average_by_quarter_and_temp(load_points, merged_points)
+            temp_bins = {
+                k: [round(max(0.0, v) / 1000.0, 4) for v in vals]
+                for k, vals in raw_bins.items()
+            }
 
         data: dict[str, Any] = {
             "load": load_kw,
