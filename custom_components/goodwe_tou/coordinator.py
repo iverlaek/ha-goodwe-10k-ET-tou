@@ -1168,11 +1168,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         temp_history_warning = None
         # Fallback: if meteo/weather history is sparse, find a temp sensor with
         # long-term statistics whose current value matches meteo.
+        _LOGGER.warning("Profile temp fallback check: merged=%s days=%s min=%s", len(day_temps_merged), days, min(days,14))
         if len(day_temps_merged) < min(days, 14):
             meteo_now = self._profile_default_temp()
             best_eid = None
             best_days = len(day_temps_merged)
-            _LOGGER.warning("Profile temp fallback: merged=%s min=%s", best_days, min(days,14))
             skip_words = ("inverter", "battery", "radiator", "dewpoint", "module", "internal", "cpu", "gpu", "disk")
             def _try_temp_eid(eid: str, cur: float | None) -> None:
                 nonlocal best_days, best_eid, day_temps_merged
