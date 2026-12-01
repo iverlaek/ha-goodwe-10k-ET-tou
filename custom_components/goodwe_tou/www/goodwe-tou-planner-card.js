@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.73";
+const CARD_VERSION = "2.74";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1179,10 +1179,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
     this._forecastSocAt = at;
     try {
+      const data = { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0 };
+      if (this._optimized) {
+        const wins = (this._optimized.windows || []).concat(
+          (this._optimized.tomorrow && this._optimized.tomorrow.windows) || []
+        );
+        if (wins.length) data.windows = wins;
+      }
       const response = await this._callServiceWithResponse(
         "goodwe_tou",
         "forecast_soc",
-        { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0 }
+        data
       );
       const now = this._now || new Date();
       const endToday = new Date(now);
@@ -2056,7 +2063,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._withPlan("today", () => this._applyPlan(windows));
         this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
         this._dirty = true;
+        this._forecastSocAt = 0;
         this._renderBoth();
+        void this._loadExpectedSoc();
       })
       .catch((err) => this._showError(err));
   }

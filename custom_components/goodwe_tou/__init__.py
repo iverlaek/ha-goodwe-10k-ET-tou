@@ -191,6 +191,7 @@ SERVICE_FORECAST_SOC_SCHEMA = vol.Schema(
         vol.Optional(CONF_RTE): vol.All(
             vol.Coerce(float), vol.Range(min=0.1, max=1)
         ),
+        vol.Optional("windows"): list,
     }
 )
 

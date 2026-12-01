@@ -2945,7 +2945,30 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
         soc = self._float_state(soc_entity, target_soc)
-        windows = list(self.data["windows"].values())
+        raw_windows = overrides.get("windows")
+        if isinstance(raw_windows, list) and raw_windows:
+            windows = []
+            for w in raw_windows:
+                if not isinstance(w, dict):
+                    continue
+                try:
+                    start = w.get("start", "00:00")
+                    stop = w.get("stop", "00:00")
+                    windows.append(
+                        TouWindow(
+                            start=dt.time.fromisoformat(str(start)[:5]),
+                            stop=dt.time.fromisoformat(str(stop)[:5]),
+                            mode=str(w.get("mode", "off")),
+                            power=int(float(w.get("power", 0))),
+                            days=str(w.get("days", "none")),
+                        )
+                    )
+                except Exception:
+                    continue
+            if not windows:
+                windows = list(self.data["windows"].values())
+        else:
+            windows = list(self.data["windows"].values())
 
         now = dt.datetime.now(dt.UTC).astimezone()
         end = (now + dt.timedelta(days=2)).replace(
