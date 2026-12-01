@@ -1188,6 +1188,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     return
                 if cur is not None and meteo_now is not None and abs(cur - meteo_now) > 6.0:
                     return
+                hourly_only = False
                 try:
                     t_res = recorder_stats.statistics_during_period(
                         self.hass, start, now, statistic_ids={eid}, period="day", units=None, types={"mean"}
@@ -1212,20 +1213,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             if v > 1_000_000_000_000:
                                 v = v / 1000.0
                             return dt.datetime.fromtimestamp(v, dt.UTC).date()
-                        stat_days = len({_ts_day(r["start"]) for r in rows_h if r.get("start")})
-                        _LOGGER.warning("Profile temp fallback hour-res %s keys=%s rows=%s stat_days=%s sample=%s", eid, list(t_res_h.keys())[:3], len(rows_h), stat_days, sample_start)
+                        stat_days_h = len({_ts_day(r["start"]) for r in rows_h if r.get("start")})
+                        _LOGGER.warning("Profile temp fallback hour-res %s keys=%s rows=%s stat_days=%s sample=%s", eid, list(t_res_h.keys())[:3], len(rows_h), stat_days_h, sample_start)
+                        if stat_days_h > stat_days:
+                            stat_days = stat_days_h
+                            hourly_only = True
                     except Exception as err:
                         _LOGGER.warning("Profile temp fallback hour-count failed %s: %s", eid, err)
                 if stat_days <= best_days:
                     return
-                try:
-                    t_result2 = recorder_stats.statistics_during_period(
-                        self.hass, start, now, statistic_ids={eid}, period="5minute", units=None, types={"mean"}
-                    )
-                    tp = self._profile_points(t_result2.get(eid))
-                except Exception as err:
-                    _LOGGER.warning("Profile temp fallback 5m-pts failed %s: %s", eid, err)
-                    tp = []
+                _LOGGER.warning("Profile temp fallback fetch %s hourly_only=%s stat_days=%s", eid, hourly_only, stat_days)
+                tp = []
+                if not hourly_only:
+                    try:
+                        t_result2 = recorder_stats.statistics_during_period(
+                            self.hass, start, now, statistic_ids={eid}, period="5minute", units=None, types={"mean"}
+                        )
+                        tp = self._profile_points(t_result2.get(eid))
+                    except Exception as err:
+                        _LOGGER.warning("Profile temp fallback 5m-pts failed %s: %s", eid, err)
+                        tp = []
                 if not tp:
                     try:
                         t_result2 = recorder_stats.statistics_during_period(
