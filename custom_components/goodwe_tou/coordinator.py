@@ -1086,6 +1086,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Temperature-binned profiles: merge temp sources by priority per day.
         temp_bins: dict[str, list[float]] = {}
+        temp_bin_days: dict[str, int] = {}
         day_temps_merged: dict[dt.date, float] = {}
         for entity_id in reversed(self._profile_temp_entities()):
             # reversed so higher-priority overwrites
@@ -1134,11 +1135,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 (dt.datetime.combine(d, dt.time(12, 0), tzinfo=now.tzinfo), t)
                 for d, t in day_temps_merged.items()
             ]
-            raw_bins = average_by_quarter_and_temp(load_points, merged_points)
+            raw_bins, raw_bin_days = average_by_quarter_and_temp(load_points, merged_points)
             temp_bins = {
                 k: [round(max(0.0, v) / 1000.0, 4) for v in vals]
                 for k, vals in raw_bins.items()
             }
+            temp_bin_days = {str(k): int(v) for k, v in raw_bin_days.items()}
 
         # Per-temp, per-meter, per-hour table (kW). 15-min = hourly / 1 (same kW).
         hourly_table: dict[str, dict[str, Any]] = {}
@@ -1230,6 +1232,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         if temp_bins:
             data["temp_bins"] = temp_bins
+        if temp_bin_days:
+            data["temp_bin_days"] = temp_bin_days
         if hourly_table:
             data["hourly_table"] = hourly_table
         return data

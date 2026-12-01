@@ -82,42 +82,49 @@ def average_by_quarter_and_temp(
     slot_minutes: int = DEFAULT_SLOT_MINUTES,
     quarters: int = QUARTERS,
     bin_c: float = TEMP_BIN_C,
-) -> dict[str, list[float]]:
+) -> tuple[dict[str, list[float]], dict[str, int]]:
     """Average power (W) per quarter-of-day, grouped by outdoor temperature bin.
 
     Days are binned by their mean outdoor temperature. Each bin contains the
     96-slot average over days falling in that bin. Bins with no data are omitted.
+    Returns ``(bins, day_counts)`` where day_counts is days per bin.
     """
     day_temps = _day_mean_temps(temp_points)
     if not day_temps:
-        return {}
+        return {}, {}
 
     step = max(1, int(slot_minutes))
     bins: dict[int, list[float]] = {}
     bin_counts: dict[int, list[int]] = {}
+    bin_days: dict[int, set] = {}
     for moment, value in points:
         if moment is None or value is None:
             continue
-        day_temp = day_temps.get(moment.date())
+        day = moment.date()
+        day_temp = day_temps.get(day)
         if day_temp is None:
             continue
         b = _bin_temp(day_temp, bin_c)
         if b not in bins:
             bins[b] = [0.0] * quarters
             bin_counts[b] = [0] * quarters
+            bin_days[b] = set()
+        bin_days[b].add(day)
         index = quarter_index(moment, step)
         if 0 <= index < quarters:
             bins[b][index] += float(value)
             bin_counts[b][index] += 1
 
     result: dict[str, list[float]] = {}
+    day_counts: dict[str, int] = {}
     for b, sums in bins.items():
         counts = bin_counts[b]
         result[str(b)] = [
             round(sums[i] / counts[i], 4) if counts[i] else 0.0
             for i in range(quarters)
         ]
-    return result
+        day_counts[str(b)] = len(bin_days.get(b, set()))
+    return result, day_counts
 
 
 def profile_for_temp(
