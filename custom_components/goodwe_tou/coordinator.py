@@ -1045,7 +1045,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             points.append((when.astimezone(), float(temp)))
         return points
 
-    def _collect_profile(self) -> dict[str, Any] | None:
+    def _collect_profile(self, temp_cands: list[tuple[str, float]] | None = None) -> dict[str, Any] | None:
         """Build the profile from recorder statistics (executor)."""
         if not self._profile_enabled():
             return None
@@ -1133,6 +1133,61 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 c = day_counts.get(d, 0)
                 if c:
                     day_temps_merged[d] = s / c
+        temp_history_warning = None
+        # Fallback: if meteo/weather history is sparse, find a temp sensor with
+        # long-term statistics whose current value matches meteo.
+        if len(day_temps_merged) < min(days, 14):
+            meteo_now = self._profile_default_temp()
+            best_eid = None
+            best_days = len(day_temps_merged)
+            skip_words = ("inverter", "battery", "radiator", "dewpoint", "module", "internal", "cpu", "gpu", "disk")
+            for eid, cur in (temp_cands or []):
+                low = eid.lower()
+                if any(w in low for w in skip_words):
+                    continue
+                if meteo_now is not None and abs(cur - meteo_now) > 6.0:
+                    continue
+                # check how much statistics history it has
+                try:
+                    t_res = recorder_stats.statistics_during_period(
+                        self.hass, start, now, statistic_ids={eid}, period="day", types={"mean"}
+                    )
+                    stat_days = len(t_res.get(eid, []))
+                except Exception:
+                    stat_days = 0
+                if stat_days <= best_days:
+                    continue
+                # use it
+                try:
+                    t_result2 = recorder_stats.statistics_during_period(
+                        self.hass, start, now, statistic_ids={eid}, period="5minute", types={"mean"}
+                    )
+                    tp = self._profile_points(t_result2.get(eid))
+                except Exception:
+                    tp = []
+                if not tp:
+                    continue
+                tp = [(m, v) for m, v in tp if v is not None and -30.0 <= v <= 55.0]
+                if not tp:
+                    continue
+                day_sums2: dict[dt.date, float] = {}
+                day_counts2: dict[dt.date, int] = {}
+                for m, v in tp:
+                    d = m.date()
+                    day_sums2[d] = day_sums2.get(d, 0.0) + v
+                    day_counts2[d] = day_counts2.get(d, 0) + 1
+                merged2 = {d: day_sums2[d] / day_counts2[d] for d in day_sums2 if day_counts2.get(d)}
+                if len(merged2) > best_days:
+                    best_days = len(merged2)
+                    best_eid = eid
+                    day_temps_merged = merged2
+            if best_eid:
+                temp_history_warning = f"used_fallback_temp:{best_eid}"
+        if not day_temps_merged:
+            temp_history_warning = "no_historic_temperature_data"
+        elif len(day_temps_merged) < min(days, 7):
+            temp_history_warning = temp_history_warning or f"sparse_temp_history:{len(day_temps_merged)}d"
+
         if day_temps_merged:
             # build synthetic temp points as day means for binning
             merged_points = [
@@ -1241,6 +1296,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data["temp_bin_days"] = temp_bin_days
         if temp_bin_dates:
             data["temp_bin_dates"] = temp_bin_dates
+        if temp_history_warning:
+            data["temp_history_warning"] = temp_history_warning
         if hourly_table:
             data["hourly_table"] = hourly_table
         return data
@@ -1270,8 +1327,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_refresh_profile(self) -> dict[str, Any] | None:
         """Rebuild the profile from the recorder and publish it."""
         self._profile_consumers = self._profile_consumer_entities()
+        temp_cands: list[tuple[str, float]] = []
+        for st in self.hass.states.async_all("sensor"):
+            if st.attributes.get("device_class") != "temperature":
+                continue
+            unit = str(st.attributes.get("unit_of_measurement") or "")
+            if unit not in ("°C", "°F", "C"):
+                continue
+            try:
+                temp_cands.append((st.entity_id, float(st.state)))
+            except (TypeError, ValueError):
+                pass
         try:
-            profile = await self.hass.async_add_executor_job(self._collect_profile)
+            profile = await self.hass.async_add_executor_job(self._collect_profile, temp_cands)
         except Exception:  # pragma: no cover - executor/DB hiccups
             _LOGGER.warning("Could not build the consumption profile", exc_info=True)
             return self._profile

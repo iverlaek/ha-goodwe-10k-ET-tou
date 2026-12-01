@@ -280,6 +280,7 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
             "export": summary.get("export", []),
             "temp_bins": summary.get("temp_bins", {}),
             "temp_bin_days": summary.get("temp_bin_days", {}),
+            "temp_history_warning": summary.get("temp_history_warning"),
             "bin_c": summary.get("bin_c"),
             "consumers": summary.get("consumers", []),
             "load_daily_kwh": summary.get("load_daily_kwh"),
