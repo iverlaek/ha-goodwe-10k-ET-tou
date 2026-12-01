@@ -150,38 +150,6 @@ def _quiet():
     return (5.0, 5.0, 3.0, 3.0, 30.0, 30.0, 0.0, 0.0)
 
 
-def test_deviation_reason_reports_each_significant_deviation():
-    args = list(_quiet())
-    args[0] = 6.2  # 1.2 kWh above plan
-    assert forecast.deviation_reason(*args) == (
-        "house consumed more than expected (1.2 kWh above plan)"
-    )
-
-    args = list(_quiet())
-    args[0] = 3.0  # 2.0 kWh below plan
-    assert forecast.deviation_reason(*args) == (
-        "house consumed less than expected (2.0 kWh below plan)"
-    )
-
-    args = list(_quiet())
-    args[2], args[3] = 1.2, 3.0
-    assert forecast.deviation_reason(*args) == (
-        "predicted sunshine did not reach the house (PV 1.8 kWh lower than forecast)"
-    )
-
-    args = list(_quiet())
-    args[4], args[5] = 82, 30
-    assert forecast.deviation_reason(*args) == (
-        "more cloud cover than forecast (82% vs 30%)"
-    )
-
-    args = list(_quiet())
-    args[6], args[7] = 2.1, 0.4
-    assert forecast.deviation_reason(*args) == (
-        "rain arrived earlier/heavier than forecast (2.1 mm vs 0.4 mm)"
-    )
-
-
 def test_as_local_makes_naive_moments_comparable_with_aware_ones():
     now = dt.datetime.now(dt.UTC).astimezone()
     moment = dt.datetime(2026, 11, 29, 12, 0)
@@ -196,16 +164,3 @@ def test_as_local_makes_naive_moments_comparable_with_aware_ones():
     assert forecast.as_local(now) is now
 
 
-def test_deviation_reason_ignores_small_changes_and_unknown_values():
-    assert forecast.deviation_reason(*_quiet()) == (
-        "forecast matched the measured values closely"
-    )
-    args = list(_quiet())
-    args[0] = 5.2  # 0.2 kWh above plan is not significant
-    args[4] = 50  # 20 points of cloud is the threshold, not above it
-    assert forecast.deviation_reason(*args) == (
-        "forecast matched the measured values closely"
-    )
-    assert forecast.deviation_reason(None, None, None, None, None, None, None, None) == (
-        "forecast matched the measured values closely"
-    )

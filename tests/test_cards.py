@@ -22,7 +22,6 @@ _CARDS = {
     "goodwe-tou-planner-card.js": "goodwe-tou-planner-card",
     "goodwe-tou-log-card.js": "goodwe-tou-log-card",
     "goodwe-tou-power-card.js": "goodwe-tou-power-card",
-    "goodwe-tou-deviation-card.js": "goodwe-tou-deviation-card",
     "goodwe-tou-profile-card.js": "goodwe-tou-profile-card",
     "goodwe-tou-cost-card.js": "goodwe-tou-cost-card",
     "goodwe-tou-soc-card.js": "goodwe-tou-soc-card",
@@ -114,17 +113,6 @@ def test_power_card_defaults() -> None:
     assert int(big.group(1)) == int(small.group(1)) * 3 // 2
 
 
-def test_deviation_card_reads_the_deviation_service() -> None:
-    text = (_WWW / "goodwe-tou-deviation-card.js").read_text(encoding="utf-8")
-    # The full log is fetched through the integration's own service.
-    assert '"get_deviations"' in text
-    # The refresh trigger is the deviation sensor (`<prefix>_afwijking`).
-    assert "_afwijking" in text
-    # It shows the learned model and today's totals.
-    assert "effective_kw" in text
-    assert "temp_coeff" in text
-
-
 def test_profile_card_reads_the_profile_service() -> None:
     text = (_WWW / "goodwe-tou-profile-card.js").read_text(encoding="utf-8")
     # The profile is fetched through the integration's own service.
@@ -152,14 +140,6 @@ def test_planner_card_has_price_graph_hover() -> None:
     assert "_updatePriceHover" in text
     assert "crosshair" in text
     assert "tooltip" in text
-
-
-def test_planner_card_logs_the_calculation_and_deviation_reason() -> None:
-    """Toepassen logs the maths and any reason for deviating from the optimum."""
-    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert "const logged = parts.filter(Boolean).join(\" | \")" in text
-    assert '`${this._t("reason")}: ${reason}`' in text
-    assert "_overlapError(windows)" in text
 
 
 def test_planner_card_names_calculation_and_confirms_apply() -> None:

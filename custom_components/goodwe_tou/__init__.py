@@ -64,7 +64,6 @@ from .const import (
     DEFAULT_TIBBER_PRICES,
     DEFAULT_TIMEOUT,
     DOMAIN,
-    MAX_DEVIATION_SIZE,
     PRICE_SOURCES,
     PRICE_SOURCE_TIBBER,
 )
@@ -90,7 +89,6 @@ SERVICE_SET_WINDOWS = "set_windows"
 SERVICE_STAGE_TOMORROW = "stage_tomorrow"
 SERVICE_FORECAST_SOC = "forecast_soc"
 SERVICE_GET_ACTIVITY = "get_activity"
-SERVICE_GET_DEVIATIONS = "get_deviations"
 SERVICE_GET_PROFILE = "get_profile"
 SERVICE_LOG_REASON = "log_reason"
 SERVICE_GET_DECISIONS = "get_decisions"
@@ -104,7 +102,6 @@ _CARD_FILE = "goodwe-tou-card.js"
 _PLANNER_FILE = "goodwe-tou-planner-card.js"
 _LOG_FILE = "goodwe-tou-log-card.js"
 _POWER_FILE = "goodwe-tou-power-card.js"
-_DEVIATION_FILE = "goodwe-tou-deviation-card.js"
 _PROFILE_FILE = "goodwe-tou-profile-card.js"
 _COST_FILE = "goodwe-tou-cost-card.js"
 _SOC_FILE = "goodwe-tou-soc-card.js"
@@ -252,14 +249,6 @@ SERVICE_GET_ACTIVITY_SCHEMA = vol.Schema(
     }
 )
 
-SERVICE_GET_DEVIATIONS_SCHEMA = vol.Schema(
-    {
-        vol.Optional("limit"): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=MAX_DEVIATION_SIZE)
-        ),
-    }
-)
-
 SERVICE_GET_PROFILE_SCHEMA = vol.Schema({})
 SERVICE_LOG_REASON_SCHEMA = vol.Schema({vol.Required("reason"): cv.string})
 SERVICE_GET_DECISIONS_SCHEMA = vol.Schema(
@@ -301,7 +290,6 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         add_extra_js_url(hass, f"{_URL_PATH}/{_PLANNER_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_LOG_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_POWER_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_DEVIATION_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_PROFILE_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_COST_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_SOC_FILE}")
@@ -344,7 +332,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_load_activity()
     await coordinator.async_load_plan()
     await coordinator.async_load_retries()
-    await coordinator.async_load_deviation()
     await coordinator.async_load_profile()
     await coordinator.async_load_trust()
     await coordinator.async_load_calibration()
@@ -666,30 +653,6 @@ def _async_register_services(hass: HomeAssistant) -> None:
             supports_response=SupportsResponse.ONLY,
         )
 
-    if not hass.services.has_service(DOMAIN, SERVICE_GET_DEVIATIONS):
-
-        async def _handle_get_deviations(
-            call: ServiceCall,
-        ) -> dict[str, Any]:
-            coordinators = _coordinators(hass)
-            if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
-            coordinator = coordinators[0]
-            entries = coordinator.deviation(limit=call.data.get("limit"))
-            return {
-                "entries": entries,
-                "count": len(entries),
-                "learned": coordinator.data.get("learned"),
-                "today": coordinator.deviation_summary(),
-            }
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_GET_DEVIATIONS,
-            _handle_get_deviations,
-            schema=SERVICE_GET_DEVIATIONS_SCHEMA,
-            supports_response=SupportsResponse.ONLY,
-        )
 
     if not hass.services.has_service(DOMAIN, SERVICE_GET_PROFILE):
 

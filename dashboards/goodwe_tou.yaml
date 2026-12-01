@@ -264,12 +264,6 @@ views:
       - type: custom:goodwe-tou-log-card
         title: Logboek
 
-      # How far reality drifted from the plan, hour by hour, with the weather
-      # variables that influence it (outdoor and feels-like temperature, heating
-      # degree hours, PV forecast error) and the house-load model learned from it.
-      - type: custom:goodwe-tou-deviation-card
-        title: Afwijking
-
       # The measured quarter-hour house load the planner uses instead of the flat
       # standby, split into grid import and export: the real daily "duck curve".
       - type: custom:goodwe-tou-profile-card

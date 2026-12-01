@@ -77,10 +77,6 @@ CONF_WEATHER_ENTITY: Final = "weather_entity"
 CONF_LOAD_ENTITY: Final = "load_entity"
 CONF_PV_POWER_ENTITY: Final = "pv_power_entity"
 CONF_SOLCAST_ENTITY: Final = "solcast_entity"
-CONF_ADAPTIVE_LOAD: Final = "adaptive_load"
-CONF_TEMP_COEFF: Final = "temp_coeff"
-CONF_DEGREE_BASE_C: Final = "degree_base_c"
-CONF_DEVIATION_SIZE: Final = "deviation_size"
 #: The language the integration speaks: the planner's reasoning, the activity
 #: log and the entity names. Chosen at installation, changeable in the options.
 CONF_LANGUAGE: Final = "language"
@@ -237,18 +233,13 @@ DEFAULT_SOLCAST_ENTITY: Final = "sensor.solcast_pv_forecast_forecast_today"
 #: deliberately off: the user applies plans by hand until they say otherwise.
 DEFAULT_AUTO_WRITE: Final = False
 #: Adjust the planner's house load for the weather and learn it from the log.
-DEFAULT_ADAPTIVE_LOAD: Final = True
 #: Extra house load (kW) per degree the feels-like temperature is below the
 #: degree-day base. The deviation log refines this automatically.
-DEFAULT_TEMP_COEFF: Final = 0.05
 #: Heating degree days are counted below this outdoor (feels-like) temperature.
-DEFAULT_DEGREE_BASE_C: Final = 15.5
 #: How many hourly deviation samples to keep (newest first). The raw sensor
 #: history stays in Home Assistant's recorder; only these derived samples are
 #: retained, and they may be kept much longer.
-DEFAULT_DEVIATION_SIZE: Final = 2160
 #: Hard upper bound for the deviation log size.
-MAX_DEVIATION_SIZE: Final = 10000
 #: The default language: Dutch, because the integration grew up in a Dutch home.
 #: The install step pre-selects the Home Assistant language when we support it.
 DEFAULT_LANGUAGE: Final = "nl"
