@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.93";
+const CARD_VERSION = "2.94";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -474,6 +474,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         segs: [],
         rows: [],
         day: 0,
+        dayOffset: 0,
         order: [],
         orderKey: "",
         rowsEl: null,
@@ -2208,6 +2209,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._drag = {
       index,
       which: handle.classList.contains("left") ? "left" : "right",
+      plan: this._plan,
     };
     window.addEventListener("pointermove", this._onPointerMove);
     window.addEventListener("pointerup", this._onPointerUp);
@@ -2216,26 +2218,28 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _onPointerMove(event) {
     if (!this._drag) return;
-    const { index, which } = this._drag;
-    const seg = this._segs[index];
-    const row = this._rows[index];
-    if (!seg || !row) return;
-    const rect = row.track.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    const raw = Math.round((ratio * DAY_MINUTES) / this._slot) * this._slot;
-    const bounds = this._dragBounds(index);
-    const start = minutesOf(seg.startHM);
-    const stop = minutesOf(seg.stopHM);
-    if (which === "left") {
-      seg.startHM = timeOf(clamp(raw, bounds.lo, stop - this._slot));
-    } else {
-      seg.stopHM = timeOf(clamp(raw, start + this._slot, bounds.hi));
-    }
-    this._dirty = true;
-    this._renderRow(index);
-    this._renderBand();
-    this._onEdit();
+    this._withPlan(this._drag.plan || this._plan, () => {
+      const { index, which } = this._drag;
+      const seg = this._segs[index];
+      const row = this._rows[index];
+      if (!seg || !row) return;
+      const rect = row.track.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+      const raw = Math.round((ratio * DAY_MINUTES) / this._slot) * this._slot;
+      const bounds = this._dragBounds(index);
+      const start = minutesOf(seg.startHM);
+      const stop = minutesOf(seg.stopHM);
+      if (which === "left") {
+        seg.startHM = timeOf(clamp(raw, bounds.lo, stop - this._slot));
+      } else {
+        seg.stopHM = timeOf(clamp(raw, start + this._slot, bounds.hi));
+      }
+      this._dirty = true;
+      this._renderRow(index);
+      this._renderBand();
+      this._onEdit();
+    });
   }
 
   _onPointerUp() {
@@ -2576,6 +2580,7 @@ for (const field of [
   "segs",
   "rows",
   "day",
+  "dayOffset",
   "order",
   "orderKey",
   "rowsEl",
