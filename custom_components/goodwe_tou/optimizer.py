@@ -1050,6 +1050,12 @@ def build_plan(
                     extra_charge_runs = _merge_runs(_group_runs(extra_charge_idx), max(1, charge_windows)) if extra_charge_idx else []
                     if extra_charge_runs:
                         extra_charge_note = f"Extra charge: {len(extra_charge_idx)} slots before peak {peak_price:.3f} to cover expensive window."
+                elif needed_kwh <= 0:
+                    extra_charge_note = f"No extra mid-price charge: battery capacity already covered before peak {peak_price:.3f}."
+            elif peak_price - min((s.price for _, s in cand), default=peak_price) < 0.08:
+                extra_charge_note = f"No extra mid-price charge: moderate slots before peak {peak_price:.3f} are not cheap enough after RTE/cost."
+        if peak_indices and not extra_charge_runs and 'extra_charge_note' not in locals():
+            extra_charge_note = f"No extra mid-price charge: no profitable slots within 8h before peak {peak_price:.3f}."
     if 'extra_charge_note' not in locals():
         extra_charge_note = None
 

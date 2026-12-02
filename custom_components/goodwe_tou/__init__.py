@@ -395,6 +395,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:  # pragma: no cover - forecasts must never block setup
         _LOGGER.warning("Could not refresh the forecast trust", exc_info=True)
 
+    async def _startup_replan(_now: object) -> None:
+        try:
+            await coordinator.async_auto_replan()
+        except Exception:  # pragma: no cover - never let startup planning block setup
+            _LOGGER.warning("Automatic re-planning on startup failed", exc_info=True)
+
+    from homeassistant.helpers.event import async_call_later
+    entry.async_on_unload(async_call_later(hass, 30, _startup_replan))
+
     async def _auto_replan(_now: object) -> None:
         """Quarter-hour re-check: keep the plan on the minimum-cost line."""
         try:
