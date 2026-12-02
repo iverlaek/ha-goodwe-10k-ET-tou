@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.92";
+const CARD_VERSION = "2.93";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -364,6 +364,7 @@ const STYLES = `
   .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
   .bandcap .nowmode { font-weight: 600; color: var(--primary-text-color); }
+  .daycost { font-size: .72rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
 
   .rows { display: flex; flex-direction: column; }
   .wrow { padding: 6px 0; border-top: 1px solid var(--divider-color); }
@@ -485,6 +486,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         tipEl: null,
         bandEl: null,
         bandcapEl: null,
+        daycostEl: null,
         crossEl: null,
         dotEl: null,
         priceGeom: null,
@@ -768,6 +770,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             </div>
             <div class="band" id="band-${key}"></div>
             <div class="bandcap" id="bandcap-${key}"></div>
+            <div class="daycost" id="daycost-${key}"></div>
             <div class="rows" id="rows-${key}"></div>
           </div>`
             )
@@ -848,6 +851,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       plan.tipEl = root.querySelector(`#ptip-${key}`);
       plan.bandEl = root.querySelector(`#band-${key}`);
       plan.bandcapEl = root.querySelector(`#bandcap-${key}`);
+      plan.daycostEl = root.querySelector(`#daycost-${key}`);
       plan.rowsEl = root.querySelector(`#rows-${key}`);
       plan.rows = [];
       for (let n = 1; n <= MAX_WINDOWS; n++) {
@@ -1196,6 +1200,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     for (let i = 0; i < MAX_WINDOWS; i++) this._renderRow(i);
     this._reorderRows();
     this._renderHint();
+    this._renderDayCost();
   }
 
   async _callServiceWithResponse(domain, service, data) {
@@ -1414,6 +1419,26 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}`;
   }
 
+  _renderDayCost() {
+    const el = this._daycostEl;
+    if (!el) return;
+    const dayStart = this._dayStart();
+    const next = addDays(dayStart, 1);
+    const slots = (this._priceSlots || []).filter((s) => s.t >= dayStart && s.t < next);
+    const profileId = this._config.profile_entity || `sensor.${this._prefix}_verbruiksprofiel`;
+    const prof = this._state(profileId);
+    const load = (prof && prof.attributes && prof.attributes.load) || [];
+    if (!slots.length || !load.length) { el.textContent = ""; return; }
+    let cost = 0;
+    for (const s of slots) {
+      const idx = Math.floor((s.t.getHours() * 60 + s.t.getMinutes()) / 15);
+      const kw = Number(load[idx] || 0);
+      cost += s.price * kw * 0.25;
+    }
+    const label = this._plan === "tomorrow" ? "Predicted cost" : "Estimated cost";
+    el.textContent = `${label}: €${cost.toFixed(2)}`;
+  }
+
   _renderAxis() {
     const host = this._rulerEl;
     host.innerHTML = "";
@@ -1438,19 +1463,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     const actual = (this._actualSocPoints || []).filter((p) => p.t >= dayStart && p.t < next);
     const forecast = (this._forecastSocPoints || []).filter((p) => p.t >= dayStart && p.t < next);
     if (!actual.length && !forecast.length) return;
-    const w = plot.clientWidth || 600;
-    const h = plot.clientHeight || 120;
     const toX = (t) => {
       const m = t.getHours() * 60 + t.getMinutes() + t.getSeconds() / 60;
-      return (m / DAY_MINUTES) * w;
+      return (m / DAY_MINUTES) * 100;
     };
-    const toY = (soc) => h - (Math.max(0, Math.min(100, soc)) / 100) * h;
-    const makePath = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${toX(p.t).toFixed(1)} ${toY(p.soc).toFixed(1)}`).join(" ");
+    const toY = (soc) => 100 - (Math.max(0, Math.min(100, soc)) / 100) * 100;
+    const makePath = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${toX(p.t).toFixed(2)} ${toY(p.soc).toFixed(2)}`).join(" ");
 
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("width", "100%");
     svg.setAttribute("height", "100%");
-    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("viewBox", "0 0 100 100");
     svg.setAttribute("preserveAspectRatio", "none");
     svg.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:visible";
 
@@ -1468,7 +1491,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     // Predicted SOC (dashed), continue from now
     const predPts = forecast.filter((p) => p.t >= now);
     if (predPts.length) {
-      // bridge from last actual to first predicted
       const bridge = [];
       if (actualPts.length) bridge.push(actualPts[actualPts.length - 1]);
       bridge.push(...predPts);
@@ -1484,9 +1506,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     // Label
     const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    lbl.setAttribute("x", "4");
-    lbl.setAttribute("y", "10");
-    lbl.setAttribute("font-size", "9");
+    lbl.setAttribute("x", "1");
+    lbl.setAttribute("y", "4");
+    lbl.setAttribute("font-size", "3");
     lbl.setAttribute("fill", "#4fc3f7");
     lbl.textContent = "SOC %";
     svg.appendChild(lbl);
@@ -2566,6 +2588,7 @@ for (const field of [
   "tipEl",
   "bandEl",
   "bandcapEl",
+  "daycostEl",
   "crossEl",
   "dotEl",
   "priceGeom",
