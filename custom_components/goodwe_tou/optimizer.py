@@ -1159,7 +1159,7 @@ def build_plan(
             if avg_low <= 1e-12:
                 continue
             threshold_p = avg_low * 2.5
-            peaks = [(i, p) for i, p in items if p > threshold_p and (p >= 1.0 or future[i].time.hour >= 13)]
+            peaks = [(i, p) for i, p in items if p > threshold_p and future[i].time.hour >= 13]
             if not peaks:
                 continue
             first_peak_i = min(i for i, _ in peaks)
