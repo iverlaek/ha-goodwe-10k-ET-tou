@@ -97,6 +97,7 @@ SERVICE_SET_SLOT_SCHEDULE = "set_slot_schedule"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
 SERVICE_APPLY_SETTINGS = "apply_settings"
 SERVICE_REVERT_SETTINGS = "revert_settings"
+SERVICE_CYCLE_PLANNER_MANUAL_MODE = "cycle_planner_manual_mode"
 
 _URL_PATH = "/goodwe_tou"
 _CARD_FILE = "goodwe-tou-card.js"
@@ -787,4 +788,19 @@ def _async_register_services(hass: HomeAssistant) -> None:
             DOMAIN,
             SERVICE_REVERT_SETTINGS,
             _handle_revert_settings,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CYCLE_PLANNER_MANUAL_MODE):
+
+        async def _handle_cycle_planner_manual_mode(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
+                return
+            await coordinators[0].async_cycle_planner_manual_mode()
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CYCLE_PLANNER_MANUAL_MODE,
+            _handle_cycle_planner_manual_mode,
         )

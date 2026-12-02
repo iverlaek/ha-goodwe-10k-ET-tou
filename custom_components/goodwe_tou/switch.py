@@ -98,10 +98,22 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self.coordinator.auto_replan_enabled = True
+        self.coordinator.planner_manual_mode = "auto"
+        self.coordinator.planner_manual_resume_at = None
+        if self.coordinator._plan is not None:
+            self.coordinator._plan["planner_manual_mode"] = "auto"
+            self.coordinator._plan["planner_manual_resume_at"] = None
+            self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self.coordinator.auto_replan_enabled = False
+        self.coordinator.planner_manual_mode = "permanent"
+        self.coordinator.planner_manual_resume_at = None
+        if self.coordinator._plan is not None:
+            self.coordinator._plan["planner_manual_mode"] = "permanent"
+            self.coordinator._plan["planner_manual_resume_at"] = None
+            self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
         self.async_write_ha_state()
 
 

@@ -145,7 +145,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
     """
 
     _unrecorded_attributes = frozenset(
-        {"windows", "reasons", "notes", "tomorrow", "decision_history"}
+        {"windows", "reasons", "notes", "tomorrow", "decision_history", "rolling_windows"}
     )
 
     def __init__(self, coordinator: GoodweTouCoordinator) -> None:
@@ -176,6 +176,9 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "planned_at": plan.get("planned_at"),
             "decision_history": plan.get("decision_history", [])[:5],
             "slot_schedule": plan.get("slot_schedule", []),
+            "rolling_windows": plan.get("rolling_windows", []),
+            "planner_manual_mode": plan.get("planner_manual_mode", "auto"),
+            "planner_manual_resume_at": plan.get("planner_manual_resume_at"),
         }
 
 

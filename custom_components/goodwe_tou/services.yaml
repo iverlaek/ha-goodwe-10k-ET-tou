@@ -600,3 +600,7 @@ apply_settings:
 revert_settings:
   name: Revert settings
   description: Restore the four planner conditions to their defaults (20 ct, 5 ct, 85%, 7 kW).
+
+cycle_planner_manual_mode:
+  name: Cycle planner manual mode
+  description: Cycle planner mode auto -> permanent manual -> manual until tomorrow -> auto. Manual modes disable automatic recalculation but keep the programmed scheme.

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.100";
+const CARD_VERSION = "2.101";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -88,6 +88,11 @@ const LANGS = {
     notProgrammed: "Niet geprogrammeerd met het optimale schema",
     programmed: "Met het optimale schema geprogrammeerd",
     programmedInfo: "Met het optimale schema geprogrammeerd",
+    manualModeAuto: "Automatische herberekening actief",
+    manualModePermanent: "Handmatige modus: automatische herberekening uit tot je dit weer inschakelt",
+    manualModeUntilTomorrow: "Handmatige modus: automatische herberekening uit tot morgen",
+    inverterQueueTitle: "Naar omvormer (volgende 3, elke 15 min gecontroleerd)",
+    inverterQueueEmpty: "Geen actieve vensters",
     spread: "min. export-spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
     batteryCost: "batt.verlies",
@@ -172,6 +177,11 @@ const LANGS = {
     notProgrammed: "Not programmed with the optimal schedule",
     programmed: "Programmed with the optimal schedule",
     programmedInfo: "Programmed with the optimal schedule",
+    manualModeAuto: "Automatic recalculation mode",
+    manualModePermanent: "Manual mode: automatic recalculation off until re-enabled",
+    manualModeUntilTomorrow: "Manual mode: automatic recalculation off until tomorrow",
+    inverterQueueTitle: "To inverter (next 3, checked every 15 min)",
+    inverterQueueEmpty: "No active windows",
     spread: "min. spread",
     spreadTitle: "Minimum export spread over the purchase price, in cents per kWh. Change it and then click \u201cCalculate cheapest hours\u201d.",
     batteryCost: "batt. loss",
@@ -306,6 +316,10 @@ const STYLES = `
   .modebtn.toggle.on { background: var(--success-color, #16a34a); border-color: var(--success-color, #16a34a); color: #fff; }
   .modebtn.toggle.off { background: var(--error-color, #dc2626); border-color: var(--error-color, #dc2626); color: #fff; }
   .modebtn.toggle ha-icon { --mdc-icon-size: 20px; }
+  .modebtn.manual { min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; font-size: .72rem; font-weight: 600; }
+  .modebtn.manual.auto { background: var(--success-color, #16a34a); border-color: var(--success-color, #16a34a); color: #fff; }
+  .modebtn.manual.permanent { background: var(--error-color, #dc2626); border-color: var(--error-color, #dc2626); color: #fff; }
+  .modebtn.manual.until_tomorrow { background: #f59e0b; border-color: #f59e0b; color: #111; }
   .rw-indicator { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
   .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
   .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
@@ -440,6 +454,9 @@ const STYLES = `
   .programmed-info { margin-top: 4px; font-size: .82rem; color: var(--secondary-text-color); display: none; align-items: center; gap: 6px; }
   .programmed-info.show { display: inline-flex; }
   .programmed-info .info { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; border:1px solid var(--secondary-text-color); font-size:.72rem; font-weight:700; line-height:1; }
+  .inverter-queue { margin-top: 6px; font-size: .78rem; color: var(--secondary-text-color); line-height: 1.4; }
+  .inverter-queue .iq-title { font-weight: 600; color: var(--primary-text-color); margin-bottom: 2px; }
+  .inverter-queue .iq-row { font-variant-numeric: tabular-nums; }
   .economics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
   .economics label { flex: 1 1 30%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .economics label input { flex: 1 1 auto; min-width: 44px; width: 56px; padding: 6px 4px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; text-align: right; }
@@ -757,6 +774,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <div class="modes">
             <button id="rw_indicator" class="rw-indicator" type="button" aria-label="Read/write status"></button>
             <button id="auto_recalc" class="modebtn toggle" type="button"></button>
+            <button id="manual_mode" class="modebtn manual auto" type="button" title="Manual mode"></button>
           </div>
         </div>
         <div class="plans">
@@ -820,6 +838,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
         <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>
         <div class="programmed-info" id="programmedInfo"></div>
+        <div class="inverter-queue" id="inverterQueue"></div>
         <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
         <div class="reason-modal" id="reasonModal">
@@ -880,6 +899,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._callService("switch", "toggle", {
         entity_id: this._entity("switch", "auto_herberekening"),
       }).catch((err) => this._showError(err))
+    );
+    root.querySelector("#manual_mode").addEventListener("click", () =>
+      this._callService("goodwe_tou", "cycle_planner_manual_mode", {}).catch((err) =>
+        this._showError(err)
+      )
     );
     root.querySelector("#rw_indicator").addEventListener("click", () =>
       this._callService("switch", "toggle", {
@@ -2163,17 +2187,54 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _renderModes() {
     const btn = this.shadowRoot && this.shadowRoot.querySelector("#auto_recalc");
-    if (!btn) return;
-    const auto = this._state(this._entity("switch", "auto_herberekening"));
-    const autoOn = !!auto && auto.state === "on";
-    btn.innerHTML = autoOn
-      ? '<ha-icon icon="mdi:check"></ha-icon>'
-      : '<ha-icon icon="mdi:close"></ha-icon>';
-    btn.classList.toggle("on", autoOn);
-    btn.classList.toggle("off", !autoOn);
-    btn.title = autoOn
-      ? this._t("autoRecalcTitle")
-      : this._t("autoRecalcOffTitle");
+    if (btn) {
+      const auto = this._state(this._entity("switch", "auto_herberekening"));
+      const autoOn = !!auto && auto.state === "on";
+      btn.innerHTML = autoOn
+        ? '<ha-icon icon="mdi:check"></ha-icon>'
+        : '<ha-icon icon="mdi:close"></ha-icon>';
+      btn.classList.toggle("on", autoOn);
+      btn.classList.toggle("off", !autoOn);
+      btn.title = autoOn
+        ? this._t("autoRecalcTitle")
+        : this._t("autoRecalcOffTitle");
+    }
+    const mbtn = this.shadowRoot && this.shadowRoot.querySelector("#manual_mode");
+    if (mbtn) {
+      const plan = this._state(this._entity("sensor", "plan"));
+      const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || "auto";
+      mbtn.classList.remove("auto", "permanent", "until_tomorrow");
+      mbtn.classList.add(mode);
+      if (mode === "permanent") {
+        mbtn.textContent = "M";
+        mbtn.title = this._t("manualModePermanent");
+      } else if (mode === "until_tomorrow") {
+        mbtn.textContent = "M1";
+        mbtn.title = this._t("manualModeUntilTomorrow");
+      } else {
+        mbtn.textContent = "A";
+        mbtn.title = this._t("manualModeAuto");
+      }
+    }
+    this._renderInverterQueue();
+  }
+
+  _renderInverterQueue() {
+    const el = this.shadowRoot && this.shadowRoot.querySelector("#inverterQueue");
+    if (!el) return;
+    const plan = this._state(this._entity("sensor", "plan"));
+    const rolling = (plan && plan.attributes && plan.attributes.rolling_windows) || [];
+    const rows = rolling
+      .slice(0, 3)
+      .map((w, i) => {
+        const p = Number(w.power) || 0;
+        const mode = p < 0 ? "charge" : p > 0 ? "discharge" : "off";
+        const label = mode === "charge" ? "Charge" : mode === "discharge" ? "Discharge" : "Off";
+        const t = `${fmtHM(parseHM(w.start))}–${fmtHM(parseHM(w.stop))}`;
+        return `<div class="iq-row">${i + 1}. ${t} ${label}${p ? ` ${Math.abs(p)}%` : ""} (${escapeHtml(w.days || "all")})</div>`;
+      })
+      .join("");
+    el.innerHTML = `<div class="iq-title">${escapeHtml(this._t("inverterQueueTitle"))}</div>${rows || `<div class="iq-row">${escapeHtml(this._t("inverterQueueEmpty"))}</div>`}`;
   }
 
   // -- editing -----------------------------------------------------------

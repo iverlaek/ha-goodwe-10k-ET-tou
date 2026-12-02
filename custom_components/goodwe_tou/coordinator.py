@@ -468,6 +468,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.auto_replan_enabled: bool = bool(
             entry.options.get(CONF_AUTO_REPLAN, DEFAULT_AUTO_REPLAN)
         )
+        #: Planner manual mode: "auto" | "permanent" | "until_tomorrow"
+        self.planner_manual_mode: str = "auto"
+        self.planner_manual_resume_at: str | None = None
         #: Per-instance write block, driven by the restored block_write switch.
         self.write_blocked: bool = False
         #: Charge control. An assumed curve is used until a measured file for
@@ -538,6 +541,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._plan = stored
             ss = stored.get("slot_schedule")
             self._slot_schedule = list(ss) if isinstance(ss, list) else []
+            mode = str(stored.get("planner_manual_mode") or "auto")
+            if mode in ("auto", "permanent", "until_tomorrow"):
+                self.planner_manual_mode = mode
+            self.planner_manual_resume_at = stored.get("planner_manual_resume_at")
+            if self.planner_manual_mode != "auto":
+                self.auto_replan_enabled = False
         self._publish(self.data)
 
     async def async_load_retries(self) -> None:
@@ -2793,6 +2802,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         history.insert(0, self._decision_snapshot(plan))
         del history[96:]
         self._slot_schedule = list(plan.slot_schedule or [])
+        now = dt.datetime.now(dt.UTC).astimezone()
+        rolling = self._rolling_windows_for_inverter(plan.windows, now)
         self._plan = {
             "windows": [window_to_dict(window) for window in plan.windows],
             "reasons": plan.reason_texts(),
@@ -2801,7 +2812,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "export_min_spread": plan.export_min_spread,
             "tomorrow": staged,
             "slot_schedule": self._slot_schedule,
-            "planned_at": dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds"),
+            "rolling_windows": [window_to_dict(w) for w in rolling],
+            "planner_manual_mode": self.planner_manual_mode,
+            "planner_manual_resume_at": self.planner_manual_resume_at,
+            "planned_at": now.isoformat(timespec="seconds"),
             "decision_history": history,
         }
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
@@ -2819,6 +2833,33 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             for item in staged
         ]
+
+    async def async_cycle_planner_manual_mode(self) -> str:
+        """Cycle planner mode: auto -> permanent -> until_tomorrow -> auto."""
+        order = ["auto", "permanent", "until_tomorrow"]
+        cur = self.planner_manual_mode if self.planner_manual_mode in order else "auto"
+        nxt = order[(order.index(cur) + 1) % len(order)]
+        self.planner_manual_mode = nxt
+        now = dt.datetime.now(dt.UTC).astimezone()
+        if nxt == "auto":
+            self.planner_manual_resume_at = None
+            self.auto_replan_enabled = True
+        elif nxt == "permanent":
+            self.planner_manual_resume_at = None
+            self.auto_replan_enabled = False
+        else:  # until_tomorrow
+            tomorrow = (now + dt.timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            self.planner_manual_resume_at = tomorrow.isoformat(timespec="seconds")
+            self.auto_replan_enabled = False
+        if self._plan is None:
+            self._plan = {}
+        self._plan["planner_manual_mode"] = nxt
+        self._plan["planner_manual_resume_at"] = self.planner_manual_resume_at
+        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._publish(self.data)
+        return nxt
 
     async def async_stage_tomorrow(
         self,
@@ -3337,6 +3378,23 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if self._apply_cell_guard():
             return None
+        now = dt.datetime.now(dt.UTC).astimezone()
+        if self.planner_manual_mode == "until_tomorrow" and self.planner_manual_resume_at:
+            try:
+                resume = dt.datetime.fromisoformat(str(self.planner_manual_resume_at))
+                if resume.tzinfo is None:
+                    resume = resume.replace(tzinfo=now.tzinfo)
+                if now >= resume:
+                    self.planner_manual_mode = "auto"
+                    self.planner_manual_resume_at = None
+                    self.auto_replan_enabled = True
+                    if self._plan is not None:
+                        self._plan["planner_manual_mode"] = "auto"
+                        self._plan["planner_manual_resume_at"] = None
+                        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+                        self._publish(self.data)
+            except Exception:
+                pass
         has_schedule = bool(self._slot_schedule)
         if not self.auto_replan_enabled and not force and not has_schedule:
             await self.async_recalculate_costs()
