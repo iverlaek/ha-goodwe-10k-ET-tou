@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.106";
+const CARD_VERSION = "2.107";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -801,7 +801,11 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="band" id="band-${key}"></div>
             <div class="bandcap" id="bandcap-${key}"></div>
             <div class="daycost" id="daycost-${key}"></div>
-            <div class="addrow"><button class="addbtn" id="add-${key}" type="button">+ Add scheme</button><div class="addmenu" id="addmenu-${key}"></div></div>
+            <div class="addrow">
+              <button class="addbtn" id="add-${key}" type="button">+ Add scheme</button>
+              ${key === "tomorrow" ? `<button class="addbtn copy-today" id="copy-today-${key}" type="button" style="display:none;margin-left:8px">Copy today to tomorrow</button>` : ""}
+              <div class="addmenu" id="addmenu-${key}"></div>
+            </div>
             <div class="rows" id="rows-${key}"></div>
           </div>`
             )
@@ -913,6 +917,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._wireAddMenu(key);
     }
     this._plan = "today";
+    root.querySelector("#copy-today-tomorrow")?.addEventListener("click", () =>
+      this._copyTodayToTomorrow()
+    );
 
     root.querySelector("#auto_recalc").addEventListener("click", () =>
       this._callService("switch", "toggle", {
@@ -1060,6 +1067,40 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._dirty = true;
     this._render();
     this._onEdit();
+  }
+
+  _copyTodayToTomorrow() {
+    const today = this._plans.today.segs || [];
+    const tomorrow = this._plans.tomorrow.segs || [];
+    const tomorrowDay = DAY_KEYS[(this._todayIdx + 1) % 7];
+    for (let i = 0; i < MAX_WINDOWS; i++) {
+      const src = today[i];
+      const dst = tomorrow[i] || this._blankSeg(i);
+      if (!tomorrow[i]) tomorrow[i] = dst;
+      if (src && src.enabled) {
+        dst.enabled = true;
+        dst.mode = src.mode;
+        dst.pct = src.pct;
+        dst.startHM = { ...src.startHM };
+        dst.stopHM = { ...src.stopHM };
+        dst.days = new Set([tomorrowDay]);
+        dst.dynamic = false;
+      } else {
+        dst.enabled = false;
+        dst.mode = "charge";
+        dst.pct = 100;
+        dst.startHM = { h: 0, m: 0 };
+        dst.stopHM = { h: 1, m: 0 };
+        dst.days = new Set();
+        dst.dynamic = false;
+      }
+    }
+    this._plans.tomorrow.segs = tomorrow;
+    this._withPlan("tomorrow", () => {
+      this._dirty = true;
+      this._render();
+      this._onEdit();
+    });
   }
 
   _makeRow(host, n, plan) {
@@ -2268,9 +2309,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         : this._t("autoRecalcOffTitle");
     }
     const mbtn = this.shadowRoot && this.shadowRoot.querySelector("#manual_mode");
+    const plan = this._state(this._entity("sensor", "plan"));
+    const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || "auto";
     if (mbtn) {
-      const plan = this._state(this._entity("sensor", "plan"));
-      const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || "auto";
       mbtn.classList.remove("auto", "permanent", "until_tomorrow");
       mbtn.classList.add(mode);
       if (mode === "permanent") {
@@ -2284,6 +2325,8 @@ class GoodweTouPlannerCard extends HTMLElement {
         mbtn.title = this._t("manualModeAuto");
       }
     }
+    const copyBtn = this.shadowRoot && this.shadowRoot.querySelector("#copy-today-tomorrow");
+    if (copyBtn) copyBtn.style.display = mode !== "auto" ? "" : "none";
     this._renderInverterQueue();
   }
 
