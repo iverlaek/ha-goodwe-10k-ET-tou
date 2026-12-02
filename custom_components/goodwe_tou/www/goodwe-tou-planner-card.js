@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.103";
+const CARD_VERSION = "2.104";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -841,6 +841,22 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="inverter-queue" id="inverterQueue"></div>
         <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
+        <div class="reason-modal" id="addSchemeModal">
+          <div class="reason-modal-box">
+            <label>Add scheme at <span id="addSchemeTime"></span></label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+              <label><input type="radio" name="addSchemeMode" value="charge" checked> Charge</label>
+              <label><input type="radio" name="addSchemeMode" value="discharge"> Discharge</label>
+              <label><input type="radio" name="addSchemeMode" value="pause"> Hold</label>
+              <label><input type="radio" name="addSchemeMode" value="general"> Self consumption</label>
+            </div>
+            <label>Duration (minutes) <input id="addSchemeDur" type="number" min="15" max="1440" step="15" value="60" style="width:90px"></label>
+            <div class="reason-modal-actions">
+              <button id="addSchemeCancel" type="button">${this._t("cancel")}</button>
+              <button id="addSchemeSave" class="primary" type="button">Add</button>
+            </div>
+          </div>
+        </div>
         <div class="reason-modal" id="reasonModal">
           <div class="reason-modal-box">
             <label for="reasonModalInput">${this._t("reason")}</label>
@@ -866,6 +882,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._reasonRowEl = root.querySelector("#reasonRow");
     this._reasonModalEl = root.querySelector("#reasonModal");
     this._reasonModalInputEl = root.querySelector("#reasonModalInput");
+    this._addSchemeModalEl = root.querySelector("#addSchemeModal");
+    this._addSchemeTimeEl = root.querySelector("#addSchemeTime");
+    this._addSchemeDurEl = root.querySelector("#addSchemeDur");
     this._reasonsEl = root.querySelector("#reasons");
     this._errorEl = root.querySelector("#error");
 
@@ -926,6 +945,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#reasonSave").addEventListener("click", () =>
       this._saveReasonModal()
     );
+    root.querySelector("#addSchemeCancel").addEventListener("click", () =>
+      this._closeAddSchemeModal()
+    );
+    root.querySelector("#addSchemeSave").addEventListener("click", () =>
+      this._saveAddSchemeModal()
+    );
 
     // The plan's own spread is only a fallback for an older integration.
     const planState = this._state(this._entity("sensor", "plan"));
@@ -955,6 +980,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       );
       plot.addEventListener("touchend", () =>
         this._withPlan(key, () => this._onPriceLeave())
+      );
+      plot.addEventListener("click", (event) =>
+        this._withPlan(key, () => this._onPriceClick(event))
       );
     }
 
@@ -987,30 +1015,45 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _addScheme(mode) {
+    const pending = this._plans[this._plan] && this._plans[this._plan].pendingStartMin;
+    const dur = Number.isFinite(pending) ? 60 : this._slot;
+    const start = Number.isFinite(pending) ? pending : null;
+    this._addSchemeAt(mode, start, dur);
+  }
+
+  _addSchemeAt(mode, startMin, durationMin) {
     const idx = this._segs.findIndex((s) => !s.enabled);
     if (idx === -1) { this._showError("No free schedule slot"); return; }
-    const seg = this._segs[idx];
-    seg.enabled = true;
-    seg.mode = mode || "charge";
-    seg.pct = seg.mode === "pause" ? 1 : seg.mode === "general" ? 0 : 100;
     const key = this._selectedKey();
-    seg.days = new Set([key]);
-    const pending = this._plans[this._plan] && this._plans[this._plan].pendingStartMin;
     let start;
-    if (Number.isFinite(pending)) {
-      start = clamp(pending, 0, DAY_MINUTES - this._slot);
+    if (Number.isFinite(startMin)) {
+      start = clamp(startMin, 0, DAY_MINUTES - this._slot);
     } else {
       let lastStop = 0;
       for (let j = 0; j < this._segs.length; j++) {
-        if (j === idx) continue;
         const other = this._segs[j];
         if (!other.enabled || !other.days.has(key)) continue;
         lastStop = Math.max(lastStop, minutesOf(other.stopHM));
       }
       start = clamp(lastStop, 0, DAY_MINUTES - this._slot);
     }
-    const dur = Number.isFinite(pending) ? 60 : this._slot;
-    const stop = clamp(start + dur, start + this._slot, DAY_MINUTES);
+    const stop = clamp(start + clamp(durationMin || this._slot, this._slot, DAY_MINUTES), start + this._slot, DAY_MINUTES);
+    // prevent overlap with existing enabled windows on this day
+    for (let j = 0; j < this._segs.length; j++) {
+      const other = this._segs[j];
+      if (!other.enabled || !other.days.has(key)) continue;
+      const os = minutesOf(other.startHM);
+      const oe = minutesOf(other.stopHM);
+      if (start < oe && os < stop) {
+        this._showError(`Overlaps window ${j + 1} (${fmtHM(other.startHM)}-${fmtHM(other.stopHM)})`);
+        return;
+      }
+    }
+    const seg = this._segs[idx];
+    seg.enabled = true;
+    seg.mode = mode || "charge";
+    seg.pct = seg.mode === "pause" ? 1 : seg.mode === "general" ? 0 : 100;
+    seg.days = new Set([key]);
     seg.startHM = timeOf(start);
     seg.stopHM = timeOf(stop);
     if (this._plans[this._plan]) this._plans[this._plan].pendingStartMin = null;
@@ -1736,6 +1779,16 @@ class GoodweTouPlannerCard extends HTMLElement {
   _onPriceLeave() {
     this._priceHoverPos = null;
     this._hidePriceHover();
+  }
+
+  _onPriceClick(event) {
+    const plot = this._plotEl;
+    if (!plot || !event) return;
+    const rect = plot.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+    const minutes = Math.round((ratio * DAY_MINUTES) / this._slot) * this._slot;
+    this._openAddSchemeModal(this._plan, clamp(minutes, 0, DAY_MINUTES - this._slot));
   }
 
   _clearPriceHover() {
@@ -2701,6 +2754,28 @@ class GoodweTouPlannerCard extends HTMLElement {
     } catch (err) {
       this._showError(err);
     }
+  }
+
+  _openAddSchemeModal(planKey, startMin) {
+    if (!this._addSchemeModalEl) return;
+    this._addSchemePending = { planKey, startMin };
+    if (this._addSchemeTimeEl) this._addSchemeTimeEl.textContent = fmtHM(timeOf(startMin));
+    if (this._addSchemeDurEl) this._addSchemeDurEl.value = "60";
+    this._addSchemeModalEl.classList.add("show");
+  }
+
+  _closeAddSchemeModal() {
+    this._addSchemePending = null;
+    if (this._addSchemeModalEl) this._addSchemeModalEl.classList.remove("show");
+  }
+
+  _saveAddSchemeModal() {
+    const pending = this._addSchemePending;
+    if (!pending) return;
+    const mode = (this.shadowRoot.querySelector('input[name="addSchemeMode"]:checked') || {}).value || "charge";
+    const dur = clamp(Math.round(Number(this._addSchemeDurEl && this._addSchemeDurEl.value) / this._slot) * this._slot, this._slot, DAY_MINUTES);
+    this._closeAddSchemeModal();
+    this._withPlan(pending.planKey, () => this._addSchemeAt(mode, pending.startMin, dur));
   }
 
   _applyChecks(text) {
