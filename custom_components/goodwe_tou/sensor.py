@@ -175,6 +175,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "export_min_spread": plan.get("export_min_spread"),
             "planned_at": plan.get("planned_at"),
             "decision_history": plan.get("decision_history", [])[:5],
+            "slot_schedule": plan.get("slot_schedule", []),
         }
 
 

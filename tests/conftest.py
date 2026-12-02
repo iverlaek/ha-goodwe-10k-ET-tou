@@ -47,3 +47,10 @@ if _HAS_HA_TESTS:  # pragma: no cover - depends on the test environment
     def auto_enable_custom_integrations(enable_custom_integrations):
         """Enable loading of custom integrations in every test."""
         yield
+
+    @pytest.fixture(autouse=True)
+    def _fast_store_delay(monkeypatch):
+        """Don't wait 30s for inverter storage in tests."""
+        monkeypatch.setattr(
+            "custom_components.goodwe_tou.coordinator._STORE_DELAY", 0
+        )

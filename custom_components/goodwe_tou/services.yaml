@@ -338,6 +338,19 @@ calculate_cheapest_hours:
           max: 1
           step: 0.01
 
+set_slot_schedule:
+  name: Set slot schedule
+  description: >-
+    Store a 15-minute slot schedule programmed from the planner UI. Each slot
+    has time (ISO), mode (charge/discharge/off) and power (0-100).
+  fields:
+    slots:
+      name: Slots
+      description: List of 15-minute slots.
+      required: true
+      selector:
+        object:
+
 set_windows:
   name: Set windows
   description: >-

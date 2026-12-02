@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.80";
+const CARD_VERSION = "2.81";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -296,7 +296,7 @@ const STYLES = `
   :host { display: block; }
   ha-card { position: relative; padding: 16px; }
   .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); }
+  .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); user-select: text; -webkit-user-select: text; cursor: text; }
   .modes { display: flex; gap: 6px; }
   .modebtn { font: inherit; font-size: .78rem; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   .modebtn.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
@@ -346,16 +346,12 @@ const STYLES = `
   ha-card.with-axis .band,
   ha-card.with-axis .wtrack { margin-left: 38px; }
 
-  .band { position: relative; height: 16px; border-radius: 6px; background: var(--secondary-background-color); overflow: hidden; margin-bottom: 4px; }
-  .band .seg { position: absolute; top: 0; bottom: 0; }
-  .band .seg.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
-  .band .seg.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
-  .band .seg.pause { background: linear-gradient(180deg, #42a5f5, #1565c0); }
-  .band .tick { position: absolute; bottom: 0; height: 5px; width: 2px; opacity: .85; pointer-events: none; }
-  .band .tick.grid { background: #9c27b0; }
-  .band .tick.solar { background: #00c853; }
-  .band .tick.none { background: var(--disabled-color, #9e9e9e); opacity: .35; }
-  .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; }
+  .band { position: relative; height: 28px; border-radius: 6px; background: var(--secondary-background-color); overflow: hidden; margin-bottom: 4px; display:flex; cursor: pointer; user-select:none; }
+  .band .slot { flex:1 1 0; height:100%; border-right:1px solid rgba(255,255,255,0.04); box-sizing:border-box; }
+  .band .slot.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
+  .band .slot.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
+  .band .slot.off { background: transparent; }
+  .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
   .bandcap .nowmode { font-weight: 600; color: var(--primary-text-color); }
 
@@ -496,6 +492,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._forecastSocPoints = [];
     this._actualSocPoints = [];
     this._forecastSocAt = 0;
+    this._slotSchedule = [];
+    this._paintMode = null;
+    this._painting = false;
+    this._slotScheduleDirtyUntil = 0;
     this._order = [];
     this._orderKey = "";
     this._reasons = [];
@@ -577,6 +577,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._priceSig = priceSig;
       this._priceSlots = this._detectPrices();
     }
+    this._loadSlotSchedule();
     for (const key of ["today", "tomorrow"]) {
       this._plan = key;
       this._day = key === "today" ? this._todayIdx : (this._todayIdx + 1) % 7;
@@ -1010,6 +1011,21 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     seg.days = expandDays(window.days || "all");
     return seg;
+  }
+
+  _loadSlotSchedule() {
+    if (this._painting || Date.now() < this._slotScheduleDirtyUntil) return;
+    const state = this._state(this._entity("sensor", "plan"));
+    const sched = (state && state.attributes && state.attributes.slot_schedule) || [];
+    if (!Array.isArray(sched)) return;
+    // Normalize to UTC ISO for consistent matching
+    this._slotSchedule = sched.map((s) => {
+      try {
+        const t = new Date(s.time);
+        if (Number.isNaN(t.getTime())) return null;
+        return { time: t.toISOString(), mode: String(s.mode || "off"), power: Number(s.power || 0) };
+      } catch (_e) { return null; }
+    }).filter(Boolean);
   }
 
   _readWindows() {
@@ -1633,35 +1649,81 @@ class GoodweTouPlannerCard extends HTMLElement {
     return daylight && pvKw > 0.1 ? "solar" : "grid";
   }
 
+  _slotKey(dayStart, idx) {
+    const t = new Date(dayStart.getTime() + idx * 15 * 60000);
+    return t.toISOString();
+  }
+
+  _slotModeFor(dayStart, idx) {
+    const key = this._slotKey(dayStart, idx);
+    const found = (this._slotSchedule || []).find((s) => s.time === key);
+    return (found && found.mode) || "off";
+  }
+
+  _setSlotMode(dayStart, idx, mode) {
+    const key = this._slotKey(dayStart, idx);
+    const list = (this._slotSchedule || []).slice();
+    const i = list.findIndex((s) => s.time === key);
+    const entry = { time: key, mode, power: mode === "off" ? 0 : 100 };
+    if (i >= 0) list[i] = entry; else list.push(entry);
+    this._slotSchedule = list;
+  }
+
+  async _saveSlotSchedule() {
+    this._slotScheduleDirtyUntil = Date.now() + 8000;
+    try {
+      await this._callService("goodwe_tou", "set_slot_schedule", { slots: this._slotSchedule });
+    } catch (err) {
+      this._showError(err);
+    }
+  }
+
   _renderBand() {
     const host = this._bandEl;
     host.innerHTML = "";
-    for (let minute = 0; minute < DAY_MINUTES; minute += 15) {
-      const source = this._chargeSourceAt(minute);
-      const tick = document.createElement("div");
-      tick.className = `tick ${source}`;
-      tick.style.left = `${(minute / DAY_MINUTES) * 100}%`;
-      tick.title = `${fmtHM({ h: Math.floor(minute / 60), m: minute % 60 })} ${
-        source === "grid"
-          ? this._t("gridCharge")
-          : source === "solar"
-            ? this._t("solarCharge")
-            : this._t("noCharge")
-      }`;
-      host.appendChild(tick);
-    }
-    for (const i of this._activeDayIndices()) {
-      const seg = this._segs[i];
-      const from = minutesOf(seg.startHM);
-      const to = minutesOf(seg.stopHM);
+    const dayStart = this._dayStart();
+    const slots = [];
+    for (let i = 0; i < 96; i++) {
+      const mode = this._slotModeFor(dayStart, i);
       const el = document.createElement("div");
-      el.className = `seg ${seg.mode}`;
-      el.style.left = `${(from / DAY_MINUTES) * 100}%`;
-      el.style.width = `${Math.max(0.4, ((to - from) / DAY_MINUTES) * 100)}%`;
-      el.title =
-        `${i + 1}: ${this._modeText(seg.mode)} ` +
-        `${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}`;
+      el.className = `slot ${mode}`;
+      el.dataset.idx = String(i);
+      const t = new Date(dayStart.getTime() + i * 15 * 60000);
+      el.title = `${hm(t)} ${mode}`;
       host.appendChild(el);
+      slots.push(el);
+    }
+    if (!host._wired) {
+      host._wired = true;
+      host.addEventListener("pointerdown", (e) => {
+        const slot = e.target.closest(".slot");
+        if (!slot) return;
+        e.preventDefault();
+        const idx = Number(slot.dataset.idx);
+        const cur = this._slotModeFor(this._dayStart(), idx);
+        const next = cur === "off" ? "charge" : cur === "charge" ? "discharge" : "off";
+        this._paintMode = next;
+        this._painting = true;
+        this._setSlotMode(this._dayStart(), idx, next);
+        slot.className = `slot ${next}`;
+        host.setPointerCapture(e.pointerId);
+      });
+      host.addEventListener("pointermove", (e) => {
+        if (!this._painting) return;
+        const slot = e.target.closest(".slot");
+        if (!slot) return;
+        const idx = Number(slot.dataset.idx);
+        this._setSlotMode(this._dayStart(), idx, this._paintMode);
+        slot.className = `slot ${this._paintMode}`;
+      });
+      const endPaint = async () => {
+        if (!this._painting) return;
+        this._painting = false;
+        await this._saveSlotSchedule();
+      };
+      host.addEventListener("pointerup", endPaint);
+      host.addEventListener("pointercancel", endPaint);
+      host.addEventListener("pointerleave", () => { /* keep painting if captured */ });
     }
     if (this._isToday()) {
       const now = document.createElement("div");
@@ -1670,12 +1732,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       host.appendChild(now);
     }
     this._bandcapEl.innerHTML =
-      `<span>${escapeHtml(this._t("greyGeneral"))} · ${escapeHtml(
-        this._t("markerLegend")
-      )}</span>` +
-      `<span class="nowmode">${escapeHtml(
-        this._t("nowPrefix") + this._nowModeText()
-      )}</span>`;
+      `<span>${escapeHtml(this._t("greyGeneral"))} · click=charge, 2x=discharge, 3x=eco · drag to paint</span>` +
+      `<span class="nowmode">${escapeHtml(this._t("nowPrefix") + this._nowModeText())}</span>`;
   }
 
   _renderRow(i) {

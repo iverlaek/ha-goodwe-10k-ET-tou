@@ -227,6 +227,8 @@ _READ_ATTEMPTS = 3
 #: older GoodWe Wi-Fi dongle is easily overloaded, so hammering it back-to-back
 #: only makes things worse; a short pause lets it recover.
 _RETRY_DELAY = 2.0
+#: Seconds to wait after a verified write so the inverter can store it.
+_STORE_DELAY = 30.0
 #: Sampling for the one-time battery power test. Short enough to keep a sweep
 #: manageable, long enough for the inverter's sluggish output to settle.
 _CALIBRATION_POLL_SECONDS = 1.0
@@ -1727,6 +1729,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             actual[EXPORT_LIMIT_REGISTER] = last["export_limit"]
             if all(actual.get(register) == value for register, value in mapping.items()):
                 self._publish(last)
+                if _STORE_DELAY:
+                    await asyncio.sleep(_STORE_DELAY)  # give inverter time to store data
                 return attempt
             last_error = None
             _LOGGER.warning(
@@ -3075,6 +3079,28 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return plan
 
+    async def async_set_slot_schedule(self, slots: list[dict[str, Any]]) -> None:
+        """Store a 15-min slot schedule programmed by the user/UI."""
+        cleaned: list[dict[str, Any]] = []
+        for s in slots or []:
+            if not isinstance(s, dict):
+                continue
+            t = str(s.get("time", ""))
+            mode = str(s.get("mode", "off"))
+            if mode not in ("charge", "discharge", "off"):
+                mode = "off"
+            try:
+                power = int(float(s.get("power", 0)))
+            except Exception:
+                power = 0
+            cleaned.append({"time": t, "mode": mode, "power": max(0, min(100, power))})
+        self._slot_schedule = cleaned
+        if self._plan is None:
+            self._plan = {}
+        self._plan["slot_schedule"] = list(self._slot_schedule)
+        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._publish(self.data)
+
     # -- quarter-hour re-check ---------------------------------------------
 
     def _current_windows(self) -> list[TouWindow] | None:
@@ -3201,64 +3227,48 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._publish(self.data)
         return True
 
-    def _rolling_windows_from_schedule(self, now: dt.datetime) -> list[TouWindow] | None:
-        """Build up to 4 TOU windows from the 15-min slot schedule.
+    def _abc_windows_from_schedule(self, now: dt.datetime) -> list[TouWindow] | None:
+        """Build 3 TOU windows: A=previous, B=current, C=next 15-min slot.
 
-        Enables rolling execution: every 15-min recheck rewrites windows so
-        non-contiguous charge slots are honored despite the 4-window limit.
+        The 4th window is always off. Sent every 15 minutes so inverter
+        follows the programmed schedule.
         """
         sched = self._slot_schedule or []
         if not sched:
             return None
-        # Parse slots from now onward
-        slots = []
+        from .registers import mask_to_days
+        slot_min = 15
+        base = now.replace(second=0, microsecond=0)
+        base = base - dt.timedelta(minutes=base.minute % slot_min)
+        targets = [base - dt.timedelta(minutes=slot_min), base, base + dt.timedelta(minutes=slot_min)]
+        # index schedule by epoch minute for robust matching
+        by_min: dict[int, dict[str, Any]] = {}
         for entry in sched:
             try:
                 t = dt.datetime.fromisoformat(str(entry.get("time")))
                 if t.tzinfo is None:
                     t = t.replace(tzinfo=now.tzinfo)
-                if t < now - dt.timedelta(minutes=15):
-                    continue
-                slots.append((t, str(entry.get("mode", "off")), int(entry.get("power", 0))))
+                t = t.replace(second=0, microsecond=0)
+                by_min[int(t.timestamp() // 60)] = entry
             except Exception:
                 continue
-        if not slots:
-            return None
-        slots.sort(key=lambda x: x[0])
-        # Merge contiguous same-mode/power into runs
-        runs = []
-        cur = None
-        for t, mode, power in slots:
-            if mode == "off":
-                if cur:
-                    runs.append(cur)
-                    cur = None
-                continue
-            if cur and cur[0] == mode and cur[1] == power and t == cur[3]:
-                cur = (cur[0], cur[1], cur[2], t + dt.timedelta(minutes=15))
-            else:
-                if cur:
-                    runs.append(cur)
-                cur = (mode, power, t, t + dt.timedelta(minutes=15))
-        if cur:
-            runs.append(cur)
-        if not runs:
-            return [TouWindow(start=dt.time(0, 0), stop=dt.time(0, 0), mode="off", power=0, days="none")]
-        # Take first 4 runs covering nearest future
-        runs = runs[:4]
         windows: list[TouWindow] = []
-        for mode, power, start, stop in runs:
-            days = _i18n_day_label("en", start.date(), start.date())  # not right
-            # Use actual weekday
-            from .registers import days_to_mask, mask_to_days
-            mask = day_bit(start)
+        for t in targets:
+            entry = by_min.get(int(t.replace(second=0, microsecond=0).timestamp() // 60))
+            mode = str((entry or {}).get("mode", "off"))
+            power = int((entry or {}).get("power", 0))
+            if mode not in ("charge", "discharge"):
+                mode, power = "off", 0
+            stop = t + dt.timedelta(minutes=slot_min)
+            mask = day_bit(t)
             windows.append(TouWindow(
-                start=start.timetz().replace(tzinfo=None) if hasattr(start, 'timetz') else start.time(),
-                stop=stop.timetz().replace(tzinfo=None) if hasattr(stop, 'timetz') else stop.time(),
+                start=t.time().replace(tzinfo=None),
+                stop=stop.time().replace(tzinfo=None),
                 mode=mode,
                 power=max(0, min(100, power)),
                 days=mask_to_days(mask),
             ))
+        windows.append(TouWindow(start=dt.time(0, 0), stop=dt.time(0, 0), mode="off", power=0, days="none"))
         return windows
 
     async def async_recalculate_costs(self) -> Plan | None:
@@ -3289,7 +3299,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if self._apply_cell_guard():
             return None
-        if not self.auto_replan_enabled and not force:
+        has_schedule = bool(self._slot_schedule)
+        if not self.auto_replan_enabled and not force and not has_schedule:
             await self.async_recalculate_costs()
             return None
         now = dt.datetime.now(dt.UTC).astimezone()
@@ -3297,8 +3308,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # re-check must not replace the staged tomorrow plan at that moment.
         if now.hour == 23 and now.minute >= 59:
             return None
-        rolling = bool(self._slot_schedule)
-        if not force and not rolling and self._active_window() is not None:
+        has_schedule = bool(self._slot_schedule)
+        if not force and not has_schedule and self._active_window() is not None:
             _LOGGER.debug("Auto-replan skipped: a Time-of-Use window is running")
             return None
         current = self._current_windows()
@@ -3313,15 +3324,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Auto-replan skipped: %s", err)
             return None
 
-        # Rolling 15-min execution: apply schedule-derived windows so
-        # non-contiguous slots can be honored with only 4 TOU windows.
-        if rolling:
-            roll_windows = self._rolling_windows_from_schedule(now)
-            if roll_windows is not None:
-                plan.windows = roll_windows[:4]
+        # ABC 15-min execution: A=prev, B=current, C=next, D=off. Always send.
+        if has_schedule:
+            abc = self._abc_windows_from_schedule(now)
+            if abc is not None:
+                plan.windows = abc[:4]
 
         target = plan_registers(plan.windows)
-        if self._same_windows(current, target):
+        if not has_schedule and self._same_windows(current, target):
             self._remember_plan(plan)
             return None
 

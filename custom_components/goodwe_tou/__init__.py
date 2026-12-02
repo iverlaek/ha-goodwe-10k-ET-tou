@@ -93,6 +93,7 @@ SERVICE_GET_PROFILE = "get_profile"
 SERVICE_LOG_REASON = "log_reason"
 SERVICE_GET_DECISIONS = "get_decisions"
 SERVICE_RUN_CALIBRATION = "run_charge_calibration"
+SERVICE_SET_SLOT_SCHEDULE = "set_slot_schedule"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
 SERVICE_APPLY_SETTINGS = "apply_settings"
 SERVICE_REVERT_SETTINGS = "revert_settings"
@@ -213,6 +214,12 @@ SERVICE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_MAX_CHARGE_POWER): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=10)
         ),
+    }
+)
+
+SERVICE_SET_SLOT_SCHEDULE_SCHEMA = vol.Schema(
+    {
+        vol.Required("slots"): [dict],
     }
 )
 
@@ -573,6 +580,23 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_SET_WINDOWS,
             _handle_set_windows,
             schema=SERVICE_SET_WINDOWS_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_SLOT_SCHEDULE):
+
+        async def _handle_set_slot_schedule(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
+                return
+            for coordinator in coordinators:
+                await coordinator.async_set_slot_schedule(list(call.data.get("slots", [])))
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_SLOT_SCHEDULE,
+            _handle_set_slot_schedule,
+            schema=SERVICE_SET_SLOT_SCHEDULE_SCHEMA,
         )
 
     if not hass.services.has_service(DOMAIN, SERVICE_STAGE_TOMORROW):

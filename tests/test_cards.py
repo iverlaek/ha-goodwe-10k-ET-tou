@@ -236,7 +236,7 @@ def test_planner_card_labels_a_trickle_charge_as_pause() -> None:
     assert 'pause: "pauze"' in text
     assert 'pause: "pause"' in text
     assert "PAUSE_MAX_PCT = 2" in text
-    assert '.band .seg.pause {' in text
+    assert '.band .slot.charge {' in text
     assert 'button.mode.pause {' in text
     assert '-signed <= PAUSE_MAX_PCT ? "pause" : "charge"' in text
     assert '-power <= PAUSE_MAX_PCT ? "pause" : "charge"' in text
