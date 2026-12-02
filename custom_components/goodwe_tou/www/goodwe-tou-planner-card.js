@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.102";
+const CARD_VERSION = "2.103";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1338,16 +1338,15 @@ class GoodweTouPlannerCard extends HTMLElement {
     try {
       const data = { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0, max_soc: 100 };
       let wins = [];
-      if (this._optimized) {
+      try {
+        wins = this._currentBothWindows ? (this._currentBothWindows() || []) : [];
+      } catch (_e) {
+        wins = [];
+      }
+      if (!wins.length && this._optimized) {
         wins = (this._optimized.windows || []).concat(
           (this._optimized.tomorrow && this._optimized.tomorrow.windows) || []
         );
-      } else if (this._currentBothWindows) {
-        try {
-          wins = this._currentBothWindows() || [];
-        } catch (_e) {
-          wins = [];
-        }
       }
       if (wins.length) data.windows = wins;
       const response = await this._callServiceWithResponse(
@@ -2411,6 +2410,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     window.removeEventListener("pointerup", this._onPointerUp);
     window.removeEventListener("pointercancel", this._onPointerUp);
     if (drag && drag.plan === "tomorrow") this._stageTomorrow();
+    if (drag) {
+      this._forecastSocAt = 0;
+      void this._loadExpectedSoc();
+    }
   }
 
   // -- actions -----------------------------------------------------------
@@ -2462,6 +2465,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (!this._drag) this._stageTomorrow();
     } else {
       this._notifyCostCard();
+    }
+    if (!this._drag) {
+      this._forecastSocAt = 0;
+      void this._loadExpectedSoc();
     }
     this._renderCompare();
   }
@@ -2614,6 +2621,8 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._dirty = false;
         this._applyChecks("✓ ✓ ✓");
         this._setApplyStatus("OK");
+        this._forecastSocAt = 0;
+        void this._loadExpectedSoc();
         setTimeout(()=>this._setApplyStatus(""), 3000);
       })
       .catch((err) => {
