@@ -1163,6 +1163,7 @@ def build_plan(
             if not peaks:
                 continue
             first_peak_i = min(i for i, _ in peaks)
+            last_peak_i = max(i for i, _ in peaks)
             protect_target = 100.0
             _hold_set2 = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
             used_prot = set(charge_idx) | set(extra_charge_idx) | set(discharge_idx) | _hold_set2 | set(protective_charge_idx)
@@ -1173,7 +1174,12 @@ def build_plan(
                     f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); predicted SOC {soc_before:.0f}% already ≥100% before peak."
                 )
                 continue
-            cand2 = [(i, future[i]) for i in range(first_peak_i) if i not in used_prot]
+            peak_set = {i for i, _ in peaks}
+            cand2 = [
+                (i, future[i])
+                for i in range(last_peak_i)
+                if i not in used_prot and i not in peak_set and future[i].price <= threshold_p
+            ]
             cand2.sort(key=lambda x: x[1].price)
             added = 0
             for i, _ in cand2:
