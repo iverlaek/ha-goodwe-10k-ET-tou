@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.98";
+const CARD_VERSION = "2.99";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -362,6 +362,7 @@ const STYLES = `
   .band .slot.protective_charge { background: linear-gradient(180deg, #42a5f5, #1565c0); }
   .band .slot.off { background: transparent; }
   .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
+  .band .pending { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #ff9800; z-index: 3; pointer-events:none; }
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
   .bandcap .nowmode { font-weight: 600; color: var(--primary-text-color); }
   .daycost { font-size: .72rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
@@ -502,6 +503,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         priceGeom: null,
         priceHoverPos: null,
         priceUnit: "",
+        pendingStartMin: null,
       };
     }
     this._priceSlots = [];
@@ -969,17 +971,25 @@ class GoodweTouPlannerCard extends HTMLElement {
     seg.pct = seg.mode === "pause" ? 1 : seg.mode === "general" ? 0 : 100;
     const key = this._selectedKey();
     seg.days = new Set([key]);
-    let lastStop = 0;
-    for (let j = 0; j < this._segs.length; j++) {
-      if (j === idx) continue;
-      const other = this._segs[j];
-      if (!other.enabled || !other.days.has(key)) continue;
-      lastStop = Math.max(lastStop, minutesOf(other.stopHM));
+    const pending = this._plans[this._plan] && this._plans[this._plan].pendingStartMin;
+    let start;
+    if (Number.isFinite(pending)) {
+      start = clamp(pending, 0, DAY_MINUTES - this._slot);
+    } else {
+      let lastStop = 0;
+      for (let j = 0; j < this._segs.length; j++) {
+        if (j === idx) continue;
+        const other = this._segs[j];
+        if (!other.enabled || !other.days.has(key)) continue;
+        lastStop = Math.max(lastStop, minutesOf(other.stopHM));
+      }
+      start = clamp(lastStop, 0, DAY_MINUTES - this._slot);
     }
-    const start = clamp(lastStop, 0, DAY_MINUTES - this._slot);
-    const stop = clamp(start + (seg.mode === "general" ? this._slot : this._slot), start + this._slot, DAY_MINUTES);
+    const dur = Number.isFinite(pending) ? 60 : this._slot;
+    const stop = clamp(start + dur, start + this._slot, DAY_MINUTES);
     seg.startHM = timeOf(start);
     seg.stopHM = timeOf(stop);
+    if (this._plans[this._plan]) this._plans[this._plan].pendingStartMin = null;
     this._dirty = true;
     this._render();
     this._onEdit();
@@ -1888,34 +1898,10 @@ class GoodweTouPlannerCard extends HTMLElement {
           if (!slot) return;
           e.preventDefault();
           const idx = Number(slot.dataset.idx);
-          const cur = this._slotModeFor(this._dayStart(), idx);
-          const base = (cur === "extra_charge" || cur === "protective_charge") ? "charge" : cur;
-          const next = base === "off" ? "charge" : base === "charge" ? "discharge" : "off";
-          this._paintMode = next;
-          this._painting = true;
-          this._setSlotMode(this._dayStart(), idx, next);
-          slot.className = `slot ${next}`;
-          host.setPointerCapture(e.pointerId);
+          this._plans[planKey].pendingStartMin = idx * 15;
+          this._renderBand();
         });
       });
-      host.addEventListener("pointermove", (e) => {
-        if (!this._painting) return;
-        this._withPlan(planKey, () => {
-          const slot = e.target.closest(".slot");
-          if (!slot) return;
-          const idx = Number(slot.dataset.idx);
-          this._setSlotMode(this._dayStart(), idx, this._paintMode);
-          slot.className = `slot ${this._paintMode}`;
-        });
-      });
-      const endPaint = async () => {
-        if (!this._painting) return;
-        this._painting = false;
-        await this._withPlan(planKey, () => this._saveSlotSchedule());
-      };
-      host.addEventListener("pointerup", endPaint);
-      host.addEventListener("pointercancel", endPaint);
-      host.addEventListener("pointerleave", () => { /* keep painting if captured */ });
     }
     if (this._isToday()) {
       const now = document.createElement("div");
@@ -1923,8 +1909,15 @@ class GoodweTouPlannerCard extends HTMLElement {
       now.style.left = `${(this._nowMinutes() / DAY_MINUTES) * 100}%`;
       host.appendChild(now);
     }
+    const pending = this._plans[this._plan] && this._plans[this._plan].pendingStartMin;
+    if (Number.isFinite(pending)) {
+      const m = document.createElement("div");
+      m.className = "pending";
+      m.style.left = `${(pending / DAY_MINUTES) * 100}%`;
+      host.appendChild(m);
+    }
     this._bandcapEl.innerHTML =
-      `<span>${escapeHtml(this._t("greyGeneral"))} · click=charge, 2x=discharge, 3x=eco · drag to paint</span>` +
+      `<span>${escapeHtml("Click timeline to set start for new scheme, then + Add scheme")} </span>` +
       `<span class="nowmode">${escapeHtml(this._t("nowPrefix") + this._nowModeText())}</span>`;
   }
 
