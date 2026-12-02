@@ -1021,6 +1021,63 @@ def build_plan(
             else []
         )
 
+    # -- bulb discharge: price > 4x day min => reserve self-consumption, export rest
+    bulb_discharge_pct: dict[int, int] = {}
+    if capacity_kwh > 0 and discharge_power_kw > 0:
+        by_day_prices: dict[dt.date, list[tuple[int, PriceSlot]]] = {}
+        for i, s in enumerate(future):
+            by_day_prices.setdefault(s.time.date(), []).append((i, s))
+        for day, items in by_day_prices.items():
+            day_min = min(s.price for _, s in items)
+            if day_min <= 1e-12:
+                continue
+            bulb = [(i, s) for i, s in items if s.price > day_min * 4.0 + 1e-9]
+            if not bulb:
+                continue
+            bulb.sort(key=lambda x: x[0])
+            first_bulb = bulb[0][0]
+            last_bulb = bulb[-1][0]
+            # reserve house load through whole bulb (priority 1)
+            load_kwh = 0.0
+            for i in range(first_bulb, last_bulb + 1):
+                load_kwh += _slot_load_kwh(profile, standby_kw, future[i].time, slot_minutes)
+            # predicted SOC at first bulb
+            s_kwh = max(0.0, min(usable_kwh, soc_above_min))
+            hset = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
+            cset = set(charge_idx)
+            dset = set(discharge_idx)
+            for idx in range(max(0, first_bulb)):
+                slot = future[idx]
+                load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+                if idx in cset and s_kwh < usable_kwh - 1e-9:
+                    kw = max(0.0, charge_power_kw)
+                    if usable_kwh > 0:
+                        frac = max(0.0, min(1.0, s_kwh / usable_kwh))
+                        if frac >= 0.9:
+                            kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
+                    s_kwh = min(usable_kwh, s_kwh + kw * slot_hours * rte)
+                elif idx in hset:
+                    room = max(0.0, usable_kwh - s_kwh)
+                    drawn = min(max(0.0, hold_kw) * slot_hours, room / max(rte, 1e-9))
+                    s_kwh = min(usable_kwh, s_kwh + drawn * rte)
+                elif idx in dset:
+                    s_kwh = max(0.0, s_kwh - min(max(0.0, discharge_power_kw) * slot_hours, s_kwh))
+                else:
+                    s_kwh = max(0.0, s_kwh - min(load, s_kwh, max(0.0, discharge_power_kw) * slot_hours))
+            export_kwh = max(0.0, s_kwh - load_kwh)
+            # assign discharge: highest price gets 100% (capped 70), others load+20%
+            bulb_by_price = sorted(bulb, key=lambda x: x[1].price, reverse=True)
+            for rank, (i, s) in enumerate(bulb_by_price):
+                load_kw = _slot_load_kwh(profile, standby_kw, s.time, slot_minutes) / max(slot_hours, 1e-9)
+                base_pct = (load_kw / max(discharge_power_kw, 1e-9)) * 100.0 + 20.0
+                pct = 100.0 if rank == 0 else base_pct
+                pct = max(0.0, min(70.0, pct))
+                # cap by available export energy
+                if export_kwh <= 1e-9:
+                    pct = min(pct, (load_kw / max(discharge_power_kw, 1e-9)) * 100.0)
+                bulb_discharge_pct[i] = int(round(max(0.0, min(100.0, pct))))
+                export_kwh -= max(0.0, (pct / 100.0 * discharge_power_kw) - load_kw) * slot_hours
+
     # -- extra charge: fill before long expensive window if profitable -----
     extra_charge_idx: list[int] = []
     extra_charge_runs: list[tuple[int, int]] = []
@@ -1431,6 +1488,9 @@ def build_plan(
             )
         )
 
+    if bulb_discharge_pct:
+        notes.append("Bulb rule: price >4x day low => self-consumption through bulb, export extra at peak (100%/70% cap, others load+20%).")
+
     # Lead with a per-day overview so the plan as a whole names which day each
     # window runs on ("vandaag ... en morgen ..."), not just each window's own reason.
     overview = _plan_overview(planned, future, slot_minutes, now.date(), lang)
@@ -1459,7 +1519,9 @@ def build_plan(
         elif idx in charge_set:
             mode, pct = "charge", int(power_percent)
         elif idx in discharge_set:
-            mode, pct = "discharge", int(power_percent)
+            mode, pct = "discharge", int(bulb_discharge_pct.get(idx, power_percent))
+        elif idx in bulb_discharge_pct and bulb_discharge_pct[idx] > 0:
+            mode, pct = "discharge", int(bulb_discharge_pct[idx])
         else:
             mode, pct = "off", 0
         slot_schedule.append({
