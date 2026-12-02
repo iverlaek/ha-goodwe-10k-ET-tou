@@ -2044,12 +2044,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     days=str(item.get("days") or "all"),
                 )
             )
-        plan = plan_registers(plan)
-        after = dict(zip(WINDOWS, plan, strict=True))
+        now = dt.datetime.now(dt.UTC).astimezone()
+        physical = self._rolling_windows_for_inverter(plan, now)
+        after = dict(zip(WINDOWS, physical, strict=True))
         changes = window_changes(dict(self.data["windows"]), after)
         targets = [window_summary(number, after[number]) for number in WINDOWS]
         mapping = self._registers_for(after)
-        if all(window.power == 0 for window in plan):
+        if all(window.power == 0 for window in physical):
             # No active windows: let the battery cover the house in general
             # (self-consumption) mode instead of reserving it in ECO mode.
             mapping[WORK_MODE_REGISTER] = GENERAL_WORK_MODE
@@ -2970,7 +2971,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         standby_kw = self._standby_setting(overrides)
         target_soc = float(setting(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         min_soc = float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC))
-        max_soc = float(overrides.get("max_soc", 70))
+        max_soc = float(overrides.get("max_soc", DEFAULT_TARGET_SOC))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
         soc = self._float_state(soc_entity, target_soc)
@@ -3047,7 +3048,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if plan is None:
             plan = self._plan_cheapest_hours(overrides)
         self._remember_plan(plan)
-        after = dict(zip(WINDOWS, plan_registers(plan.windows), strict=True))
+        now = dt.datetime.now(dt.UTC).astimezone()
+        after = dict(zip(WINDOWS, self._rolling_windows_for_inverter(plan.windows, now), strict=True))
         changes = window_changes(dict(self.data["windows"]), after)
         targets = [window_summary(number, after[number]) for number in WINDOWS]
 
@@ -3155,7 +3157,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         slots: Sequence,
     ) -> str:
         """Explain why the freshly planned windows differ from the current ones."""
-        target = plan_registers(plan.windows)
+        now = dt.datetime.now(dt.UTC).astimezone()
+        target = self._rolling_windows_for_inverter(plan.windows, now)
         changed: list[str] = []
         for number, (old, new) in enumerate(
             zip(current, target, strict=True), start=1
@@ -3226,6 +3229,39 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._record("guard", result="error", reason=reason)
             self._publish(self.data)
         return True
+
+    def _rolling_windows_for_inverter(
+        self, windows: Sequence[TouWindow], now: dt.datetime, count: int = 3
+    ) -> list[TouWindow]:
+        """Select the next ``count`` active/upcoming windows for the 4-slot inverter.
+
+        Extra windows are rolled in as earlier ones finish. Slot 4 is always off.
+        """
+        if len(windows) <= len(WINDOWS):
+            return plan_registers(windows)
+        now_min = now.hour * 60 + now.minute
+        day_mask = day_bit(now)
+        upcoming: list[tuple[int, int, TouWindow]] = []
+        for idx, w in enumerate(windows):
+            if not w.enabled:
+                continue
+            start = w.start.hour * 60 + w.start.minute
+            stop = w.stop.hour * 60 + w.stop.minute
+            if stop <= start:
+                stop += 24 * 60
+            # Skip windows fully in the past for their applicable day
+            if (w.mask & day_mask) and stop <= now_min:
+                continue
+            # Prefer windows active now or upcoming today, then others
+            active_today = bool(w.mask & day_mask)
+            key0 = 0 if active_today else 1
+            key1 = start if active_today else start
+            upcoming.append((key0, key1, w))
+        upcoming.sort(key=lambda x: (x[0], x[1]))
+        selected = [w for _, _, w in upcoming[:count]]
+        while len(selected) < len(WINDOWS):
+            selected.append(TouWindow(start=dt.time(0, 0), stop=dt.time(0, 0), mode="off", power=0, days="none"))
+        return selected
 
     def _abc_windows_from_schedule(self, now: dt.datetime) -> list[TouWindow] | None:
         """Build 3 TOU windows: A=previous, B=current, C=next 15-min slot.
@@ -3332,7 +3368,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if abc is not None:
                 plan.windows = abc[:4]
 
-        target = plan_registers(plan.windows)
+        target = self._rolling_windows_for_inverter(plan.windows, now)
         if not has_schedule and self._same_windows(current, target):
             self._remember_plan(plan)
             return None

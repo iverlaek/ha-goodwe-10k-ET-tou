@@ -51,9 +51,9 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.95";
+const CARD_VERSION = "2.96";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
-const MAX_WINDOWS = 4;
+const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY_MINUTES = 1440;
 // Same defaults as the cost card; used only for the side-by-side estimate.
@@ -1226,7 +1226,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
     this._forecastSocAt = at;
     try {
-      const data = { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0, max_soc: 70 };
+      const data = { soc_entity: this._socEntity, min_soc: Number(this._minSoc) || 0, max_soc: 100 };
       let wins = [];
       if (this._optimized) {
         wins = (this._optimized.windows || []).concat(
@@ -2109,7 +2109,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!seg) return;
     seg.enabled = !seg.enabled;
     if (seg.enabled) {
-      if (!seg.days.size) seg.days = new Set([this._selectedKey()]);
+      const key = this._selectedKey();
+      if (!seg.days.size) seg.days = new Set([key]);
       // Default to current 15-min block on today tab when activating a blank row.
       if (this._plan === "today" && minutesOf(seg.startHM) === 0 && minutesOf(seg.stopHM) === 60) {
         const now = new Date();
@@ -2118,6 +2119,19 @@ class GoodweTouPlannerCard extends HTMLElement {
         const stop = clamp(start + this._slot, 0, 1439);
         seg.startHM = timeOf(start);
         seg.stopHM = timeOf(stop === start ? clamp(start + this._slot, start + this._slot, 1439) : stop);
+      } else if (minutesOf(seg.startHM) === 0 && minutesOf(seg.stopHM) === 60) {
+        // Place newly activated blank window after last active window on this day.
+        let lastStop = 0;
+        for (let j = 0; j < MAX_WINDOWS; j++) {
+          if (j === index) continue;
+          const other = this._segs[j];
+          if (!other.enabled || !other.days.has(key)) continue;
+          lastStop = Math.max(lastStop, minutesOf(other.stopHM));
+        }
+        const start = clamp(lastStop, 0, DAY_MINUTES - this._slot);
+        const stop = clamp(start + this._slot, start + this._slot, DAY_MINUTES);
+        seg.startHM = timeOf(start);
+        seg.stopHM = timeOf(stop);
       }
     }
     this._dirty = true;

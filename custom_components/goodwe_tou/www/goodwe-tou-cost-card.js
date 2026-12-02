@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "2.95";
+const CARD_VERSION = "2.96";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -66,7 +66,7 @@ const TARIFF_SUFFIXES = ["tariff_1", "tariff_2"];
 const BATTERY_POWER_DEFAULT = "sensor.battery_power";
 const GRID_POWER_DEFAULT = "sensor.meter_active_power_total";
 
-const MAX_WINDOWS = 4;
+const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 // The energy refresh is cheap enough to repeat, but there is no point in
