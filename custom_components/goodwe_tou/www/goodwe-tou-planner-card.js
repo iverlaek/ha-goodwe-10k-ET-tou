@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.96";
+const CARD_VERSION = "2.97";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -365,6 +365,15 @@ const STYLES = `
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
   .bandcap .nowmode { font-weight: 600; color: var(--primary-text-color); }
   .daycost { font-size: .72rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
+  .addrow { margin: 4px 0 8px; position: relative; }
+  .addbtn { font: inherit; font-size: .78rem; padding: 4px 10px; border-radius: 8px; border: 1px solid #2e7d32; background: #2e7d32; color: #fff; cursor: pointer; }
+  .addmenu { display: none; position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 4px; background: var(--card-background-color, #1e1e1e); border: 1px solid var(--divider-color); border-radius: 8px; padding: 6px; min-width: 220px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  .addmenu.show { display: flex; flex-direction: column; gap: 4px; }
+  .addmenu button { font: inherit; font-size: .75rem; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); cursor: pointer; text-align: left; }
+  .addmenu button.charge { border-color: #c62828; color: #ef5350; }
+  .addmenu button.discharge { border-color: #2e7d32; color: #66bb6a; }
+  .addmenu button.hold { border-color: #1565c0; color: #42a5f5; }
+  .addmenu button.eco { border-color: #757575; color: #bdbdbd; }
 
   .rows { display: flex; flex-direction: column; }
   .wrow { padding: 6px 0; border-top: 1px solid var(--divider-color); }
@@ -772,6 +781,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="band" id="band-${key}"></div>
             <div class="bandcap" id="bandcap-${key}"></div>
             <div class="daycost" id="daycost-${key}"></div>
+            <div class="addrow"><button class="addbtn" id="add-${key}" type="button">+ Add scheme</button><div class="addmenu" id="addmenu-${key}"></div></div>
             <div class="rows" id="rows-${key}"></div>
           </div>`
             )
@@ -854,10 +864,13 @@ class GoodweTouPlannerCard extends HTMLElement {
       plan.bandcapEl = root.querySelector(`#bandcap-${key}`);
       plan.daycostEl = root.querySelector(`#daycost-${key}`);
       plan.rowsEl = root.querySelector(`#rows-${key}`);
+      plan.addBtn = root.querySelector(`#add-${key}`);
+      plan.addMenu = root.querySelector(`#addmenu-${key}`);
       plan.rows = [];
       for (let n = 1; n <= MAX_WINDOWS; n++) {
         plan.rows.push(this._makeRow(plan.rowsEl, n, key));
       }
+      this._wireAddMenu(key);
     }
     this._plan = "today";
 
@@ -920,6 +933,56 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
 
     this._built = true;
+  }
+
+  _wireAddMenu(key) {
+    const plan = this._plans[key];
+    const btn = plan.addBtn;
+    const menu = plan.addMenu;
+    if (!btn || !menu) return;
+    menu.innerHTML = `
+      <button type="button" class="charge" data-mode="charge">Charging</button>
+      <button type="button" class="discharge" data-mode="discharge">Discharging</button>
+      <button type="button" class="hold" data-mode="pause">Hold charge (1% discharge)</button>
+      <button type="button" class="eco" data-mode="general">Self consumption mode</button>
+    `;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menu.classList.toggle("show");
+    });
+    menu.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-mode]");
+      if (!b) return;
+      menu.classList.remove("show");
+      this._withPlan(key, () => this._addScheme(b.dataset.mode));
+    });
+    menu.addEventListener("click", (e) => e.stopPropagation());
+    this.shadowRoot.addEventListener("click", () => menu.classList.remove("show"));
+  }
+
+  _addScheme(mode) {
+    const idx = this._segs.findIndex((s) => !s.enabled);
+    if (idx === -1) { this._showError("No free schedule slot"); return; }
+    const seg = this._segs[idx];
+    seg.enabled = true;
+    seg.mode = mode || "charge";
+    seg.pct = seg.mode === "pause" ? 1 : seg.mode === "general" ? 0 : 100;
+    const key = this._selectedKey();
+    seg.days = new Set([key]);
+    let lastStop = 0;
+    for (let j = 0; j < this._segs.length; j++) {
+      if (j === idx) continue;
+      const other = this._segs[j];
+      if (!other.enabled || !other.days.has(key)) continue;
+      lastStop = Math.max(lastStop, minutesOf(other.stopHM));
+    }
+    const start = clamp(lastStop, 0, DAY_MINUTES - this._slot);
+    const stop = clamp(start + (seg.mode === "general" ? this._slot : this._slot), start + this._slot, DAY_MINUTES);
+    seg.startHM = timeOf(start);
+    seg.stopHM = timeOf(stop);
+    this._dirty = true;
+    this._render();
+    this._onEdit();
   }
 
   _makeRow(host, n, plan) {
@@ -1867,6 +1930,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const applies = seg.days.has(this._selectedKey());
     const expired = this._isExpired(seg);
 
+    r.row.style.display = seg.enabled ? "" : "none";
     r.row.classList.toggle("off", !seg.enabled);
     r.row.classList.toggle("dim", seg.enabled && !applies);
     r.row.classList.toggle("expired", expired);
@@ -1936,11 +2000,23 @@ class GoodweTouPlannerCard extends HTMLElement {
         '<span class="handle right"></span>';
       r.track.appendChild(bar);
     }
+    const nLabel = i + 1;
     bar.className = `bar ${seg.mode}${expired ? " expired" : ""}`;
     bar.style.left = `${(from / DAY_MINUTES) * 100}%`;
     bar.style.width = `${Math.max(0.5, ((to - from) / DAY_MINUTES) * 100)}%`;
+    const reds = ["#ef5350","#e53935","#c62828","#b71c1c","#ff7043","#d32f2f","#ff5252","#ad1457"];
+    const greens = ["#66bb6a","#43a047","#2e7d32","#1b5e20","#81c784","#388e3c","#00c853","#558b2f"];
+    const blues = ["#42a5f5","#1e88e5","#1565c0","#0d47a1","#64b5f6","#1976d2","#0288d1","#0277bd"];
+    const greys = ["#9e9e9e","#757575","#616161","#424242","#bdbdbd","#8d8d8d","#a0a0a0","#707070"];
+    let bg = null;
+    if (seg.mode === "charge" || seg.mode === "extra_charge" || seg.mode === "protective_charge") bg = reds[i % reds.length];
+    else if (seg.mode === "discharge") bg = greens[i % greens.length];
+    else if (seg.mode === "pause") bg = blues[i % blues.length];
+    else if (seg.mode === "general") bg = greys[i % greys.length];
+    if (bg) bar.style.background = bg;
+    else bar.style.background = "";
     bar.querySelector(".blabel").textContent =
-      `${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}`;
+      `#${nLabel} ${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}`;
     r.empty.style.display = "none";
   }
 
