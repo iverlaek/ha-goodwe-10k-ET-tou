@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.84";
+const CARD_VERSION = "2.85";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -330,9 +330,10 @@ const STYLES = `
   .ruler .tick.major { top: 3px; opacity: 1; }
   .ruler .tlabel { position: absolute; top: 0; transform: translateX(-50%); font-size: .62rem; color: var(--secondary-text-color); }
 
-  .prices { position: relative; height: 128px; margin: 2px 0 6px; display: grid; grid-template-columns: 34px 1fr; gap: 4px; }
+  .prices { position: relative; height: 128px; margin: 2px 0 6px; display: grid; grid-template-columns: 34px 1fr 34px; gap: 4px; }
   .prices .yaxis { position: relative; }
   .prices .ylab { position: absolute; right: 2px; transform: translateY(50%); font-size: .62rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .prices .yaxis.right .ylab { right: auto; left: 2px; color: #4fc3f7; }
   .prices .plot { position: relative; border-radius: 6px; background: var(--card-background-color, var(--secondary-background-color)); overflow: hidden; }
   .prices .grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--divider-color); opacity: .45; }
   .prices .grid.zero { opacity: .9; background: var(--secondary-text-color); }
@@ -473,6 +474,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         pricesEl: null,
         axisEl: null,
         plotEl: null,
+        socAxisEl: null,
         tipEl: null,
         bandEl: null,
         bandcapEl: null,
@@ -753,6 +755,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="prices" id="prices-${key}">
               <div class="yaxis" id="yaxis-${key}"></div>
               <div class="plot" id="priceplot-${key}"></div>
+              <div class="yaxis right" id="yaxis-soc-${key}"></div>
               <div class="tooltip" id="ptip-${key}"></div>
             </div>
             <div class="band" id="band-${key}"></div>
@@ -833,6 +836,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       plan.pricesEl = root.querySelector(`#prices-${key}`);
       plan.axisEl = root.querySelector(`#yaxis-${key}`);
       plan.plotEl = root.querySelector(`#priceplot-${key}`);
+      plan.socAxisEl = root.querySelector(`#yaxis-soc-${key}`);
       plan.tipEl = root.querySelector(`#ptip-${key}`);
       plan.bandEl = root.querySelector(`#band-${key}`);
       plan.bandcapEl = root.querySelector(`#bandcap-${key}`);
@@ -1453,6 +1457,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const host = this._pricesEl;
     const plot = this._plotEl;
     const axis = this._axisEl;
+    const socAxis = this._socAxisEl;
     const dayStart = this._dayStart();
     const next = addDays(dayStart, 1);
     const visible = (this._priceSlots || []).filter(
@@ -1468,6 +1473,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._cardEl) this._cardEl.classList.add("with-axis");
     plot.innerHTML = "";
     axis.innerHTML = "";
+    if (socAxis) socAxis.innerHTML = "";
 
     const priceState = this._priceEntity ? this._state(this._priceEntity) : undefined;
     this._priceUnit =
@@ -1505,6 +1511,16 @@ class GoodweTouPlannerCard extends HTMLElement {
       grid.className = `grid${cents === 0 ? " zero" : ""}`;
       grid.style.bottom = `${bottom}%`;
       plot.appendChild(grid);
+    }
+
+    if (socAxis) {
+      for (const pct of [0, 25, 50, 75, 100]) {
+        const lab = document.createElement("div");
+        lab.className = "ylab";
+        lab.style.bottom = `${pct}%`;
+        lab.textContent = `${pct}%`;
+        socAxis.appendChild(lab);
+      }
     }
 
     for (const slot of visible) {
@@ -1574,6 +1590,33 @@ class GoodweTouPlannerCard extends HTMLElement {
     return "";
   }
 
+  _socAtMinutes(minutes) {
+    const dayStart = this._dayStart();
+    const next = addDays(dayStart, 1);
+    const now = this._now || new Date();
+    const actual = (this._actualSocPoints || []).filter(
+      (p) => p.t >= dayStart && p.t < next && p.t <= now
+    );
+    const pred = (this._forecastSocPoints || []).filter(
+      (p) => p.t >= dayStart && p.t < next && p.t >= now
+    );
+    const pts = actual.concat(pred).sort((a, b) => a.t - b.t);
+    if (!pts.length) return null;
+    const target = dayStart.getTime() + minutes * 60000;
+    if (target <= pts[0].t.getTime()) return pts[0].soc;
+    if (target >= pts[pts.length - 1].t.getTime()) return pts[pts.length - 1].soc;
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i].t.getTime() >= target) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const span = b.t.getTime() - a.t.getTime() || 1;
+        const r = (target - a.t.getTime()) / span;
+        return a.soc + (b.soc - a.soc) * r;
+      }
+    }
+    return pts[pts.length - 1].soc;
+  }
+
   // Snap the pointer to the nearest price slot and show its price.
   _updatePriceHover() {
     const geom = this._priceGeom;
@@ -1615,9 +1658,11 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     const mode = this._modeAtMinutes(m);
     const unit = this._priceUnit ? ` ${this._priceUnit}` : "";
+    const soc = this._socAtMinutes(m);
     tip.textContent =
       `${pad(best.t.getHours())}:${pad(best.t.getMinutes())}\n` +
       `${this._t("price")}  ${best.price.toFixed(3)}${unit}` +
+      (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +
       (mode ? `\n${mode}` : "");
 
     const cx = rect.left - box.left + xRatio * rect.width;
@@ -2475,6 +2520,7 @@ for (const field of [
   "pricesEl",
   "axisEl",
   "plotEl",
+  "socAxisEl",
   "tipEl",
   "bandEl",
   "bandcapEl",
