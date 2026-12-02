@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.99";
+const CARD_VERSION = "2.100";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -393,7 +393,7 @@ const STYLES = `
   button.mode.pause { background: #1565c0; border-color: #1565c0; color: #fff; }
   button.mode:disabled { cursor: default; }
   .pct { width: 50px; background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 4px; text-align: right; }
-  .wmeta input[type=time] { background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 3px; }
+  .wmeta input[type=time], .wmeta input.start, .wmeta input.stop { background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 3px; width: 52px; }
   .wmeta .dash { color: var(--secondary-text-color); }
   .spacer { flex: 1 1 auto; }
   .wtag { font-size: .7rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
@@ -1007,9 +1007,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         <button class="mode" type="button"></button>
         <input class="pct" type="number" min="1" max="100" step="5">
         <span class="pcpct">%</span>
-        <input class="start" type="time" step="900">
+        <input class="start" type="text" inputmode="numeric" placeholder="HH:MM" size="5">
         <span class="dash">&ndash;</span>
-        <input class="stop" type="time" step="900">
+        <input class="stop" type="text" inputmode="numeric" placeholder="HH:MM" size="5">
         <span class="spacer"></span>
         <span class="wtag"></span>
         <button class="toggle" type="button">${this._t("active")}</button>
