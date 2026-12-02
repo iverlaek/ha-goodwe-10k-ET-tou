@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.97";
+const CARD_VERSION = "2.98";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1881,32 +1881,37 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     if (!host._wired) {
       host._wired = true;
+      const planKey = this._plan;
       host.addEventListener("pointerdown", (e) => {
-        const slot = e.target.closest(".slot");
-        if (!slot) return;
-        e.preventDefault();
-        const idx = Number(slot.dataset.idx);
-        const cur = this._slotModeFor(this._dayStart(), idx);
-        const base = (cur === "extra_charge" || cur === "protective_charge") ? "charge" : cur;
-        const next = base === "off" ? "charge" : base === "charge" ? "discharge" : "off";
-        this._paintMode = next;
-        this._painting = true;
-        this._setSlotMode(this._dayStart(), idx, next);
-        slot.className = `slot ${next}`;
-        host.setPointerCapture(e.pointerId);
+        this._withPlan(planKey, () => {
+          const slot = e.target.closest(".slot");
+          if (!slot) return;
+          e.preventDefault();
+          const idx = Number(slot.dataset.idx);
+          const cur = this._slotModeFor(this._dayStart(), idx);
+          const base = (cur === "extra_charge" || cur === "protective_charge") ? "charge" : cur;
+          const next = base === "off" ? "charge" : base === "charge" ? "discharge" : "off";
+          this._paintMode = next;
+          this._painting = true;
+          this._setSlotMode(this._dayStart(), idx, next);
+          slot.className = `slot ${next}`;
+          host.setPointerCapture(e.pointerId);
+        });
       });
       host.addEventListener("pointermove", (e) => {
         if (!this._painting) return;
-        const slot = e.target.closest(".slot");
-        if (!slot) return;
-        const idx = Number(slot.dataset.idx);
-        this._setSlotMode(this._dayStart(), idx, this._paintMode);
-        slot.className = `slot ${this._paintMode}`;
+        this._withPlan(planKey, () => {
+          const slot = e.target.closest(".slot");
+          if (!slot) return;
+          const idx = Number(slot.dataset.idx);
+          this._setSlotMode(this._dayStart(), idx, this._paintMode);
+          slot.className = `slot ${this._paintMode}`;
+        });
       });
       const endPaint = async () => {
         if (!this._painting) return;
         this._painting = false;
-        await this._saveSlotSchedule();
+        await this._withPlan(planKey, () => this._saveSlotSchedule());
       };
       host.addEventListener("pointerup", endPaint);
       host.addEventListener("pointercancel", endPaint);
