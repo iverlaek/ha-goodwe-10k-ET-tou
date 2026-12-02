@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "2.94";
+const CARD_VERSION = "2.95";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.

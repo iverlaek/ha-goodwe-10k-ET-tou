@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.94";
+const CARD_VERSION = "2.95";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2243,10 +2243,12 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _onPointerUp() {
+    const drag = this._drag;
     this._drag = null;
     window.removeEventListener("pointermove", this._onPointerMove);
     window.removeEventListener("pointerup", this._onPointerUp);
     window.removeEventListener("pointercancel", this._onPointerUp);
+    if (drag && drag.plan === "tomorrow") this._stageTomorrow();
   }
 
   // -- actions -----------------------------------------------------------
@@ -2294,8 +2296,11 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _onEdit() {
-    if (this._plan === "tomorrow") this._stageTomorrow();
-    else this._notifyCostCard();
+    if (this._plan === "tomorrow") {
+      if (!this._drag) this._stageTomorrow();
+    } else {
+      this._notifyCostCard();
+    }
     this._renderCompare();
   }
 
