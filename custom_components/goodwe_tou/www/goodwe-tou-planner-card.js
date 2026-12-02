@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.105";
+const CARD_VERSION = "2.106";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1474,13 +1474,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     const remove = root && root.querySelector("#remove_schedule");
     if (remove) remove.disabled = blocked;
+    const planState = this._state(this._entity("sensor", "plan"));
+    const manualMode = (planState && planState.attributes && planState.attributes.planner_manual_mode) || "auto";
+    const isManual = manualMode !== "auto";
     const differs = !!this._differs;
     opt.style.display = this._optApplied && !differs ? "none" : "";
     opt.textContent = blocked
       ? "write is blocked"
       : this._t("applyOpt");
-    opt.classList.toggle("primary", differs && !blocked && !this._applying);
+    opt.classList.toggle("primary", !isManual && differs && !blocked && !this._applying);
     opt.disabled = blocked;
+    if (manual) manual.classList.toggle("primary", isManual && !blocked && !this._applying);
     const info = root && root.querySelector("#programmedInfo");
     if (info) {
       const show = !differs && !blocked;
@@ -2651,7 +2655,9 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _apply() {
-    const windows = this._collectWindows();
+    const todayWindows = this._withPlan("today", () => this._collectWindows());
+    const tomorrowWindows = this._withPlan("tomorrow", () => this._collectWindows());
+    const windows = todayWindows.concat(tomorrowWindows);
     const overlap = this._overlapError(windows);
     if (overlap) { this._showError(overlap); return; }
     const reason = this._reason.trim();
@@ -2663,13 +2669,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     const data = logged ? { windows, reason: logged } : { windows };
     this._applyChecks("");
     this._setApplyStatus("Schrijven naar omvormer...");
-    this._callService("goodwe_tou", "set_windows", data)
+    (tomorrowWindows.length ? this._callService("goodwe_tou", "stage_tomorrow", { windows: tomorrowWindows, reason: logged }) : Promise.resolve())
+      .then(() => this._callService("goodwe_tou", "set_windows", data))
       .then(async () => {
         this._setApplyStatus("Lezen van omvormer...");
         await this._callService("button", "press", {entity_id: this._entity("button", "read_from_inverter")});
-        if (this._currentWindows) {
-          this._currentWindows = windows.concat(this._currentWindows.slice(MAX_WINDOWS));
-        }
+        this._currentWindows = windows;
         this._dirty = false;
         this._applyChecks("✓ ✓ ✓");
         this._setApplyStatus("OK");
@@ -2690,6 +2695,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       (this._optimized && this._optimized.tomorrow && this._optimized.tomorrow.windows) ||
       [];
     const allWindows = windows.concat(tomorrowWindows);
+    if (!this._optimized) {
+      this._showError("No optimized schedule to apply. Calculate optimal prices first.");
+      return;
+    }
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
