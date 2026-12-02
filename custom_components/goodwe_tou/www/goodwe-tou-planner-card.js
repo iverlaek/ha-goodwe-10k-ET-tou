@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.82";
+const CARD_VERSION = "2.83";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1092,18 +1092,23 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _detectPrices() {
-    const state = this._priceEntity ? this._state(this._priceEntity) : undefined;
-    if (!state) return [];
-    const attributes = state.attributes || {};
-    let raw = [];
-    if (Array.isArray(attributes.prices) && attributes.prices.length) {
-      raw = attributes.prices;
-    } else {
-      raw = []
-        .concat(attributes.prices_today || [])
-        .concat(attributes.prices_tomorrow || [])
-        .concat(attributes.raw_today || [])
-        .concat(attributes.raw_tomorrow || []);
+    const tryEntity = (id) => {
+      const st = id ? this._state(id) : undefined;
+      if (!st) return [];
+      const a = st.attributes || {};
+      let r = [];
+      if (Array.isArray(a.prices) && a.prices.length) r = a.prices;
+      else r = [].concat(a.prices_today || [], a.prices_tomorrow || [], a.raw_today || [], a.raw_tomorrow || []);
+      return r;
+    };
+    let raw = tryEntity(this._priceEntity);
+    if (!raw.length) raw = tryEntity(`sensor.${this._prefix}_stroomprijzen`);
+    if (!raw.length) raw = tryEntity(`sensor.${this._prefix}_prices`);
+    if (!raw.length) {
+      // last resort: any sensor with prices attribute
+      const all = Object.values((this._hass && this._hass.states) || {});
+      const cand = all.find((s) => s.entity_id && s.entity_id.startsWith("sensor.") && Array.isArray(s.attributes?.prices) && s.attributes.prices.length);
+      if (cand) raw = cand.attributes.prices;
     }
     const slots = [];
     for (const item of raw) {
