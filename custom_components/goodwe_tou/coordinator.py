@@ -3257,6 +3257,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             entry = by_min.get(int(t.replace(second=0, microsecond=0).timestamp() // 60))
             mode = str((entry or {}).get("mode", "off"))
             power = int((entry or {}).get("power", 0))
+            if mode == "extra_charge":
+                mode = "charge"  # physical charge; label is UI-only
             if mode not in ("charge", "discharge"):
                 mode, power = "off", 0
             stop = t + dt.timedelta(minutes=slot_min)

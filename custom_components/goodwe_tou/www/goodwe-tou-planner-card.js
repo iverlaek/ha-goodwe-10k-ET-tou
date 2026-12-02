@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.81";
+const CARD_VERSION = "2.82";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -119,6 +119,7 @@ const LANGS = {
     hint: "sleep een balk om de tijd te wijzigen; vensters mogen elkaar niet overlappen.",
     charge: "laden",
     discharge: "ontladen",
+    extraCharge: "extra laden",
     pause: "pauze",
     selfConsumption: "zelfverbruik",
     generalMode: "algemene modus",
@@ -202,6 +203,7 @@ const LANGS = {
     hint: "drag a bar to change the time; windows may not overlap.",
     charge: "charge",
     discharge: "discharge",
+    extraCharge: "extra charge",
     pause: "pause",
     selfConsumption: "self consumption",
     generalMode: "general mode",
@@ -350,6 +352,7 @@ const STYLES = `
   .band .slot { flex:1 1 0; height:100%; border-right:1px solid rgba(255,255,255,0.04); box-sizing:border-box; }
   .band .slot.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .band .slot.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
+  .band .slot.extra_charge { background: linear-gradient(180deg, #ab47bc, #6a1b9a); }
   .band .slot.off { background: transparent; }
   .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
@@ -367,6 +370,7 @@ const STYLES = `
   button.mode { font: inherit; font-size: .72rem; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   button.mode.charge { background: #c62828; border-color: #c62828; color: #fff; }
   button.mode.discharge { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  button.mode.extra_charge { background: #6a1b9a; border-color: #6a1b9a; color: #fff; }
   button.mode.pause { background: #1565c0; border-color: #1565c0; color: #fff; }
   button.mode:disabled { cursor: default; }
   .pct { width: 50px; background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 4px; text-align: right; }
@@ -1465,9 +1469,12 @@ class GoodweTouPlannerCard extends HTMLElement {
       (priceState && priceState.attributes && priceState.attributes.unit_of_measurement) ||
       "";
 
-    // Absolute scale in euros, anchored on 0 so the left axis reads in whole
-    // cents (5, 10, 15, ... and -5 when prices go negative).
-    const prices = visible.map((slot) => slot.price);
+    // Shared scale across today+tomorrow so both panes are visually comparable.
+    const t0 = startOfDay(this._now || new Date());
+    const t2 = addDays(t0, 2);
+    const both = (this._priceSlots || []).filter((s) => s.t >= t0 && s.t < t2);
+    const scaleSlots = both.length ? both : visible;
+    const prices = scaleSlots.map((slot) => slot.price);
     const low = Math.min(...prices);
     const high = Math.max(...prices);
     const step = 0.05;
@@ -1617,6 +1624,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _modeText(mode) {
+    if (mode === "extra_charge") return this._t("extraCharge");
     const key = MODES.includes(mode) ? mode : "pause";
     return this._t(key === "general" ? "selfConsumption" : key);
   }
@@ -1701,7 +1709,8 @@ class GoodweTouPlannerCard extends HTMLElement {
         e.preventDefault();
         const idx = Number(slot.dataset.idx);
         const cur = this._slotModeFor(this._dayStart(), idx);
-        const next = cur === "off" ? "charge" : cur === "charge" ? "discharge" : "off";
+        const base = cur === "extra_charge" ? "charge" : cur;
+        const next = base === "off" ? "charge" : base === "charge" ? "discharge" : "off";
         this._paintMode = next;
         this._painting = true;
         this._setSlotMode(this._dayStart(), idx, next);

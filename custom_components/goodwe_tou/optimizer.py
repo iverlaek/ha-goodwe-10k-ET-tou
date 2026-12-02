@@ -1021,8 +1021,42 @@ def build_plan(
             else []
         )
 
+    # -- extra charge: fill before long expensive window if profitable -----
+    extra_charge_idx: list[int] = []
+    extra_charge_runs: list[tuple[int, int]] = []
+    if capacity_kwh > 0 and charge_windows > 0 and soc < target_soc:
+        _hold_set = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
+        used_all = set(charge_idx) | set(discharge_idx) | _hold_set
+        # look for expensive future peaks and see if earlier cheaper slots pay off
+        peak_indices = [i for i, _ in indexed if i not in used_all]
+        if peak_indices:
+            peak_price = max(future[i].price for i in peak_indices)
+            # candidate charge slots: not used, cheaper than peak after losses+cost
+            threshold = peak_price * rte - battery_cost_per_kwh
+            cand = [
+                (i, future[i])
+                for i in peak_indices
+                if future[i].price + 1e-9 < threshold and (peak_price - future[i].price) >= 0.08
+            ]
+            # only before highest-priced peak, within 8 hours
+            peak_i = max(peak_indices, key=lambda i: future[i].price)
+            cand = [(i, s) for i, s in cand if 0 < (peak_i - i) <= 32]
+            if cand:
+                needed_kwh = max(0.0, usable_kwh - len(charge_idx) * charge_power_kw * rte * slot_hours)
+                if needed_kwh > 0:
+                    n_extra = min(len(cand), max(1, math.ceil(needed_kwh / max(0.1, charge_power_kw * rte * slot_hours))), 8)
+                    picked = sorted(cand, key=lambda x: x[1].price)[:n_extra]
+                    extra_charge_idx = sorted(i for i, _ in picked if i not in set(discharge_idx))
+                    extra_charge_runs = _merge_runs(_group_runs(extra_charge_idx), max(1, charge_windows)) if extra_charge_idx else []
+                    if extra_charge_runs:
+                        extra_charge_note = f"Extra charge: {len(extra_charge_idx)} slots before peak {peak_price:.3f} to cover expensive window."
+    if 'extra_charge_note' not in locals():
+        extra_charge_note = None
+
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
+    if extra_charge_note:
+        notes.append(extra_charge_note)
     if skipped_charge:
         notes.append(
             translate(
@@ -1215,6 +1249,8 @@ def build_plan(
     planned: list[tuple[str, tuple[int, int], float, int]] = []
     for run in charge_runs:
         planned.append(("charge", run, charge_power_kw, power_percent))
+    for run in extra_charge_runs:
+        planned.append(("extra_charge", run, charge_power_kw, power_percent))
     if hold_run is not None:
         planned.append(
             ("hold", hold_run, hold_kw, DEFAULT_HOLD_WINDOW_PERCENT)
@@ -1229,7 +1265,7 @@ def build_plan(
         stats = _run_stats(run, future, slot_minutes, power_kw)
         # A hold is a physical charge window at a trickle; only the explanation
         # and the per-day overview call it "hold".
-        physical_mode = "charge" if mode == "hold" else mode
+        physical_mode = "charge" if mode in ("hold", "extra_charge") else mode
         first_number = len(windows) + 1
         for window in _run_to_windows(
             run, future, slot_minutes, physical_mode, percent
@@ -1250,6 +1286,11 @@ def build_plan(
                 percent=percent,
                 kwh=soc_above_min,
                 peak=peak,
+            )
+        elif mode == "extra_charge":
+            text = (
+                f"Extra charge {stats['minutes']} min at {stats['avg_price']:.3f} avg "
+                f"to cover expensive upcoming window."
             )
         elif mode == "charge":
             text = translate(
@@ -1307,6 +1348,7 @@ def build_plan(
     # 15-min slot schedule for rolling execution / diagnostics.
     charge_set = set(charge_idx)
     discharge_set = set(discharge_idx)
+    extra_set = set(extra_charge_idx)
     hold_set = set()
     if hold_run is not None:
         hold_set = set(range(hold_run[0], hold_run[1] + 1))
@@ -1314,6 +1356,8 @@ def build_plan(
     for idx, slot in enumerate(future):
         if idx in hold_set:
             mode, pct = "charge", int(DEFAULT_HOLD_WINDOW_PERCENT)
+        elif idx in extra_set:
+            mode, pct = "extra_charge", int(power_percent)
         elif idx in charge_set:
             mode, pct = "charge", int(power_percent)
         elif idx in discharge_set:
