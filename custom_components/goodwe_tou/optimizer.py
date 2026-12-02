@@ -1200,7 +1200,7 @@ def build_plan(
                     f"no available slots before peak to top to 100% (predicted SOC {soc_before:.0f}%)."
                 )
     protective_charge_idx = sorted(set(protective_charge_idx))
-    protective_charge_runs = _merge_runs(_group_runs(protective_charge_idx), max(1, charge_windows)) if protective_charge_idx else []
+    protective_charge_runs = _group_runs(protective_charge_idx) if protective_charge_idx else []
 
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
