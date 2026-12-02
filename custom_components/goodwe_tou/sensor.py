@@ -124,7 +124,12 @@ class TouCellVoltageSensor(GoodweTouEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"threshold": self.coordinator.min_cell_voltage_threshold}
+        return {
+            "threshold": self.coordinator.min_cell_voltage_threshold,
+            "max_cell_voltage": self.coordinator.data.get("max_cell_voltage"),
+            "cell_spread": self.coordinator.data.get("cell_spread"),
+            "spread_threshold": 200,
+        }
 
 
 class TouPlanSensor(GoodweTouEntity, SensorEntity):

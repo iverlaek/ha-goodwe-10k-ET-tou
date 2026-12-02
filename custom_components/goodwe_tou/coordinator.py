@@ -133,6 +133,7 @@ from .const import (
     DEFAULT_LOG_SIZE,
     DEFAULT_MANUAL_WINDOW,
     DEFAULT_MAX_CHARGE_KW,
+    DEFAULT_MAX_CELL_SPREAD,
     DEFAULT_MIN_CELL_VOLTAGE,
     DEFAULT_MIN_SOC,
     DEFAULT_PRICE_ENTITY,
@@ -403,6 +404,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "export_enabled": None,
             "export_limit": None,
             "min_cell_voltage": None,
+            "max_cell_voltage": None,
+            "cell_spread": None,
             "activity": [],
             "plan": None,
             "learned": None,
@@ -1613,14 +1616,20 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             cells = self._read_block(CELL_VOLTAGE_REGISTERS[0], 2)
             plausible = [value for value in cells if value > 0]
             cell_min = min(plausible) if plausible else None
+            cell_max = max(plausible) if plausible else None
+            cell_spread = (cell_max - cell_min) if (cell_min is not None and cell_max is not None) else None
         except GoodweError:
             cell_min = None
+            cell_max = None
+            cell_spread = None
         return {
             "windows": windows,
             "work_mode": work_mode,
             "export_enabled": export[0],
             "export_limit": export[1],
             "min_cell_voltage": cell_min,
+            "max_cell_voltage": cell_max,
+            "cell_spread": cell_spread,
         }
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -1635,6 +1644,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["trust"] = dict(self._trust)
         data["price_availability"] = self.price_availability()
         data["retries"] = self.retry_summary()
+        # Battery energy counters (derived); real guard is cell voltage/spread.
+        data["battery_charge_today"] = self._float_state("sensor.today_battery_charge", 0.0)
+        data["battery_discharge_today"] = self._float_state("sensor.today_battery_discharge", 0.0)
         return data
 
     async def _write(self, mapping: Mapping[int, int]) -> None:
@@ -2561,6 +2573,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         target_soc = float(setting(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         min_soc = float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC))
+        # Protect against emptying on expensive hours when near-empty.
+        cell_v = self.data.get("min_cell_voltage")
+        cell_spread = self.data.get("cell_spread")
+        soc_now = self._float_state(soc_entity, target_soc)
+        if (cell_v is not None and cell_v < 3150) or (cell_spread is not None and cell_spread >= 150 and (cell_v or 9999) < 3300) or soc_now <= 5:
+            min_soc = max(min_soc, target_soc)  # hold reserve, no discharge below current target
         pv_factor = float(setting(CONF_PV_FACTOR, DEFAULT_PV_FACTOR))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
         battery_cost_per_kwh = float(
@@ -3157,20 +3175,20 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return "\n\n".join(part for part in parts if part)
 
     def _cell_guard_reason(self) -> str | None:
-        """Why the automation must stop because a battery cell is (nearly) flat.
+        """Why automation must stop: LFP cell near empty or high cell spread.
 
-        The state of charge is unreliable, so the lowest cell voltage is the real
-        "the battery is empty" signal. When it trips, the automation stops and the
-        user is pointed at the SEMS/SolarGo app instead of the integration forcing
-        a charge.
+        LFP voltage is flat then drops steeply near 3.00V; a large max-min spread
+        near empty is also risky. Stop automation and alert user.
         """
         threshold = self._min_cell_voltage()
-        if threshold <= 0:
-            return None
         voltage = self.data.get("min_cell_voltage")
-        if voltage is None or voltage >= threshold:
-            return None
-        return self._t("log.guard", voltage=voltage, threshold=threshold)
+        spread = self.data.get("cell_spread")
+        max_spread = int(DEFAULT_MAX_CELL_SPREAD)
+        if voltage is not None and threshold > 0 and voltage < threshold:
+            return self._t("log.guard", voltage=voltage, threshold=threshold)
+        if spread is not None and max_spread > 0 and spread >= max_spread and voltage is not None and voltage < 3300:
+            return f"Battery cell spread {spread}mV (min {voltage}mV) is high; stopping automation"
+        return None
 
     def _apply_cell_guard(self) -> bool:
         """Stop the automation when the battery is too flat. Returns ``True``."""

@@ -212,7 +212,9 @@ DEFAULT_LOG_SIZE: Final = 1000
 MAX_LOG_SIZE: Final = 10000
 #: Minimum cell voltage (mV) that stops the automation. The state of charge is
 #: often unreliable, so a cell near empty is the real "battery is flat" signal.
-DEFAULT_MIN_CELL_VOLTAGE: Final = 3000
+DEFAULT_MIN_CELL_VOLTAGE: Final = 3020
+#: LFP cells drop steeply near empty; a large max-min spread is also a warning.
+DEFAULT_MAX_CELL_SPREAD: Final = 200
 #: Expose the Tibber day-ahead prices as a sensor (for the price card). Enabled by
 #: default; the sensor simply stays empty when the Tibber integration is absent.
 DEFAULT_TIBBER_PRICES: Final = True
