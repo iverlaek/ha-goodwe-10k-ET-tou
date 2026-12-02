@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.101";
+const CARD_VERSION = "2.102";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1113,21 +1113,22 @@ class GoodweTouPlannerCard extends HTMLElement {
     const seg = this._blankSeg(index);
     seg.startHM = parseHM(window.start || "00:00");
     seg.stopHM = parseHM(window.stop || "00:00");
-    if (minutesOf(seg.stopHM) <= minutesOf(seg.startHM)) seg.enabled = false;
+    seg.days = expandDays(window.days || "all");
     const power = Number(window.power) || 0;
-    if (power === 0 && seg.enabled && seg.days.size) {
-      seg.mode = "general";
-    }
+    const validTime = minutesOf(seg.stopHM) > minutesOf(seg.startHM);
     if (power < 0) {
       seg.mode = -power <= PAUSE_MAX_PCT ? "pause" : "charge";
       seg.pct = clamp(Math.round(-power), 1, 100);
-      seg.enabled = true;
+      seg.enabled = validTime && seg.days.size > 0;
     } else if (power > 0) {
       seg.mode = "discharge";
       seg.pct = clamp(Math.round(power), 1, 100);
+      seg.enabled = validTime && seg.days.size > 0;
+    } else if (validTime && seg.days.size > 0) {
+      seg.mode = "general";
+      seg.pct = 0;
       seg.enabled = true;
     }
-    seg.days = expandDays(window.days || "all");
     return seg;
   }
 
@@ -1147,6 +1148,18 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _readWindows() {
+    const planState = this._state(this._entity("sensor", "plan"));
+    const wins = planState && planState.attributes && Array.isArray(planState.attributes.windows)
+      ? planState.attributes.windows
+      : null;
+    const sig = JSON.stringify(wins || []);
+    if (wins && wins.length && sig !== this._todaySig) {
+      this._todaySig = sig;
+      this._segs = wins.map((w, i) => this._segFromWindow(w, i));
+      while (this._segs.length < MAX_WINDOWS) this._segs.push(this._blankSeg(this._segs.length));
+      return;
+    }
+    if (wins && wins.length) return;
     this._segs = [];
     for (let n = 1; n <= MAX_WINDOWS; n++) {
       this._segs.push(this._readWindow(n));
@@ -2615,6 +2628,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const tomorrowWindows =
       (this._optimized && this._optimized.tomorrow && this._optimized.tomorrow.windows) ||
       [];
+    const allWindows = windows.concat(tomorrowWindows);
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
@@ -2626,13 +2640,16 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._setApplyStatus(this._t("applying"));
     if (opt) { opt.classList.remove("primary"); opt.textContent = this._t("applying"); opt.disabled = true; }
     try {
-      await this._callService("goodwe_tou", "set_windows", { windows, reason: logged });
+      if (tomorrowWindows.length) {
+        await this._callService("goodwe_tou", "stage_tomorrow", { windows: tomorrowWindows, reason: logged });
+      }
+      await this._callService("goodwe_tou", "set_windows", { windows: allWindows, reason: logged });
       this._setApplyStatus(this._t("validating"));
       if (opt) opt.textContent = this._t("validating");
       await this._callService("button", "press", { entity_id: this._entity("button", "read_from_inverter") });
       this._withPlan("today", () => this._applyPlan(windows));
       this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
-      this._currentWindows = windows.concat(tomorrowWindows);
+      this._currentWindows = allWindows;
       this._differs = false;
       this._reason = "";
       this._dirty = false;

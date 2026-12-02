@@ -547,6 +547,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.planner_manual_resume_at = stored.get("planner_manual_resume_at")
             if self.planner_manual_mode != "auto":
                 self.auto_replan_enabled = False
+            try:
+                now = dt.datetime.now(dt.UTC).astimezone()
+                wins = self._windows_from_staged(stored.get("windows") or [])
+                tw = (stored.get("tomorrow") or {}).get("windows") or []
+                wins.extend(self._windows_from_staged(tw))
+                self._plan["rolling_windows"] = [window_to_dict(w) for w in self._rolling_windows_for_inverter(wins, now)]
+            except Exception:
+                pass
         self._publish(self.data)
 
     async def async_load_retries(self) -> None:
@@ -2072,6 +2080,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             reason=reason,
             plan=True,
         )
+        if self._plan is None:
+            self._plan = {}
+        tomorrow_bit = day_bit((now + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0))
+        today_bit = day_bit(now)
+        today_windows = [w for w in plan if w.mask & today_bit]
+        tomorrow_windows = [w for w in plan if w.mask & tomorrow_bit]
+        if tomorrow_windows:
+            self._plan["tomorrow"] = {
+                "windows": [window_to_dict(w) for w in tomorrow_windows],
+                "reasons": (self._plan.get("tomorrow") or {}).get("reasons", []),
+                "summary": reason or (self._plan.get("tomorrow") or {}).get("summary", ""),
+                "notes": (self._plan.get("tomorrow") or {}).get("notes", []),
+            }
+        self._plan["windows"] = [window_to_dict(w) for w in today_windows]
+        rolling_candidates = list(today_windows)
+        rolling_candidates.extend(tomorrow_windows)
+        self._plan["rolling_windows"] = [window_to_dict(w) for w in self._rolling_windows_for_inverter(rolling_candidates, now)]
+        self._plan["planned_at"] = now.isoformat(timespec="seconds")
+        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._publish(self.data)
 
     async def async_set_window_time(
         self, number: int, kind: str, value: dt.time
@@ -2803,7 +2831,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         del history[96:]
         self._slot_schedule = list(plan.slot_schedule or [])
         now = dt.datetime.now(dt.UTC).astimezone()
-        rolling = self._rolling_windows_for_inverter(plan.windows, now)
+        rolling_candidates = list(plan.windows)
+        if plan.tomorrow is not None:
+            rolling_candidates.extend(plan.tomorrow.windows)
+        rolling = self._rolling_windows_for_inverter(rolling_candidates, now)
         self._plan = {
             "windows": [window_to_dict(window) for window in plan.windows],
             "reasons": plan.reason_texts(),
