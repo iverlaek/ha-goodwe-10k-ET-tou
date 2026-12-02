@@ -1576,7 +1576,7 @@ async def test_setup_creates_a_cell_voltage_sensor(
     sensor = hass.states.get("sensor.goodwe_time_of_use_laagste_celspanning")
     assert sensor is not None
     assert sensor.state == "3215"
-    assert sensor.attributes["threshold"] == 3000
+    assert sensor.attributes["threshold"] == 3020
 
 
 @pytest.mark.asyncio

@@ -951,7 +951,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             best_eid = None
             best_days = len(day_temps_merged)
             skip_words = ("inverter", "battery", "radiator", "dewpoint", "module", "internal", "cpu", "gpu", "disk")
-            def _try_temp_eid(eid: str, cur: float | None) -> None:
+            def _try_temp_eid(eid: str, cur: float | None, *, known_stat: bool = False) -> None:
                 nonlocal best_days, best_eid, day_temps_merged
                 low = eid.lower()
                 if any(w in low for w in skip_words):
@@ -967,7 +967,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception as err:
                     _LOGGER.warning("Profile temp fallback day-count failed %s: %s", eid, err)
                     stat_days = 0
-                if stat_days <= best_days:
+                if stat_days <= best_days or known_stat:
                     # Imported hourly-only stats may have no daily rollup.
                     try:
                         t_res_h = recorder_stats.statistics_during_period(
@@ -990,7 +990,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             hourly_only = True
                     except Exception as err:
                         _LOGGER.warning("Profile temp fallback hour-count failed %s: %s", eid, err)
-                if stat_days <= best_days:
+                if stat_days <= best_days and not (known_stat and stat_days > 0):
                     return
                 _LOGGER.warning("Profile temp fallback fetch %s hourly_only=%s stat_days=%s", eid, hourly_only, stat_days)
                 tp = []
@@ -1037,7 +1037,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for eid in ("sensor.buiten_temperature_avg", "sensor.outside_temperature_avg", "sensor.openweathermap_temperature"):
                 if any(e == eid for e, _ in (temp_cands or [])):
                     continue
-                _try_temp_eid(eid, None)
+                _try_temp_eid(eid, None, known_stat=True)
             if best_eid:
                 temp_history_warning = f"used_fallback_temp:{best_eid}"
         if not day_temps_merged:
@@ -3186,7 +3186,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         max_spread = int(DEFAULT_MAX_CELL_SPREAD)
         if voltage is not None and threshold > 0 and voltage < threshold:
             return self._t("log.guard", voltage=voltage, threshold=threshold)
-        if spread is not None and max_spread > 0 and spread >= max_spread and voltage is not None and voltage < 3300:
+        if threshold > 0 and spread is not None and max_spread > 0 and spread >= max_spread and voltage is not None and voltage < 3300:
             return f"Battery cell spread {spread}mV (min {voltage}mV) is high; stopping automation"
         return None
 
@@ -3261,6 +3261,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ))
         return windows
 
+    async def async_recalculate_costs(self) -> Plan | None:
+        """Recompute plan/costs every 15 min without writing to inverter."""
+        try:
+            await self._async_refresh_tibber_prices()
+            plan = self._plan_cheapest_hours()
+            self._remember_plan(plan)
+            self._publish(self.data)
+            return plan
+        except Exception as err:
+            _LOGGER.debug("Cost recalculation skipped: %s", err)
+            return None
+
     async def async_auto_replan(self, *, force: bool = False) -> Plan | None:
         """Re-check the plan and apply it when it is no longer optimal.
 
@@ -3275,9 +3287,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         slid the window a quarter hour later on every re-check. ``force=True``
         overrides the pause *and* this guard (an explicit "replan now").
         """
-        if not self.auto_replan_enabled and not force:
-            return None
         if self._apply_cell_guard():
+            return None
+        if not self.auto_replan_enabled and not force:
+            await self.async_recalculate_costs()
             return None
         now = dt.datetime.now(dt.UTC).astimezone()
         # The dedicated 23:59 job owns the last write of the day; a quarter-hour

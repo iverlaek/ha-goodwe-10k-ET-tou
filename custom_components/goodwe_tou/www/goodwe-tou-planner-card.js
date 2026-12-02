@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.79";
+const CARD_VERSION = "2.80";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -493,6 +493,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._day = this._todayIdx;
     this._dayOffset = 0;
     this._expectedEndSoc = { today: null, tomorrow: null };
+    this._forecastSocPoints = [];
+    this._actualSocPoints = [];
     this._forecastSocAt = 0;
     this._order = [];
     this._orderKey = "";
@@ -1207,18 +1209,47 @@ class GoodweTouPlannerCard extends HTMLElement {
       endTomorrow.setDate(endTomorrow.getDate() + 1);
       let today = null;
       let tomorrow = null;
+      const points = [];
       for (const point of (response && response.points) || []) {
         const moment = new Date(point.time);
         const value = Number(point.soc);
         if (Number.isNaN(value)) continue;
+        points.push({ t: moment, soc: value });
         if (moment <= endToday) today = value;
         if (moment <= endTomorrow) tomorrow = value;
       }
       this._expectedEndSoc = { today, tomorrow };
+      this._forecastSocPoints = points;
+      try {
+        const socEntity = this._socEntity || "sensor.battery_state_of_charge";
+        const startToday = new Date(now);
+        startToday.setHours(0, 0, 0, 0);
+        const hist = await this._hass.callWS({
+          type: "history/history_during_period",
+          start_time: startToday.toISOString(),
+          end_time: now.toISOString(),
+          entity_ids: [socEntity],
+          minimal_response: true,
+          no_attributes: true,
+        });
+        const rows = (hist && hist[socEntity]) || [];
+        this._actualSocPoints = rows
+          .map((r) => ({ t: new Date(r.lu * 1000 || r.last_updated || r.lc * 1000), soc: Number(r.s) }))
+          .filter((r) => Number.isFinite(r.soc));
+      } catch (_e) {
+        this._actualSocPoints = this._actualSocPoints || [];
+      }
     } catch (err) {
       this._expectedEndSoc = { today: null, tomorrow: null };
+      this._forecastSocPoints = this._forecastSocPoints || [];
     }
     this._renderSoc();
+    const prev = this._plan;
+    for (const key of ["today", "tomorrow"]) {
+      this._plan = key;
+      this._renderPrices();
+    }
+    this._plan = prev;
   }
 
   _openLog() {
@@ -1332,6 +1363,67 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
   }
 
+  _renderSocOverlay(plot, dayStart, next) {
+    const now = this._now || new Date();
+    const actual = (this._actualSocPoints || []).filter((p) => p.t >= dayStart && p.t < next);
+    const forecast = (this._forecastSocPoints || []).filter((p) => p.t >= dayStart && p.t < next);
+    if (!actual.length && !forecast.length) return;
+    const w = plot.clientWidth || 600;
+    const h = plot.clientHeight || 120;
+    const toX = (t) => {
+      const m = t.getHours() * 60 + t.getMinutes() + t.getSeconds() / 60;
+      return (m / DAY_MINUTES) * w;
+    };
+    const toY = (soc) => h - (Math.max(0, Math.min(100, soc)) / 100) * h;
+    const makePath = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${toX(p.t).toFixed(1)} ${toY(p.soc).toFixed(1)}`).join(" ");
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:visible";
+
+    // Actual SOC (solid)
+    const actualPts = actual.filter((p) => p.t <= now);
+    if (actualPts.length > 1) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", makePath(actualPts));
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "#4fc3f7");
+      path.setAttribute("stroke-width", "2");
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      svg.appendChild(path);
+    }
+    // Predicted SOC (dashed), continue from now
+    const predPts = forecast.filter((p) => p.t >= now);
+    if (predPts.length) {
+      // bridge from last actual to first predicted
+      const bridge = [];
+      if (actualPts.length) bridge.push(actualPts[actualPts.length - 1]);
+      bridge.push(...predPts);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", makePath(bridge));
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "#4fc3f7");
+      path.setAttribute("stroke-width", "2");
+      path.setAttribute("stroke-dasharray", "5 4");
+      path.setAttribute("opacity", "0.85");
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      svg.appendChild(path);
+    }
+    // Label
+    const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    lbl.setAttribute("x", "4");
+    lbl.setAttribute("y", "10");
+    lbl.setAttribute("font-size", "9");
+    lbl.setAttribute("fill", "#4fc3f7");
+    lbl.textContent = "SOC %";
+    svg.appendChild(lbl);
+
+    plot.appendChild(svg);
+  }
+
   _renderPrices() {
     const host = this._pricesEl;
     const plot = this._plotEl;
@@ -1399,6 +1491,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}`;
       plot.appendChild(bar);
     }
+
+    // SOC overlay: actual (past) + predicted (future) as a line on 0-100%.
+    this._renderSocOverlay(plot, dayStart, next);
 
     // Crosshair + dot for the hover readout, drawn on top of the bars.
     this._crossEl = document.createElement("div");

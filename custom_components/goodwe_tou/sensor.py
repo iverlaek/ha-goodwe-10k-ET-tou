@@ -129,6 +129,8 @@ class TouCellVoltageSensor(GoodweTouEntity, SensorEntity):
             "max_cell_voltage": self.coordinator.data.get("max_cell_voltage"),
             "cell_spread": self.coordinator.data.get("cell_spread"),
             "spread_threshold": 200,
+            "battery_charge_today_kwh": self.coordinator.data.get("battery_charge_today"),
+            "battery_discharge_today_kwh": self.coordinator.data.get("battery_discharge_today"),
         }
 
 
