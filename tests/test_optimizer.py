@@ -322,10 +322,10 @@ def test_build_plan_discharges_on_today_and_tomorrow():
     both days their own discharge window.
     """
     start = dt.datetime(2026, 11, 16, 0, 0)  # a Monday
-    prices = [0.05] * 192
+    prices = [0.17] * 192
     for day in (0, 96):  # an expensive block on both today and tomorrow
         for i in range(day + 68, day + 72):  # 17:00-18:00
-            prices[i] = 0.40
+            prices[i] = 0.425
     slots = _slots_from_prices(start, prices)
     now = start + dt.timedelta(hours=12)
     plan = optimizer.build_plan(
@@ -354,10 +354,10 @@ def test_build_plan_discharges_on_today_and_tomorrow():
 def test_plan_summary_names_the_day_of_each_window():
     """The plan leads with a per-day overview: "vandaag ... en morgen ..."."""
     start = dt.datetime(2026, 11, 16, 0, 0)  # a Monday
-    prices = [0.05] * 192
+    prices = [0.17] * 192
     for day in (0, 96):  # an expensive block on both today and tomorrow
         for i in range(day + 68, day + 72):  # 17:00-18:00
-            prices[i] = 0.40
+            prices[i] = 0.425
     slots = _slots_from_prices(start, prices)
     now = start + dt.timedelta(hours=12)
     plan = optimizer.build_plan(
@@ -378,10 +378,10 @@ def test_plan_summary_names_the_day_of_each_window():
 def test_plan_can_speak_english():
     """``build_plan(lang="en")`` produces English reasons, notes and summary."""
     start = dt.datetime(2026, 11, 16, 0, 0)  # a Monday
-    prices = [0.05] * 192
+    prices = [0.17] * 192
     for day in (0, 96):  # an expensive block on both today and tomorrow
         for i in range(day + 68, day + 72):  # 17:00-18:00
-            prices[i] = 0.40
+            prices[i] = 0.425
     slots = _slots_from_prices(start, prices)
     now = start + dt.timedelta(hours=12)
     plan = optimizer.build_plan(

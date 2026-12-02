@@ -1059,10 +1059,39 @@ def build_plan(
     if 'extra_charge_note' not in locals():
         extra_charge_note = None
 
-    # Protective charge: price spike > 2.5x avg of 24 lowest of day -> charge to >=95%.
+    # Protective charge: price spike > 2.5x avg of 24 lowest of day -> top to 100%.
     protective_note = None
     protective_charge_idx: list[int] = []
     if capacity_kwh > 0 and charge_windows > 0:
+        def _soc_before_peak(end_i: int, extra: set[int]) -> float:
+            s_kwh = max(0.0, min(usable_kwh, soc_above_min))
+            hset = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
+            cset = set(charge_idx) | set(extra_charge_idx) | set(extra)
+            dset = set(discharge_idx)
+            for idx in range(max(0, end_i)):
+                slot = future[idx]
+                load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+                if idx in cset and s_kwh < usable_kwh - 1e-9:
+                    kw = max(0.0, charge_power_kw)
+                    if usable_kwh > 0:
+                        frac = max(0.0, min(1.0, s_kwh / usable_kwh))
+                        if frac >= 0.9:
+                            kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
+                    s_kwh = min(usable_kwh, s_kwh + kw * slot_hours * rte)
+                    s_kwh = max(0.0, s_kwh - min(load, s_kwh, max(0.0, discharge_power_kw) * slot_hours) * 0.0)  # load covered by grid in charge
+                elif idx in hset:
+                    room = max(0.0, usable_kwh - s_kwh)
+                    drawn = min(max(0.0, hold_kw) * slot_hours, room / max(rte, 1e-9))
+                    s_kwh = min(usable_kwh, s_kwh + drawn * rte)
+                elif idx in dset:
+                    discharge = min(max(0.0, discharge_power_kw) * slot_hours, s_kwh)
+                    s_kwh = max(0.0, s_kwh - discharge)
+                    # grid covers rest of load
+                else:
+                    discharge = min(load, s_kwh, max(0.0, discharge_power_kw) * slot_hours)
+                    s_kwh = max(0.0, s_kwh - discharge)
+            return min_soc + (s_kwh / capacity_kwh * 100.0) if capacity_kwh > 0 else min_soc
+
         by_day: dict[dt.date, list[tuple[int, float]]] = {}
         for i, s in enumerate(future):
             by_day.setdefault(s.time.date(), []).append((i, s.price))
@@ -1077,34 +1106,35 @@ def build_plan(
             if not peaks:
                 continue
             first_peak_i = min(i for i, _ in peaks)
-            needed_soc = 95.0
+            protect_target = 100.0
             _hold_set2 = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
-            used_prot = set(charge_idx) | set(extra_charge_idx) | set(discharge_idx) | _hold_set2
-            cur_soc_kwh = max(0.0, (soc - min_soc) / 100.0 * capacity_kwh)
-            target_kwh = max(0.0, (needed_soc - min_soc) / 100.0 * capacity_kwh)
-            planned_kwh_before = len([i for i in charge_idx if i < first_peak_i]) * charge_power_kw * rte * slot_hours
-            needed_kwh = max(0.0, target_kwh - cur_soc_kwh - planned_kwh_before)
-            if soc >= needed_soc:
+            used_prot = set(charge_idx) | set(extra_charge_idx) | set(discharge_idx) | _hold_set2 | set(protective_charge_idx)
+            soc_before = _soc_before_peak(first_peak_i, set(protective_charge_idx))
+            if soc_before >= protect_target - 1e-6:
                 protective_note = (
                     f"Protective charge rule triggered on {day:%Y-%m-%d} "
-                    f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); SOC already ≥95%."
+                    f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); predicted SOC {soc_before:.0f}% already ≥100% before peak."
                 )
-            elif needed_kwh > 0:
-                cand2 = [(i, future[i]) for i, _ in items if i < first_peak_i and i not in used_prot]
-                cand2.sort(key=lambda x: x[1].price)
-                n_need = min(len(cand2), math.ceil(needed_kwh / max(0.1, charge_power_kw * rte * slot_hours)))
-                for i, _ in cand2[:n_need]:
-                    protective_charge_idx.append(i)
-                if n_need > 0:
-                    protective_note = (
-                        f"Protective charge: price spike >2.5x avg of 24 lowest ({avg_low:.3f}) "
-                        f"on {day:%Y-%m-%d}; charging to ≥95% before expensive hours (blue slots)."
-                    )
+                continue
+            cand2 = [(i, future[i]) for i in range(first_peak_i) if i not in used_prot]
+            cand2.sort(key=lambda x: x[1].price)
+            added = 0
+            for i, _ in cand2:
+                protective_charge_idx.append(i)
+                added += 1
+                soc_before = _soc_before_peak(first_peak_i, set(protective_charge_idx))
+                if soc_before >= protect_target - 1e-6:
+                    break
+            if added > 0:
+                protective_note = (
+                    f"Protective charge: price spike >2.5x avg of 24 lowest ({avg_low:.3f}) "
+                    f"on {day:%Y-%m-%d}; topping to ≥100% before expensive hours (blue slots, predicted SOC {soc_before:.0f}%)."
+                )
             else:
                 protective_note = (
                     f"Protective charge rule triggered on {day:%Y-%m-%d} "
                     f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); "
-                    f"already enough charge planned to reach ≥95% before peak."
+                    f"no available slots before peak to top to 100% (predicted SOC {soc_before:.0f}%)."
                 )
     protective_charge_idx = sorted(set(protective_charge_idx))
     protective_charge_runs = _merge_runs(_group_runs(protective_charge_idx), max(1, charge_windows)) if protective_charge_idx else []
