@@ -270,11 +270,11 @@ def test_build_plan_explains_every_window():
     assert len(plan.reasons) == len(plan.windows)
     for reason in plan.reasons:
         assert reason.window >= 1
-        assert reason.mode in ("charge", "discharge", "extra_charge")
+        assert reason.mode in ("charge", "discharge", "extra_charge", "protective_charge")
         assert reason.text
     # Charging and discharging both carry a human readable explanation.
     modes = {reason.mode for reason in plan.reasons}
-    assert "charge" in modes or "extra_charge" in modes
+    assert "charge" in modes or "extra_charge" in modes or "protective_charge" in modes
     assert "discharge" in modes
     assert plan.summary
     # The log field shows each note as its own paragraph.

@@ -38,7 +38,7 @@ def test_soc_card_uses_reported_soc_and_full_gradient() -> None:
 def test_planner_shows_soc_bars_on_both_columns() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     assert 'soc-${key}' in text
-    assert 'expected soc for the battery at the end of the day' in text
+    assert 'expected soc for the battery at midnight (start of tomorrow)' in text
     assert 'SOC Now' in text
     assert 'expected SOC at midnight' in text
     assert '"forecast_soc"' in text

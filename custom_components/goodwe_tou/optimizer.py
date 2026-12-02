@@ -1059,8 +1059,60 @@ def build_plan(
     if 'extra_charge_note' not in locals():
         extra_charge_note = None
 
+    # Protective charge: price spike > 2.5x avg of 24 lowest of day -> charge to >=95%.
+    protective_note = None
+    protective_charge_idx: list[int] = []
+    if capacity_kwh > 0 and charge_windows > 0:
+        by_day: dict[dt.date, list[tuple[int, float]]] = {}
+        for i, s in enumerate(future):
+            by_day.setdefault(s.time.date(), []).append((i, s.price))
+        for day, items in by_day.items():
+            prices_day = sorted(p for _, p in items)
+            low_n = prices_day[:24] if len(prices_day) >= 24 else prices_day
+            avg_low = sum(low_n) / len(low_n) if low_n else 0.0
+            if avg_low <= 1e-12:
+                continue
+            threshold_p = avg_low * 2.5
+            peaks = [(i, p) for i, p in items if p > threshold_p]
+            if not peaks:
+                continue
+            first_peak_i = min(i for i, _ in peaks)
+            needed_soc = 95.0
+            _hold_set2 = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
+            used_prot = set(charge_idx) | set(extra_charge_idx) | set(discharge_idx) | _hold_set2
+            cur_soc_kwh = max(0.0, (soc - min_soc) / 100.0 * capacity_kwh)
+            target_kwh = max(0.0, (needed_soc - min_soc) / 100.0 * capacity_kwh)
+            planned_kwh_before = len([i for i in charge_idx if i < first_peak_i]) * charge_power_kw * rte * slot_hours
+            needed_kwh = max(0.0, target_kwh - cur_soc_kwh - planned_kwh_before)
+            if soc >= needed_soc:
+                protective_note = (
+                    f"Protective charge rule triggered on {day:%Y-%m-%d} "
+                    f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); SOC already ≥95%."
+                )
+            elif needed_kwh > 0:
+                cand2 = [(i, future[i]) for i, _ in items if i < first_peak_i and i not in used_prot]
+                cand2.sort(key=lambda x: x[1].price)
+                n_need = min(len(cand2), math.ceil(needed_kwh / max(0.1, charge_power_kw * rte * slot_hours)))
+                for i, _ in cand2[:n_need]:
+                    protective_charge_idx.append(i)
+                if n_need > 0:
+                    protective_note = (
+                        f"Protective charge: price spike >2.5x avg of 24 lowest ({avg_low:.3f}) "
+                        f"on {day:%Y-%m-%d}; charging to ≥95% before expensive hours (blue slots)."
+                    )
+            else:
+                protective_note = (
+                    f"Protective charge rule triggered on {day:%Y-%m-%d} "
+                    f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); "
+                    f"already enough charge planned to reach ≥95% before peak."
+                )
+    protective_charge_idx = sorted(set(protective_charge_idx))
+    protective_charge_runs = _merge_runs(_group_runs(protective_charge_idx), max(1, charge_windows)) if protective_charge_idx else []
+
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
+    if protective_note:
+        notes.append(protective_note)
     if extra_charge_note:
         notes.append(extra_charge_note)
     if skipped_charge:
@@ -1255,6 +1307,8 @@ def build_plan(
     planned: list[tuple[str, tuple[int, int], float, int]] = []
     for run in charge_runs:
         planned.append(("charge", run, charge_power_kw, power_percent))
+    for run in protective_charge_runs:
+        planned.append(("protective_charge", run, charge_power_kw, power_percent))
     for run in extra_charge_runs:
         planned.append(("extra_charge", run, charge_power_kw, power_percent))
     if hold_run is not None:
@@ -1271,7 +1325,7 @@ def build_plan(
         stats = _run_stats(run, future, slot_minutes, power_kw)
         # A hold is a physical charge window at a trickle; only the explanation
         # and the per-day overview call it "hold".
-        physical_mode = "charge" if mode in ("hold", "extra_charge") else mode
+        physical_mode = "charge" if mode in ("hold", "extra_charge", "protective_charge") else mode
         first_number = len(windows) + 1
         for window in _run_to_windows(
             run, future, slot_minutes, physical_mode, percent
@@ -1292,6 +1346,11 @@ def build_plan(
                 percent=percent,
                 kwh=soc_above_min,
                 peak=peak,
+            )
+        elif mode == "protective_charge":
+            text = (
+                f"Protective charge {stats['minutes']} min at {stats['avg_price']:.3f} avg "
+                f"to reach ≥95% before price spike (>2.5x avg of 24 lowest prices of day)."
             )
         elif mode == "extra_charge":
             text = (
@@ -1355,6 +1414,7 @@ def build_plan(
     charge_set = set(charge_idx)
     discharge_set = set(discharge_idx)
     extra_set = set(extra_charge_idx)
+    protective_set = set(protective_charge_idx)
     hold_set = set()
     if hold_run is not None:
         hold_set = set(range(hold_run[0], hold_run[1] + 1))
@@ -1362,6 +1422,8 @@ def build_plan(
     for idx, slot in enumerate(future):
         if idx in hold_set:
             mode, pct = "charge", int(DEFAULT_HOLD_WINDOW_PERCENT)
+        elif idx in protective_set:
+            mode, pct = "protective_charge", int(power_percent)
         elif idx in extra_set:
             mode, pct = "extra_charge", int(power_percent)
         elif idx in charge_set:

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.85";
+const CARD_VERSION = "2.86";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 4;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -316,6 +316,11 @@ const STYLES = `
   .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
   .soc { display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 8px; }
   .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+  .soc .btemp { display:flex; align-items:center; gap:2px; font-size:.72rem; color:var(--secondary-text-color); white-space:nowrap; }
+  .soc .btemp .ticon { --mdc-icon-size: 18px; color: var(--primary-text-color, #fff); }
+  .soc .btemp.cold .ticon { color: #42a5f5; }
+  .soc .btemp.hot .ticon { color: #ef5350; }
+  .soc .btemp .tvals { font-variant-numeric: tabular-nums; }
   .soc .label { font-size: .72rem; color: var(--secondary-text-color); white-space: nowrap; min-width: 150px; }
   .soc .pct { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; }
   .soc .track { position: relative; flex: 1; height: 16px; border-radius: 8px; overflow: hidden; background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); }
@@ -354,6 +359,7 @@ const STYLES = `
   .band .slot.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .band .slot.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
   .band .slot.extra_charge { background: linear-gradient(180deg, #ab47bc, #6a1b9a); }
+  .band .slot.protective_charge { background: linear-gradient(180deg, #42a5f5, #1565c0); }
   .band .slot.off { background: transparent; }
   .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
   .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
@@ -372,6 +378,7 @@ const STYLES = `
   button.mode.charge { background: #c62828; border-color: #c62828; color: #fff; }
   button.mode.discharge { background: #2e7d32; border-color: #2e7d32; color: #fff; }
   button.mode.extra_charge { background: #6a1b9a; border-color: #6a1b9a; color: #fff; }
+  button.mode.protective_charge { background: #1565c0; border-color: #1565c0; color: #fff; }
   button.mode.pause { background: #1565c0; border-color: #1565c0; color: #fff; }
   button.mode:disabled { cursor: default; }
   .pct { width: 50px; background: transparent; border: 1px solid var(--divider-color); border-radius: 6px; color: var(--primary-text-color); font: inherit; font-size: .74rem; padding: 1px 4px; text-align: right; }
@@ -743,7 +750,8 @@ class GoodweTouPlannerCard extends HTMLElement {
             .map(
               (key) => `
           <div class="plan ${key}">
-            <div class="soc" id="soc-${key}" title="${key === "tomorrow" ? "expected soc for the battery at the end of the day" : ""}">
+            <div class="soc" id="soc-${key}" title="${key === "tomorrow" ? "expected soc for the battery at midnight (start of tomorrow)" : ""}">
+              <span class="btemp" id="btemp-${key}"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
               <ha-icon icon="mdi:battery"></ha-icon>
               <span class="label">${key === "today" ? "SOC Now" : "expected SOC at midnight"}</span>
               <span class="pct"></span>
@@ -1331,7 +1339,40 @@ class GoodweTouPlannerCard extends HTMLElement {
     const current = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
     const expected = this._expectedEndSoc || {};
     this._paintSoc(this._plans.today.socEl, current);
-    this._paintSoc(this._plans.tomorrow.socEl, expected.tomorrow ?? null);
+    this._paintSoc(this._plans.tomorrow.socEl, expected.today ?? null);
+    this._renderBattTemp();
+  }
+
+  _renderBattTemp() {
+    const num = (id) => {
+      const st = this._state(id);
+      const v = st ? Number(st.state) : NaN;
+      return Number.isFinite(v) ? v : null;
+    };
+    const minT = num("sensor.battery_min_cell_temperature");
+    const maxT = num("sensor.battery_max_cell_temperature");
+    const minV = num("sensor.battery_min_cell_voltage");
+    const maxV = num("sensor.battery_max_cell_voltage");
+    for (const key of ["today", "tomorrow"]) {
+      const el = this._root && this._root.querySelector(`#btemp-${key}`);
+      if (!el) continue;
+      const vals = el.querySelector(".tvals");
+      const icon = el.querySelector(".ticon");
+      el.classList.toggle("hot", maxT != null && maxT >= 35);
+      el.classList.toggle("cold", !(maxT != null && maxT >= 35) && minT != null && minT <= 13);
+      if (vals) {
+        const tText = (minT == null && maxT == null) ? "—" : `${minT == null ? "—" : minT.toFixed(1)}°/${maxT == null ? "—" : maxT.toFixed(1)}°C`;
+        vals.textContent = tText;
+      }
+      const tip = [
+        `Min cell temp: ${minT == null ? "—" : minT.toFixed(1) + "°C"}`,
+        `Max cell temp: ${maxT == null ? "—" : maxT.toFixed(1) + "°C"}`,
+        `Min cell voltage: ${minV == null ? "—" : minV.toFixed(3) + "V"}`,
+        `Max cell voltage: ${maxV == null ? "—" : maxV.toFixed(3) + "V"}`,
+      ].join("\n");
+      el.title = tip;
+      if (icon) icon.setAttribute("icon", "mdi:thermometer");
+    }
   }
 
   _paintSoc(root, raw) {
@@ -1674,6 +1715,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _modeText(mode) {
+    if (mode === "protective_charge") return "Protective charge";
     if (mode === "extra_charge") return this._t("extraCharge");
     const key = MODES.includes(mode) ? mode : "pause";
     return this._t(key === "general" ? "selfConsumption" : key);
@@ -1759,7 +1801,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         e.preventDefault();
         const idx = Number(slot.dataset.idx);
         const cur = this._slotModeFor(this._dayStart(), idx);
-        const base = cur === "extra_charge" ? "charge" : cur;
+        const base = (cur === "extra_charge" || cur === "protective_charge") ? "charge" : cur;
         const next = base === "off" ? "charge" : base === "charge" ? "discharge" : "off";
         this._paintMode = next;
         this._painting = true;

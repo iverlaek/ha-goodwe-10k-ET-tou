@@ -1239,7 +1239,7 @@ async def test_calculate_cheapest_hours_returns_reasons(
     assert len(reasons) == len(windows)
     for reason in reasons:
         assert reason["window"] >= 1
-        assert reason["mode"] in ("charge", "discharge", "extra_charge")
+        assert reason["mode"] in ("charge", "discharge", "extra_charge", "protective_charge")
         assert reason["text"]
     assert response["summary"]
     # Solar charging is paused in this version; PV forecast is not a charge driver.
@@ -1295,7 +1295,7 @@ async def test_plan_sensor_exposes_the_reasons_behind_the_windows(
         range(1, len(windows) + 1)
     )
     for reason in reasons:
-        assert reason["mode"] in ("charge", "discharge", "extra_charge")
+        assert reason["mode"] in ("charge", "discharge", "extra_charge", "protective_charge")
         assert reason["text"]
     assert sensor.attributes["summary"]
     assert sensor.attributes["notes"]
