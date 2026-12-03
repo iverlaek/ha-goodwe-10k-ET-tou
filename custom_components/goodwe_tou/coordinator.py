@@ -635,11 +635,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._schedule_save()
         self._publish(self.data)
 
-    def log_user_reason(self, reason: str) -> None:
-        """Record an optional remark after a changed schedule was applied."""
+    def log_user_reason(self, reason: str, *, action: str = "user_override", result: str = "ok") -> None:
+        """Record a user/UI reason in the activity log."""
         clean = (reason or "").strip()
         if clean:
-            self._record("user_override", reason=clean)
+            self._record(action, reason=clean, result=result)
 
     def activity(
         self,

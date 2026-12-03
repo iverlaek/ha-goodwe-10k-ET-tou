@@ -264,7 +264,13 @@ SERVICE_GET_ACTIVITY_SCHEMA = vol.Schema(
 )
 
 SERVICE_GET_PROFILE_SCHEMA = vol.Schema({})
-SERVICE_LOG_REASON_SCHEMA = vol.Schema({vol.Required("reason"): cv.string})
+SERVICE_LOG_REASON_SCHEMA = vol.Schema(
+    {
+        vol.Required("reason"): cv.string,
+        vol.Optional("action", default="user_override"): cv.string,
+        vol.Optional("result", default="ok"): cv.string,
+    }
+)
 SERVICE_GET_DECISIONS_SCHEMA = vol.Schema(
     {
         vol.Optional("index"): vol.All(
@@ -720,7 +726,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             for coordinator in coordinators:
-                coordinator.log_user_reason(call.data["reason"])
+                coordinator.log_user_reason(
+                    call.data["reason"],
+                    action=call.data.get("action", "user_override"),
+                    result=call.data.get("result", "ok"),
+                )
 
         hass.services.async_register(
             DOMAIN,

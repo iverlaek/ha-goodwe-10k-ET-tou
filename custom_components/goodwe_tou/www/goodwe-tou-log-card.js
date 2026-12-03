@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.116";
+const CARD_VERSION = "2.117";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -96,6 +96,7 @@ const LANGS = {
       mode: "Auto/ECO of override",
       manual_mode: "Handmatig laden/ontladen",
       user_override: "Gebruikersopmerking",
+      ui_error: "UI-fout",
     },
   },
   en: {
@@ -163,6 +164,7 @@ const LANGS = {
       mode: "Auto/ECO or override",
       manual_mode: "Manual charge/discharge",
       user_override: "User remark",
+      ui_error: "UI error",
     },
   },
 };

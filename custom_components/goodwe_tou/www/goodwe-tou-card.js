@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "2.116";
+const CARD_VERSION = "2.117";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -887,11 +887,19 @@ class GoodweTouCard extends HTMLElement {
 
   _showError(err) {
     if (!this._errorEl) return;
-    this._errorEl.textContent = (err && err.message) || this._t("actionFailed");
+    const msg = (err && err.message) || this._t("actionFailed");
+    this._errorEl.textContent = msg;
     clearTimeout(this._errorTimer);
     this._errorTimer = setTimeout(() => {
       this._errorEl.textContent = "";
     }, 6000);
+    if (this._hass) {
+      this._hass.callService("goodwe_tou", "log_reason", {
+        reason: msg,
+        action: "ui_error",
+        result: "error",
+      }).catch(() => {});
+    }
   }
 }
 
