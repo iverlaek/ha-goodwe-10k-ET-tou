@@ -621,3 +621,19 @@ clear_plan_schemes:
       required: false
       selector:
         boolean:
+
+get_training_data:
+  name: Get training data
+  description: Return raw training snapshots with predicted plan/prices and actual readings for fine-tuning.
+  fields:
+    days:
+      name: Days
+      description: Number of days to return (1-14, default 4).
+      required: false
+      default: 4
+      selector:
+        number:
+          min: 1
+          max: 14
+          step: 1
+          mode: box

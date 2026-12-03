@@ -464,6 +464,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._trust_store: Store = Store(
             hass, 1, f"{DOMAIN}_trust_{entry.entry_id}"
         )
+        self._training_store: Store = Store(
+            hass, 1, f"{DOMAIN}_training_{entry.entry_id}"
+        )
+        self._training: list[dict[str, Any]] = []
+        self._training_tomorrow_sig: str | None = None
         #: Whether the quarter-hour re-check may write a new plan by itself.
         self.auto_replan_enabled: bool = bool(
             entry.options.get(CONF_AUTO_REPLAN, DEFAULT_AUTO_REPLAN)
@@ -1263,6 +1268,103 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             },
             2.0,
         )
+
+    async def async_load_training(self) -> None:
+        """Load persisted training data snapshots."""
+        try:
+            stored = await self._training_store.async_load()
+        except Exception:  # pragma: no cover
+            _LOGGER.warning("Could not load training data", exc_info=True)
+            return
+        if isinstance(stored, dict):
+            records = stored.get("records")
+            if isinstance(records, list):
+                self._training = [r for r in records if isinstance(r, dict)]
+            sig = stored.get("tomorrow_sig")
+            self._training_tomorrow_sig = sig if isinstance(sig, str) else None
+            self._prune_training()
+
+    def _schedule_save_training(self) -> None:
+        self._training_store.async_delay_save(
+            lambda: {
+                "records": list(self._training),
+                "tomorrow_sig": self._training_tomorrow_sig,
+            },
+            2.0,
+        )
+
+    def _prune_training(self, keep_days: int = 4) -> None:
+        cutoff = dt.datetime.now(dt.UTC).astimezone() - dt.timedelta(days=keep_days)
+        kept = []
+        for rec in self._training:
+            t = self._moment(rec.get("time"))
+            if t is None or t >= cutoff:
+                kept.append(rec)
+        if len(kept) != len(self._training):
+            self._training = kept
+
+    def _training_actuals(self) -> dict[str, Any]:
+        d = self.data or {}
+        soc_entity = str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY))
+        pv_entity = str(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY))
+        load_entity = str(self._option(CONF_LOAD_ENTITY, DEFAULT_LOAD_ENTITY))
+        grid_entity = str(self._option(CONF_PROFILE_GRID_ENTITY, DEFAULT_PROFILE_GRID_ENTITY))
+        soc_st = self._state(soc_entity)
+        pv_st = self._state(pv_entity)
+        load_st = self._state(load_entity)
+        grid_st = self._state(grid_entity)
+        min_temp = self._state("sensor.battery_min_cell_temperature")
+        max_temp = self._state("sensor.battery_max_cell_temperature")
+        return {
+            "soc_reported": _as_float(soc_st.state) if soc_st else None,
+            "soc_effective": d.get("effective_soc"),
+            "pv_w": _as_float(pv_st.state) if pv_st else None,
+            "load_w": _as_float(load_st.state) if load_st else None,
+            "grid_w": _as_float(grid_st.state) if grid_st else None,
+            "work_mode": d.get("work_mode"),
+            "min_cell_voltage_mv": d.get("min_cell_voltage"),
+            "max_cell_voltage_mv": d.get("max_cell_voltage"),
+            "cell_spread_mv": d.get("cell_spread"),
+            "battery_temp_min_c": _as_float(min_temp.state) if min_temp else None,
+            "battery_temp_max_c": _as_float(max_temp.state) if max_temp else None,
+        }
+
+    def _record_training_snapshot(self, reason: str = "interval") -> None:
+        """Capture raw training snapshot (predicted plan/prices vs actual state)."""
+        now = dt.datetime.now(dt.UTC).astimezone()
+        try:
+            slots = self._price_slots_for({})
+        except Exception:
+            slots = []
+        today = now.date()
+        tomorrow = today + dt.timedelta(days=1)
+        prices_today = [{"t": s.time.isoformat(timespec="minutes"), "p": s.price} for s in slots if s.time.date() == today]
+        prices_tomorrow = [{"t": s.time.isoformat(timespec="minutes"), "p": s.price} for s in slots if s.time.date() == tomorrow]
+        tomorrow_sig = str(len(prices_tomorrow)) + ":" + (prices_tomorrow[-1]["t"] if prices_tomorrow else "")
+        tomorrow_new = bool(prices_tomorrow) and tomorrow_sig != self._training_tomorrow_sig
+        if tomorrow_new:
+            self._training_tomorrow_sig = tomorrow_sig
+        elif reason == "price_update":
+            return
+
+        plan = self._plan or {}
+        rec = {
+            "time": now.isoformat(timespec="seconds"),
+            "reason": "tomorrow_prices_available" if tomorrow_new else reason,
+            "prices_today": prices_today,
+            "prices_tomorrow": prices_tomorrow,
+            "tomorrow_prices_available": bool(prices_tomorrow),
+            "plan_windows": plan.get("windows", []),
+            "tomorrow_windows": (plan.get("tomorrow") or {}).get("windows", []),
+            "rolling_windows": plan.get("rolling_windows", []),
+            "slot_schedule": plan.get("slot_schedule", []),
+            "planned_at": plan.get("planned_at"),
+            "planner_manual_mode": plan.get("planner_manual_mode", self.planner_manual_mode),
+            "actual": self._training_actuals(),
+        }
+        self._training.append(rec)
+        self._prune_training()
+        self._schedule_save_training()
 
     # -- charge control -----------------------------------------------------
 
@@ -2764,6 +2866,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return history
         return history[index] if index < len(history) else None
 
+    def training_data(self, days: int = 4) -> list[dict[str, Any]]:
+        """Return raw training snapshots (predicted/plan vs actual), newest first."""
+        self._prune_training(keep_days=max(1, min(14, int(days))))
+        return list(reversed(self._training))
+
     def _decision_snapshot(self, plan: Plan) -> dict[str, Any]:
         """Compact snapshot of inputs/influencers for replay and tuning."""
         now = dt.datetime.now(dt.UTC).astimezone()
@@ -2852,6 +2959,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "decision_history": history,
         }
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._record_training_snapshot("plan")
         self._publish(self.data)
 
     @staticmethod
@@ -3408,10 +3516,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_recalculate_costs(self) -> Plan | None:
         """Recompute plan/costs every 15 min without writing to inverter."""
-        if self.planner_manual_mode != "auto":
-            return None
         try:
             await self._async_refresh_tibber_prices()
+            if self.planner_manual_mode != "auto":
+                self._record_training_snapshot("interval")
+                return None
             plan = self._plan_cheapest_hours()
             self._remember_plan(plan)
             self._publish(self.data)

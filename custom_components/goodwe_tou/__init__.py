@@ -92,6 +92,7 @@ SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_PROFILE = "get_profile"
 SERVICE_LOG_REASON = "log_reason"
 SERVICE_GET_DECISIONS = "get_decisions"
+SERVICE_GET_TRAINING_DATA = "get_training_data"
 SERVICE_RUN_CALIBRATION = "run_charge_calibration"
 SERVICE_SET_SLOT_SCHEDULE = "set_slot_schedule"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
@@ -278,6 +279,11 @@ SERVICE_GET_DECISIONS_SCHEMA = vol.Schema(
         )
     }
 )
+SERVICE_GET_TRAINING_DATA_SCHEMA = vol.Schema(
+    {
+        vol.Optional("days", default=4): vol.All(vol.Coerce(int), vol.Range(min=1, max=14)),
+    }
+)
 SERVICE_RUN_CALIBRATION_SCHEMA = vol.Schema({})
 
 
@@ -354,6 +360,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_load_retries()
     await coordinator.async_load_profile()
     await coordinator.async_load_trust()
+    await coordinator.async_load_training()
+    try:
+        coordinator._record_training_snapshot("startup")
+    except Exception:  # pragma: no cover
+        _LOGGER.debug("Initial training snapshot failed", exc_info=True)
     await coordinator.async_load_calibration()
     await coordinator.async_config_entry_first_refresh()
 
@@ -395,6 +406,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await coordinator.price_coordinator.async_refresh()
         except Exception:  # pragma: no cover - never let prices block setup
             _LOGGER.warning("Could not fetch the Tibber prices", exc_info=True)
+
+        def _on_price_update() -> None:
+            try:
+                coordinator._record_training_snapshot("price_update")
+            except Exception:  # pragma: no cover
+                _LOGGER.debug("Training snapshot on price update failed", exc_info=True)
+
+        entry.async_on_unload(coordinator.price_coordinator.async_add_listener(_on_price_update))
 
     await _async_register_frontend(hass)
     _async_register_services(hass)
@@ -753,6 +772,23 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_GET_DECISIONS,
             _handle_get_decisions,
             schema=SERVICE_GET_DECISIONS_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_TRAINING_DATA):
+
+        async def _handle_get_training_data(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            days = int(call.data.get("days", 4))
+            return {"entries": coordinators[0].training_data(days=days)}
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_TRAINING_DATA,
+            _handle_get_training_data,
+            schema=SERVICE_GET_TRAINING_DATA_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 
