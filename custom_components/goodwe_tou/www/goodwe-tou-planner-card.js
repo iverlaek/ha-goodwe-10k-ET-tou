@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.111";
+const CARD_VERSION = "2.112";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2654,6 +2654,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   // validated 23:59 write puts this staged plan into it.
   _stageTomorrow() {
     const windows = this._withPlan("tomorrow", () => this._collectWindows());
+    this._tomorrowSig = JSON.stringify(windows);
     this._callService("goodwe_tou", "stage_tomorrow", {
       windows,
       reason: this._summaryTomorrow || "",
