@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.109";
+const CARD_VERSION = "2.110";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2553,27 +2553,35 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _removeSchedule() {
-    this._dirty = false;
+    this._dirty = true;
     this._setApplyStatus("Wait a moment...");
+    const planState = this._state(this._entity("sensor", "plan"));
+    const curTodaySig = JSON.stringify((planState && planState.attributes && planState.attributes.windows) || []);
+    const curTomorrowSig = JSON.stringify(((planState && planState.attributes && planState.attributes.tomorrow) || {}).windows || []);
     for (const key of ["today", "tomorrow"]) {
       this._withPlan(key, () => {
         this._segs = [];
         for (let i = 0; i < MAX_WINDOWS; i++) this._segs.push(this._blankSeg(i));
-        this._todaySig = "";
-        this._tomorrowSig = "";
         this._render();
       });
     }
+    // Keep sigs aligned with current stale plan so hass updates don't repopulate until backend clears plan.
+    this._todaySig = curTodaySig;
+    this._tomorrowSig = curTomorrowSig;
     this._forecastSocAt = 0;
     void this._loadExpectedSoc();
     this._callService("button", "press", {
       entity_id: this._entity("button", "remove_schedule"),
     })
       .then(() => {
+        this._dirty = false;
+        this._todaySig = "";
+        this._tomorrowSig = "";
         this._setApplyStatus("OK");
         setTimeout(() => this._setApplyStatus(""), 3000);
       })
       .catch((err) => {
+        this._dirty = false;
         this._setApplyStatus("");
         this._showError(err);
       });
