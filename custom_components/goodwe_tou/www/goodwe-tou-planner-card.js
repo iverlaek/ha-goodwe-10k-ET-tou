@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.108";
+const CARD_VERSION = "2.109";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2554,6 +2554,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _removeSchedule() {
     this._dirty = false;
+    this._setApplyStatus("Wait a moment...");
     for (const key of ["today", "tomorrow"]) {
       this._withPlan(key, () => {
         this._segs = [];
@@ -2567,7 +2568,15 @@ class GoodweTouPlannerCard extends HTMLElement {
     void this._loadExpectedSoc();
     this._callService("button", "press", {
       entity_id: this._entity("button", "remove_schedule"),
-    }).catch((err) => this._showError(err));
+    })
+      .then(() => {
+        this._setApplyStatus("OK");
+        setTimeout(() => this._setApplyStatus(""), 3000);
+      })
+      .catch((err) => {
+        this._setApplyStatus("");
+        this._showError(err);
+      });
   }
 
   _onEdit() {
