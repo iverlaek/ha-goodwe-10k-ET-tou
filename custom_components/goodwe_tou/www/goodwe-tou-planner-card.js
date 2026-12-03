@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.113";
+const CARD_VERSION = "2.114";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -837,8 +837,8 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="read" type="button">${this._t("read")}</button>
           <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
-          <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
           <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>more info about your planning decissions</button>
+          <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>

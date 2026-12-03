@@ -22,7 +22,7 @@
  *   fallback_price_entity: sensor.akkerv5_electricity_price  # if prices empty
  */
 
-const CARD_VERSION = "2.113";
+const CARD_VERSION = "2.114";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
