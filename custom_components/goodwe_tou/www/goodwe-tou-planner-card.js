@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.112";
+const CARD_VERSION = "2.113";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -80,8 +80,8 @@ const LANGS = {
     writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
-    apply: "write to inverter",
-    applyOpt: "Instellingen toepassen",
+    apply: "Huidig schema naar omvormer schrijven",
+    applyOpt: "Optimaal schema toepassen",
     applying: "Schrijven naar omvormer...",
     validating: "Valideren op omvormer...",
     removeSchedule: "Verwijder schema",
@@ -169,8 +169,8 @@ const LANGS = {
     writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
     read: "Read from inverter",
     calc: "Calculate cheapest hours",
-    apply: "write to inverter",
-    applyOpt: "Apply settings",
+    apply: "Write current scheme to inverter",
+    applyOpt: "Apply optimized scheme",
     applying: "Writing to inverter...",
     validating: "Validating on inverter...",
     removeSchedule: "Remove schedule",
