@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.115";
+const CARD_VERSION = "2.116";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -80,8 +80,8 @@ const LANGS = {
     writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
-    apply: "Huidig schema naar omvormer schrijven",
-    applyOpt: "Optimaal schema toepassen",
+    apply: "write to inverter",
+    applyOpt: "Schema toepassen",
     applying: "Schrijven naar omvormer...",
     validating: "Valideren op omvormer...",
     removeSchedule: "Verwijder schema",
@@ -169,8 +169,8 @@ const LANGS = {
     writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
     read: "Read from inverter",
     calc: "Calculate cheapest hours",
-    apply: "Write current scheme to inverter",
-    applyOpt: "Apply optimized scheme",
+    apply: "Write to inverter",
+    applyOpt: "Apply scheme",
     applying: "Writing to inverter...",
     validating: "Validating on inverter...",
     removeSchedule: "Remove schedule",
@@ -2812,15 +2812,14 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   async _applyOptimized() {
-    const windows = (this._optimized && this._optimized.windows) || [];
-    const tomorrowWindows =
-      (this._optimized && this._optimized.tomorrow && this._optimized.tomorrow.windows) ||
-      [];
+    const hasOptimized = !!this._optimized;
+    const windows = hasOptimized
+      ? (this._optimized.windows || [])
+      : this._withPlan("today", () => this._collectWindows());
+    const tomorrowWindows = hasOptimized
+      ? ((this._optimized.tomorrow && this._optimized.tomorrow.windows) || [])
+      : this._withPlan("tomorrow", () => this._collectWindows());
     const allWindows = windows.concat(tomorrowWindows);
-    if (!this._optimized) {
-      this._showError("No optimized schedule to apply. Calculate optimal prices first.");
-      return;
-    }
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
