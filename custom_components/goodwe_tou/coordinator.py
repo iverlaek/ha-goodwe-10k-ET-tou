@@ -3408,6 +3408,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_recalculate_costs(self) -> Plan | None:
         """Recompute plan/costs every 15 min without writing to inverter."""
+        if self.planner_manual_mode != "auto":
+            return None
         try:
             await self._async_refresh_tibber_prices()
             plan = self._plan_cheapest_hours()
