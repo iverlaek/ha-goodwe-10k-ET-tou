@@ -604,3 +604,20 @@ revert_settings:
 cycle_planner_manual_mode:
   name: Cycle planner manual mode
   description: Cycle planner mode auto -> permanent manual -> manual until tomorrow -> auto. Manual modes disable automatic recalculation but keep the programmed scheme.
+
+clear_plan_schemes:
+  name: Clear plan schemes
+  description: Clear today and/or tomorrow schemes from planner plan without writing to inverter.
+  fields:
+    today:
+      name: Today
+      description: Clear today's scheme.
+      required: false
+      selector:
+        boolean:
+    tomorrow:
+      name: Tomorrow
+      description: Clear tomorrow's scheme.
+      required: false
+      selector:
+        boolean:

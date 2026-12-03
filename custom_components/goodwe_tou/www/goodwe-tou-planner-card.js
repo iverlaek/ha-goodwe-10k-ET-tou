@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.110";
+const CARD_VERSION = "2.111";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -451,6 +451,8 @@ const STYLES = `
   .apply-checks { min-height: 1em; margin-top: 6px; font-size: .9rem; font-weight: 700; color: var(--success-color, #16a34a); letter-spacing: .18em; }
   .apply-status { display:none; margin-top:6px; padding:8px 10px; border-radius:8px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size:.82rem; }
   .apply-status.show { display:block; }
+  .apply-status.wait { font-size:1.1rem; font-weight:700; color:#2196f3; animation: gw-blink 1s linear infinite; }
+  @keyframes gw-blink { 0%,100%{opacity:1} 50%{opacity:.25} }
   .programmed-info { margin-top: 4px; font-size: .82rem; color: var(--secondary-text-color); display: none; align-items: center; gap: 6px; }
   .programmed-info.show { display: inline-flex; }
   .programmed-info .info { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; border:1px solid var(--secondary-text-color); font-size:.72rem; font-weight:700; line-height:1; }
@@ -861,6 +863,20 @@ class GoodweTouPlannerCard extends HTMLElement {
             </div>
           </div>
         </div>
+        <div class="reason-modal" id="removeModal">
+          <div class="reason-modal-box">
+            <label>Remove schema - select what to clear</label>
+            <div style="display:flex;flex-direction:column;gap:8px;margin:10px 0;">
+              <label><input type="checkbox" id="removeToday" checked> Today's scheme (screen/plan)</label>
+              <label><input type="checkbox" id="removeTomorrow" checked> Tomorrow's scheme (screen/plan)</label>
+              <label><input type="checkbox" id="removeInverter"> Inverter scheme (write to inverter)</label>
+            </div>
+            <div class="reason-modal-actions">
+              <button id="removeCancel" type="button">${this._t("cancel")}</button>
+              <button id="removeConfirm" class="primary" type="button">Remove</button>
+            </div>
+          </div>
+        </div>
         <div class="reason-modal" id="reasonModal">
           <div class="reason-modal-box">
             <label for="reasonModalInput">${this._t("reason")}</label>
@@ -889,6 +905,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._addSchemeModalEl = root.querySelector("#addSchemeModal");
     this._addSchemeTimeEl = root.querySelector("#addSchemeTime");
     this._addSchemeDurEl = root.querySelector("#addSchemeDur");
+    this._removeModalEl = root.querySelector("#removeModal");
+    this._removeTodayEl = root.querySelector("#removeToday");
+    this._removeTomorrowEl = root.querySelector("#removeTomorrow");
+    this._removeInverterEl = root.querySelector("#removeInverter");
     this._reasonsEl = root.querySelector("#reasons");
     this._errorEl = root.querySelector("#error");
 
@@ -942,7 +962,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#apply").addEventListener("click", () => this._apply());
     root.querySelector("#apply_opt").addEventListener("click", () => this._applyOptimized());
     root.querySelector("#more_info").addEventListener("click", () => this._openLog());
-    root.querySelector("#remove_schedule").addEventListener("click", () => this._removeSchedule());
+    root.querySelector("#remove_schedule").addEventListener("click", () => this._openRemoveModal());
     this._reasonEl.addEventListener("input", () => {
       this._reason = this._reasonEl.value;
     });
@@ -957,6 +977,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     );
     root.querySelector("#addSchemeSave").addEventListener("click", () =>
       this._saveAddSchemeModal()
+    );
+    root.querySelector("#removeCancel").addEventListener("click", () =>
+      this._closeRemoveModal()
+    );
+    root.querySelector("#removeConfirm").addEventListener("click", () =>
+      this._confirmRemove()
     );
 
     // The plan's own spread is only a fallback for an older integration.
@@ -2552,39 +2578,63 @@ class GoodweTouPlannerCard extends HTMLElement {
     }).catch((err) => this._showError(err));
   }
 
-  _removeSchedule() {
-    this._dirty = true;
+  _openRemoveModal() {
+    if (this._removeModalEl) this._removeModalEl.classList.add("show");
+  }
+
+  _closeRemoveModal() {
+    if (this._removeModalEl) this._removeModalEl.classList.remove("show");
+  }
+
+  async _confirmRemove() {
+    const today = !!(this._removeTodayEl && this._removeTodayEl.checked);
+    const tomorrow = !!(this._removeTomorrowEl && this._removeTomorrowEl.checked);
+    const inverter = !!(this._removeInverterEl && this._removeInverterEl.checked);
+    this._closeRemoveModal();
+    if (!today && !tomorrow && !inverter) return;
+
     this._setApplyStatus("Wait a moment...");
-    const planState = this._state(this._entity("sensor", "plan"));
-    const curTodaySig = JSON.stringify((planState && planState.attributes && planState.attributes.windows) || []);
-    const curTomorrowSig = JSON.stringify(((planState && planState.attributes && planState.attributes.tomorrow) || {}).windows || []);
-    for (const key of ["today", "tomorrow"]) {
-      this._withPlan(key, () => {
-        this._segs = [];
-        for (let i = 0; i < MAX_WINDOWS; i++) this._segs.push(this._blankSeg(i));
-        this._render();
-      });
+    if (today || tomorrow) {
+      this._dirty = true;
+      const planState = this._state(this._entity("sensor", "plan"));
+      if (today) this._todaySig = JSON.stringify((planState && planState.attributes && planState.attributes.windows) || []);
+      if (tomorrow) this._tomorrowSig = JSON.stringify(((planState && planState.attributes && planState.attributes.tomorrow) || {}).windows || []);
+      for (const key of ["today", "tomorrow"]) {
+        if ((key === "today" && !today) || (key === "tomorrow" && !tomorrow)) continue;
+        this._withPlan(key, () => {
+          this._segs = [];
+          for (let i = 0; i < MAX_WINDOWS; i++) this._segs.push(this._blankSeg(i));
+          this._render();
+        });
+      }
+      this._forecastSocAt = 0;
+      void this._loadExpectedSoc();
     }
-    // Keep sigs aligned with current stale plan so hass updates don't repopulate until backend clears plan.
-    this._todaySig = curTodaySig;
-    this._tomorrowSig = curTomorrowSig;
-    this._forecastSocAt = 0;
-    void this._loadExpectedSoc();
-    this._callService("button", "press", {
-      entity_id: this._entity("button", "remove_schedule"),
-    })
-      .then(() => {
+
+    try {
+      if (today || tomorrow) {
+        await this._callService("goodwe_tou", "clear_plan_schemes", { today, tomorrow });
+      }
+      if (inverter) {
+        const empty = Array.from({ length: 4 }, () => ({ start: "00:00:00", stop: "00:00:00", power: 0, days: "none" }));
+        await this._callService("goodwe_tou", "set_windows", {
+          windows: empty,
+          reason: "Remove schema (inverter)",
+          update_plan: false,
+        });
+      }
+      if (today || tomorrow) {
         this._dirty = false;
-        this._todaySig = "";
-        this._tomorrowSig = "";
-        this._setApplyStatus("OK");
-        setTimeout(() => this._setApplyStatus(""), 3000);
-      })
-      .catch((err) => {
-        this._dirty = false;
-        this._setApplyStatus("");
-        this._showError(err);
-      });
+        if (today) this._todaySig = "";
+        if (tomorrow) this._tomorrowSig = "";
+      }
+      this._setApplyStatus("OK");
+      setTimeout(() => this._setApplyStatus(""), 3000);
+    } catch (err) {
+      this._dirty = false;
+      this._setApplyStatus("");
+      this._showError(err);
+    }
   }
 
   _onEdit() {
@@ -2872,8 +2922,10 @@ class GoodweTouPlannerCard extends HTMLElement {
   _setApplyStatus(text) {
     const el = this.shadowRoot && this.shadowRoot.querySelector("#applyStatus");
     if (!el) return;
-    el.textContent = text;
+    const wait = typeof text === "string" && text.toLowerCase().includes("wait");
+    el.textContent = wait && !text.includes("(!)") ? `(!) ${text}` : text;
     el.classList.toggle("show", !!text);
+    el.classList.toggle("wait", wait);
   }
 
   _callService(domain, service, data) {

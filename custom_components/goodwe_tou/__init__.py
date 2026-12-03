@@ -98,6 +98,7 @@ SERVICE_REFRESH_PROFILE = "refresh_profile"
 SERVICE_APPLY_SETTINGS = "apply_settings"
 SERVICE_REVERT_SETTINGS = "revert_settings"
 SERVICE_CYCLE_PLANNER_MANUAL_MODE = "cycle_planner_manual_mode"
+SERVICE_CLEAR_PLAN_SCHEMES = "clear_plan_schemes"
 
 _URL_PATH = "/goodwe_tou"
 _CARD_FILE = "goodwe-tou-card.js"
@@ -248,6 +249,7 @@ SERVICE_SET_WINDOWS_SCHEMA = vol.Schema(
         # Optional explanation of why these windows were chosen (the planner
         # card passes the plan summary). It is stored in the activity log.
         vol.Optional("reason"): cv.string,
+        vol.Optional("update_plan", default=True): cv.boolean,
     }
 )
 
@@ -582,7 +584,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 return
             for coordinator in coordinators:
                 await coordinator.async_set_windows(
-                    call.data["windows"], reason=call.data.get("reason")
+                    call.data["windows"],
+                    reason=call.data.get("reason"),
+                    update_plan=bool(call.data.get("update_plan", True)),
                 )
 
         hass.services.async_register(
@@ -803,4 +807,25 @@ def _async_register_services(hass: HomeAssistant) -> None:
             DOMAIN,
             SERVICE_CYCLE_PLANNER_MANUAL_MODE,
             _handle_cycle_planner_manual_mode,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CLEAR_PLAN_SCHEMES):
+
+        async def _handle_clear_plan_schemes(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
+                return
+            await coordinators[0].async_clear_plan_schemes(
+                today=bool(call.data.get("today")),
+                tomorrow=bool(call.data.get("tomorrow")),
+            )
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CLEAR_PLAN_SCHEMES,
+            _handle_clear_plan_schemes,
+            schema=vol.Schema(
+                {vol.Optional("today", default=False): cv.boolean, vol.Optional("tomorrow", default=False): cv.boolean}
+            ),
         )
