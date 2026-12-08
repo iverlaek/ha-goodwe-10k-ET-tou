@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import logging
 
 import voluptuous as vol
@@ -51,10 +53,33 @@ from .const import (
     CONF_LOG_SIZE,
     CONF_MANUAL_WINDOW,
     CONF_MIN_CELL_VOLTAGE,
+    CONF_END_TIME_INCLUSIVE_FIX,
     CONF_MIN_SOC,
     CONF_PORT,
     CONF_POWER_KW,
     CONF_PRICE_ENTITY,
+    CONF_EXPORT_PRICE_ENTITY,
+    CONF_IMPORT_FEE_PER_KWH,
+    CONF_EXPORT_FEE_PER_KWH,
+    CONF_SELL_FEE_PER_KWH,
+    CONF_SALDERING_END_DATE,
+    CONF_PRICING_SWITCHOVER_DATE,
+    CONF_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH,
+    CONF_ENERGY_TAX_THIS_YEAR_PER_KWH,
+    CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH,
+    CONF_VAT_PERCENT,
+    CONF_NET_EXPORTER,
+    CONF_ZONNEPLAN_METHOD,
+    CONF_NETWORK_MONTHLY_EUR,
+    CONF_SUPPLIER_MONTHLY_EUR,
+    CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH,
+    CONF_EXPORT_FEE_NEXT_YEAR_PER_KWH,
+    CONF_SELL_FEE_NEXT_YEAR_PER_KWH,
+    CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR,
+    CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR,
+    CONF_SYSTEMBEHEER_PER_DAY_EUR,
+    CONF_VASTE_LEVERING_PER_MONTH_EUR,
+    CONF_VERMINDERING_EB_PER_DAY_EUR,
     CONF_PRICE_SOURCE,
     CONF_PV_ENTITY,
     CONF_PV_FACTOR,
@@ -63,6 +88,7 @@ from .const import (
     CONF_PROFILE_ENABLED,
     CONF_PROFILE_GRID_ENTITY,
     CONF_PROFILE_GRID_INVERT,
+    CONF_P1_POWER_ENTITY,
     CONF_PROFILE_LOAD_ENTITY,
     CONF_PROFILE_TEMP_ENTITY,
     CONF_PROFILE_TEMP_FALLBACK,
@@ -74,6 +100,8 @@ from .const import (
     CONF_TARGET_SOC,
     CONF_TIBBER_HOME,
     CONF_TIBBER_PRICES,
+    CONF_SUPPLIER_NAME,
+    CONF_TARIFF_PROFILE_FILE,
     CONF_WEATHER_ENTITY,
     CONF_WINDOW_POWER,
     DEFAULT_BATTERY_CAPACITY_KWH,
@@ -96,6 +124,7 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
+    DEFAULT_HIGH_PRICE_THRESHOLD,
     DEFAULT_GRID_LIMIT_KW,
     DEFAULT_HOST,
     DEFAULT_INVERTER_CHARGE_KW,
@@ -109,10 +138,33 @@ from .const import (
     DEFAULT_LOG_SIZE,
     DEFAULT_MANUAL_WINDOW,
     DEFAULT_MIN_CELL_VOLTAGE,
+    DEFAULT_END_TIME_INCLUSIVE_FIX,
     DEFAULT_MIN_SOC,
     DEFAULT_PORT,
     DEFAULT_POWER_KW,
     DEFAULT_PRICE_ENTITY,
+    DEFAULT_EXPORT_PRICE_ENTITY,
+    DEFAULT_IMPORT_FEE_PER_KWH,
+    DEFAULT_EXPORT_FEE_PER_KWH,
+    DEFAULT_SELL_FEE_PER_KWH,
+    DEFAULT_SALDERING_END_DATE,
+    DEFAULT_PRICING_SWITCHOVER_DATE,
+    DEFAULT_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH,
+    DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH,
+    DEFAULT_ENERGY_TAX_NEXT_YEAR_PER_KWH,
+    DEFAULT_VAT_PERCENT,
+    DEFAULT_NET_EXPORTER,
+    DEFAULT_ZONNEPLAN_METHOD,
+    DEFAULT_NETWORK_MONTHLY_EUR,
+    DEFAULT_SUPPLIER_MONTHLY_EUR,
+    DEFAULT_IMPORT_FEE_NEXT_YEAR_PER_KWH,
+    DEFAULT_EXPORT_FEE_NEXT_YEAR_PER_KWH,
+    DEFAULT_SELL_FEE_NEXT_YEAR_PER_KWH,
+    DEFAULT_NETWORK_MONTHLY_NEXT_YEAR_EUR,
+    DEFAULT_SUPPLIER_MONTHLY_NEXT_YEAR_EUR,
+    DEFAULT_SYSTEMBEHEER_PER_DAY_EUR,
+    DEFAULT_VASTE_LEVERING_PER_MONTH_EUR,
+    DEFAULT_VERMINDERING_EB_PER_DAY_EUR,
     DEFAULT_PRICE_SOURCE,
     DEFAULT_PV_ENTITY,
     DEFAULT_PV_FACTOR,
@@ -121,6 +173,7 @@ from .const import (
     DEFAULT_PROFILE_ENABLED,
     DEFAULT_PROFILE_GRID_ENTITY,
     DEFAULT_PROFILE_GRID_INVERT,
+    DEFAULT_P1_POWER_ENTITY,
     DEFAULT_PROFILE_LOAD_ENTITY,
     DEFAULT_PROFILE_TEMP_ENTITY,
     DEFAULT_PROFILE_TEMP_FALLBACK,
@@ -142,6 +195,7 @@ from .const import (
     MAX_PROFILE_DAYS,
     MIN_PROFILE_DAYS,
     PRICE_SOURCE_ENTITY,
+    PRICE_SOURCE_ENTSOE,
     PRICE_SOURCE_TIBBER,
     RECHECK_CHOICES,
     WORK_MODE_REGISTER,
@@ -203,6 +257,9 @@ def _user_schema(language: str) -> vol.Schema:
             vol.Optional(
                 CONF_CALIBRATION_WINDOW, default=DEFAULT_CALIBRATION_WINDOW
             ): str,
+            vol.Optional(
+                CONF_P1_POWER_ENTITY, default=DEFAULT_P1_POWER_ENTITY
+            ): str,
         }
     )
 
@@ -256,279 +313,124 @@ class GoodweTouConfigFlow(ConfigFlow, domain=DOMAIN):
         return GoodweTouOptionsFlow()
 
 
+
 class GoodweTouOptionsFlow(OptionsFlow):
     """Handle the options flow."""
 
-    async def async_step_init(self, user_input: dict | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = {}
 
+    def _d(self, key: str, fallback: object) -> object:
         options = self.config_entry.options
         data = self.config_entry.data
+        if key in self._options:
+            return self._options[key]
+        return options.get(key, data.get(key, fallback))
 
-        def default(key: str, fallback: object) -> object:
-            return options.get(key, data.get(key, fallback))
+    def _save(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        self._options.update(user_input)
+        merged = dict(self.config_entry.options)
+        merged.update(self._options)
+        return self.async_create_entry(title="", data=merged)
 
-        schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_LANGUAGE,
-                    default=resolve_language(
-                        default(CONF_LANGUAGE, DEFAULT_LANGUAGE)
-                    ),
-                ): _language_selector(),
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=default(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                ): vol.All(int, vol.Range(min=0, max=3600)),
-                vol.Optional(
-                    CONF_PRICE_SOURCE,
-                    default=default(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE),
-                ): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=[
-                            selector.SelectOptionDict(
-                                value=PRICE_SOURCE_ENTITY,
-                                label="ENTSO-e / price entity",
-                            ),
-                            selector.SelectOptionDict(
-                                value=PRICE_SOURCE_TIBBER,
-                                label="Tibber",
-                            ),
-                        ],
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-                vol.Optional(
-                    CONF_PRICE_ENTITY,
-                    default=default(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY),
-                ): str,
-                vol.Optional(
-                    CONF_SOC_ENTITY,
-                    default=default(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY),
-                ): str,
-                vol.Optional(
-                    CONF_PV_ENTITY,
-                    default=default(CONF_PV_ENTITY, DEFAULT_PV_ENTITY),
-                ): str,
-                vol.Optional(
-                    CONF_INVERTER_COUNT,
-                    default=default(CONF_INVERTER_COUNT, DEFAULT_INVERTER_COUNT),
-                ): vol.All(int, vol.Range(min=1, max=8)),
-                vol.Optional(
-                    CONF_INVERTER_CHARGE_KW,
-                    default=default(CONF_INVERTER_CHARGE_KW, DEFAULT_INVERTER_CHARGE_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
-                vol.Optional(
-                    CONF_INVERTER_DISCHARGE_KW,
-                    default=default(
-                        CONF_INVERTER_DISCHARGE_KW, DEFAULT_INVERTER_DISCHARGE_KW
-                    ),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
-                vol.Optional(
-                    CONF_BATTERY_COUNT,
-                    default=default(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT),
-                ): vol.All(int, vol.Range(min=1, max=16)),
-                vol.Optional(
-                    CONF_BATTERY_CAPACITY_KWH,
-                    default=default(
-                        CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH
-                    ),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=200)),
-                vol.Optional(
-                    CONF_BATTERY_CHARGE_KW,
-                    default=default(CONF_BATTERY_CHARGE_KW, DEFAULT_BATTERY_CHARGE_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
-                vol.Optional(
-                    CONF_BATTERY_DISCHARGE_KW,
-                    default=default(
-                        CONF_BATTERY_DISCHARGE_KW, DEFAULT_BATTERY_DISCHARGE_KW
-                    ),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
-                vol.Optional(
-                    CONF_BATTERY_CHEMISTRY,
-                    default=default(CONF_BATTERY_CHEMISTRY, DEFAULT_BATTERY_CHEMISTRY),
-                ): vol.In(BATTERY_CHEMISTRIES),
-                vol.Optional(
-                    CONF_BATTERY_COUPLED,
-                    default=default(CONF_BATTERY_COUPLED, DEFAULT_BATTERY_COUPLED),
-                ): vol.In(BATTERY_COUPLINGS),
-                vol.Optional(
-                    CONF_BATTERY_PHASES,
-                    default=default(CONF_BATTERY_PHASES, DEFAULT_BATTERY_PHASES),
-                ): vol.All(int, vol.Range(min=1, max=3)),
-                vol.Optional(
-                    CONF_INVERTER_TYPE,
-                    default=default(CONF_INVERTER_TYPE, DEFAULT_INVERTER_TYPE),
-                ): str,
-                vol.Optional(
-                    CONF_INVERTER_SERIAL,
-                    default=default(CONF_INVERTER_SERIAL, DEFAULT_INVERTER_SERIAL),
-                ): str,
-                vol.Optional(
-                    CONF_CALIBRATION_MODE,
-                    default=default(CONF_CALIBRATION_MODE, DEFAULT_CALIBRATION_MODE),
-                ): _calibration_mode_selector(),
-                vol.Optional(
-                    CONF_CALIBRATION_WINDOW,
-                    default=default(CONF_CALIBRATION_WINDOW, DEFAULT_CALIBRATION_WINDOW),
-                ): str,
-                vol.Optional(
-                    CONF_CALIBRATION_POWER_ENTITY,
-                    default=default(
-                        CONF_CALIBRATION_POWER_ENTITY, DEFAULT_CALIBRATION_POWER_ENTITY
-                    ),
-                ): str,
-                vol.Optional(
-                    CONF_KW_PER_PERCENT,
-                    default=default(CONF_KW_PER_PERCENT, DEFAULT_KW_PER_PERCENT),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1)),
-                vol.Optional(
-                    CONF_CALIBRATION_CAP_PERCENT,
-                    default=default(
-                        CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT
-                    ),
-                ): vol.All(int, vol.Range(min=1, max=100)),
-                vol.Optional(
-                    CONF_GRID_LIMIT_KW,
-                    default=default(CONF_GRID_LIMIT_KW, DEFAULT_GRID_LIMIT_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=1, max=100)),
-                vol.Optional(
-                    CONF_CAPACITY_KWH,
-                    default=default(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH),
-                ): vol.All(vol.Coerce(float), vol.Range(min=1, max=200)),
-                vol.Optional(
-                    CONF_POWER_KW,
-                    default=default(CONF_POWER_KW, DEFAULT_POWER_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
-                vol.Optional(
-                    CONF_CHARGE_KW,
-                    default=default(CONF_CHARGE_KW, DEFAULT_CHARGE_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
-                vol.Optional(
-                    CONF_DISCHARGE_KW,
-                    default=default(CONF_DISCHARGE_KW, DEFAULT_DISCHARGE_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
-                vol.Optional(
-                    CONF_STANDBY_KW,
-                    default=default(CONF_STANDBY_KW, DEFAULT_STANDBY_KW),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
-                vol.Optional(
-                    CONF_WEATHER_ENTITY,
-                    default=default(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY),
-                ): str,
-                vol.Optional(
-                    CONF_LOAD_ENTITY,
-                    default=default(CONF_LOAD_ENTITY, DEFAULT_LOAD_ENTITY),
-                ): str,
-                vol.Optional(
-                    CONF_PV_POWER_ENTITY,
-                    default=default(CONF_PV_POWER_ENTITY, DEFAULT_PV_POWER_ENTITY),
-                ): str,
-                vol.Optional(
-                    CONF_EXPORT_HOURS,
-                    default=default(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
-                vol.Optional(
-                    CONF_EXPORT_MIN_SPREAD,
-                    default=default(
-                        CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD
-                    ),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
-                vol.Optional(
-                    CONF_EXPORT_LIMIT,
-                    default=default(CONF_EXPORT_LIMIT, DEFAULT_EXPORT_LIMIT),
-                ): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
-                vol.Optional(
-                    CONF_TARGET_SOC,
-                    default=default(CONF_TARGET_SOC, DEFAULT_TARGET_SOC),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
-                vol.Optional(
-                    CONF_MIN_SOC,
-                    default=default(CONF_MIN_SOC, DEFAULT_MIN_SOC),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
-                vol.Optional(
-                    CONF_PV_FACTOR,
-                    default=default(CONF_PV_FACTOR, DEFAULT_PV_FACTOR),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
-                vol.Optional(
-                    CONF_RTE,
-                    default=default(CONF_RTE, DEFAULT_RTE),
-                ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1)),
-                vol.Optional(
-                    CONF_CHARGE_WINDOWS,
-                    default=default(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS),
-                ): vol.All(int, vol.Range(min=0, max=4)),
-                vol.Optional(
-                    CONF_DISCHARGE_WINDOWS,
-                    default=default(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS),
-                ): vol.All(int, vol.Range(min=0, max=4)),
-                vol.Optional(
-                    CONF_WINDOW_POWER,
-                    default=default(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER),
-                ): vol.All(int, vol.Range(min=1, max=100)),
-                vol.Optional(
-                    CONF_MANUAL_WINDOW,
-                    default=default(CONF_MANUAL_WINDOW, DEFAULT_MANUAL_WINDOW),
-                ): vol.All(int, vol.Range(min=1, max=4)),
-                vol.Optional(
-                    CONF_RECHECK_MINUTES,
-                    default=default(CONF_RECHECK_MINUTES, DEFAULT_RECHECK_MINUTES),
-                ): vol.In(RECHECK_CHOICES),
-                vol.Optional(
-                    CONF_LOG_SIZE,
-                    default=default(CONF_LOG_SIZE, DEFAULT_LOG_SIZE),
-                ): vol.All(int, vol.Range(min=10, max=10000)),
-                vol.Optional(
-                    CONF_MIN_CELL_VOLTAGE,
-                    default=default(CONF_MIN_CELL_VOLTAGE, DEFAULT_MIN_CELL_VOLTAGE),
-                ): vol.All(int, vol.Range(min=0, max=4000)),
-                vol.Optional(
-                    CONF_TIBBER_PRICES,
-                    default=default(CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES),
-                ): bool,
-                vol.Optional(
-                    CONF_TIBBER_HOME,
-                    default=default(CONF_TIBBER_HOME, DEFAULT_TIBBER_HOME),
-                ): str,
-                vol.Optional(
-                    CONF_PROFILE_ENABLED,
-                    default=default(CONF_PROFILE_ENABLED, DEFAULT_PROFILE_ENABLED),
-                ): bool,
-                vol.Optional(
-                    CONF_PROFILE_DAYS,
-                    default=default(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS),
-                ): vol.All(int, vol.Range(min=MIN_PROFILE_DAYS, max=MAX_PROFILE_DAYS)),
-                vol.Optional(
-                    CONF_PROFILE_LOAD_ENTITY,
-                    default=default(
-                        CONF_PROFILE_LOAD_ENTITY, DEFAULT_PROFILE_LOAD_ENTITY
-                    ),
-                ): str,
-                vol.Optional(
-                    CONF_PROFILE_GRID_ENTITY,
-                    default=default(
-                        CONF_PROFILE_GRID_ENTITY, DEFAULT_PROFILE_GRID_ENTITY
-                    ),
-                ): str,
-                vol.Optional(
-                    CONF_PROFILE_GRID_INVERT,
-                    default=default(
-                        CONF_PROFILE_GRID_INVERT, DEFAULT_PROFILE_GRID_INVERT
-                    ),
-                ): bool,
-                vol.Optional(
-                    CONF_PROFILE_TEMP_ENTITY,
-                    default=default(
-                        CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY
-                    ),
-                ): str,
-                vol.Optional(
-                    CONF_PROFILE_TEMP_FALLBACK,
-                    default=default(
-                        CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK
-                    ),
-                ): str,
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)
+    async def async_step_init(self, user_input: dict | None = None) -> ConfigFlowResult:
+        self._options = dict(self.config_entry.options)
+        return self.async_show_menu(step_id="init", menu_options=["general", "taxes", "supplier"])
+
+    async def async_step_general(self, user_input: dict | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input)
+        d = self._d
+        schema = vol.Schema({
+            vol.Optional(CONF_LANGUAGE, default=resolve_language(d(CONF_LANGUAGE, DEFAULT_LANGUAGE))): _language_selector(),
+            vol.Optional(CONF_SCAN_INTERVAL, default=d(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): vol.All(int, vol.Range(min=0, max=3600)),
+            vol.Optional(CONF_SOC_ENTITY, default=d(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)): str,
+            vol.Optional(CONF_PV_ENTITY, default=d(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)): str,
+            vol.Optional(CONF_PV_POWER_ENTITY, default=d(CONF_PV_POWER_ENTITY, "sensor.goodwe_pv_power")): str,
+            vol.Optional(CONF_LOAD_ENTITY, default=d(CONF_LOAD_ENTITY, "sensor.p1_meter_active_power")): str,
+            vol.Optional(CONF_P1_POWER_ENTITY, default=d(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)): str,
+            vol.Optional(CONF_WEATHER_ENTITY, default=d(CONF_WEATHER_ENTITY, "weather.home")): str,
+            vol.Optional(CONF_INVERTER_COUNT, default=d(CONF_INVERTER_COUNT, DEFAULT_INVERTER_COUNT)): vol.All(int, vol.Range(min=1, max=8)),
+            vol.Optional(CONF_INVERTER_CHARGE_KW, default=d(CONF_INVERTER_CHARGE_KW, DEFAULT_INVERTER_CHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+            vol.Optional(CONF_INVERTER_DISCHARGE_KW, default=d(CONF_INVERTER_DISCHARGE_KW, DEFAULT_INVERTER_DISCHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+            vol.Optional(CONF_BATTERY_COUNT, default=d(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT)): vol.All(int, vol.Range(min=1, max=16)),
+            vol.Optional(CONF_BATTERY_CAPACITY_KWH, default=d(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH)): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=200)),
+            vol.Optional(CONF_BATTERY_CHARGE_KW, default=d(CONF_BATTERY_CHARGE_KW, DEFAULT_BATTERY_CHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+            vol.Optional(CONF_BATTERY_DISCHARGE_KW, default=d(CONF_BATTERY_DISCHARGE_KW, DEFAULT_BATTERY_DISCHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+            vol.Optional(CONF_BATTERY_CHEMISTRY, default=d(CONF_BATTERY_CHEMISTRY, DEFAULT_BATTERY_CHEMISTRY)): vol.In(BATTERY_CHEMISTRIES),
+            vol.Optional(CONF_BATTERY_COUPLED, default=d(CONF_BATTERY_COUPLED, DEFAULT_BATTERY_COUPLED)): vol.In(BATTERY_COUPLINGS),
+            vol.Optional(CONF_BATTERY_PHASES, default=d(CONF_BATTERY_PHASES, DEFAULT_BATTERY_PHASES)): vol.All(int, vol.Range(min=1, max=3)),
+            vol.Optional(CONF_CAPACITY_KWH, default=d(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH)): vol.All(vol.Coerce(float), vol.Range(min=1, max=500)),
+            vol.Optional(CONF_POWER_KW, default=d(CONF_POWER_KW, DEFAULT_POWER_KW)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100)),
+            vol.Optional(CONF_CHARGE_KW, default=d(CONF_CHARGE_KW, DEFAULT_CHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+            vol.Optional(CONF_DISCHARGE_KW, default=d(CONF_DISCHARGE_KW, DEFAULT_DISCHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+            vol.Optional(CONF_MAX_CHARGE_POWER, default=d(CONF_MAX_CHARGE_POWER, DEFAULT_MAX_CHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+            vol.Optional(CONF_STANDBY_KW, default=d(CONF_STANDBY_KW, DEFAULT_STANDBY_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=50)),
+            vol.Optional(CONF_EXPORT_HOURS, default=d(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
+            vol.Optional(CONF_EXPORT_MIN_SPREAD, default=d(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_HIGH_PRICE_THRESHOLD, default=d(CONF_HIGH_PRICE_THRESHOLD, DEFAULT_HIGH_PRICE_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_EXPORT_LIMIT, default=d(CONF_EXPORT_LIMIT, DEFAULT_EXPORT_LIMIT)): vol.All(int, vol.Range(min=0, max=50000)),
+            vol.Optional(CONF_TARGET_SOC, default=d(CONF_TARGET_SOC, DEFAULT_TARGET_SOC)): vol.All(int, vol.Range(min=0, max=100)),
+            vol.Optional(CONF_MIN_SOC, default=d(CONF_MIN_SOC, DEFAULT_MIN_SOC)): vol.All(int, vol.Range(min=0, max=100)),
+            vol.Optional(CONF_PV_FACTOR, default=d(CONF_PV_FACTOR, DEFAULT_PV_FACTOR)): vol.All(vol.Coerce(float), vol.Range(min=0, max=2)),
+            vol.Optional(CONF_RTE, default=d(CONF_RTE, DEFAULT_RTE)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1)),
+            vol.Optional(CONF_BATTERY_COST_PER_KWH, default=d(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_CHARGE_WINDOWS, default=d(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
+            vol.Optional(CONF_DISCHARGE_WINDOWS, default=d(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
+            vol.Optional(CONF_WINDOW_POWER, default=d(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER)): vol.All(int, vol.Range(min=1, max=100)),
+            vol.Optional(CONF_MANUAL_WINDOW, default=d(CONF_MANUAL_WINDOW, DEFAULT_MANUAL_WINDOW)): vol.All(int, vol.Range(min=1, max=8)),
+            vol.Optional(CONF_RECHECK_MINUTES, default=d(CONF_RECHECK_MINUTES, DEFAULT_RECHECK_MINUTES)): vol.In(RECHECK_CHOICES),
+            vol.Optional(CONF_LOG_SIZE, default=d(CONF_LOG_SIZE, DEFAULT_LOG_SIZE)): vol.All(int, vol.Range(min=10, max=10000)),
+            vol.Optional(CONF_MIN_CELL_VOLTAGE, default=round((d(CONF_MIN_CELL_VOLTAGE, 3.15) if float(d(CONF_MIN_CELL_VOLTAGE, 3.15)) <= 10 else float(d(CONF_MIN_CELL_VOLTAGE, 3150))/1000), 3)): vol.All(vol.Coerce(float), vol.Range(min=2.5, max=3.6)),
+            vol.Optional(CONF_END_TIME_INCLUSIVE_FIX, default=d(CONF_END_TIME_INCLUSIVE_FIX, DEFAULT_END_TIME_INCLUSIVE_FIX)): bool,
+            vol.Optional(CONF_PROFILE_ENABLED, default=d(CONF_PROFILE_ENABLED, DEFAULT_PROFILE_ENABLED)): bool,
+            vol.Optional(CONF_PROFILE_DAYS, default=d(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS)): vol.All(int, vol.Range(min=0, max=3650)),
+            vol.Optional(CONF_PROFILE_LOAD_ENTITY, default=d(CONF_PROFILE_LOAD_ENTITY, DEFAULT_PROFILE_LOAD_ENTITY)): str,
+            vol.Optional(CONF_PROFILE_GRID_ENTITY, default=d(CONF_PROFILE_GRID_ENTITY, DEFAULT_PROFILE_GRID_ENTITY)): str,
+            vol.Optional(CONF_PROFILE_GRID_INVERT, default=d(CONF_PROFILE_GRID_INVERT, DEFAULT_PROFILE_GRID_INVERT)): bool,
+            vol.Optional(CONF_PROFILE_TEMP_ENTITY, default=d(CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY)): str,
+            vol.Optional(CONF_PROFILE_TEMP_FALLBACK, default=d(CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK)): str,
+        })
+        return self.async_show_form(step_id="general", data_schema=schema)
+
+    async def async_step_taxes(self, user_input: dict | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input)
+        d = self._d
+        schema = vol.Schema({
+            vol.Optional(CONF_ENERGY_TAX_THIS_YEAR_PER_KWH, default=d(CONF_ENERGY_TAX_THIS_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH, default=d(CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_NEXT_YEAR_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_VAT_PERCENT, default=d(CONF_VAT_PERCENT, DEFAULT_VAT_PERCENT)): vol.Coerce(float),
+            vol.Optional(CONF_NET_EXPORTER, default=d(CONF_NET_EXPORTER, DEFAULT_NET_EXPORTER)): bool,
+            vol.Optional(CONF_ZONNEPLAN_METHOD, default=d(CONF_ZONNEPLAN_METHOD, DEFAULT_ZONNEPLAN_METHOD)): bool,
+            vol.Optional(CONF_SALDERING_END_DATE, default=d(CONF_SALDERING_END_DATE, DEFAULT_SALDERING_END_DATE)): str,
+            vol.Optional(CONF_PRICING_SWITCHOVER_DATE, default=d(CONF_PRICING_SWITCHOVER_DATE, DEFAULT_PRICING_SWITCHOVER_DATE)): str,
+            vol.Optional(CONF_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH, default=d(CONF_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH, DEFAULT_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_VERMINDERING_EB_PER_DAY_EUR, default=d(CONF_VERMINDERING_EB_PER_DAY_EUR, DEFAULT_VERMINDERING_EB_PER_DAY_EUR)): vol.Coerce(float),
+        })
+        return self.async_show_form(step_id="taxes", data_schema=schema)
+
+    async def async_step_supplier(self, user_input: dict | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input)
+        d = self._d
+        schema = vol.Schema({
+            vol.Optional(CONF_SUPPLIER_NAME, default=d(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME)): str,
+            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=PRICE_SOURCE_ENTSOE, label="ENTSO-e / price entity"), selector.SelectOptionDict(value=PRICE_SOURCE_TIBBER, label="Tibber")], mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Optional(CONF_PRICE_ENTITY, default=d(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY)): str,
+            vol.Optional(CONF_EXPORT_PRICE_ENTITY, default=d(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY)): str,
+            vol.Optional(CONF_IMPORT_FEE_PER_KWH, default=d(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_EXPORT_FEE_PER_KWH, default=d(CONF_EXPORT_FEE_PER_KWH, DEFAULT_EXPORT_FEE_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_SELL_FEE_PER_KWH, default=d(CONF_SELL_FEE_PER_KWH, DEFAULT_SELL_FEE_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_NETWORK_MONTHLY_EUR, default=d(CONF_NETWORK_MONTHLY_EUR, DEFAULT_NETWORK_MONTHLY_EUR)): vol.Coerce(float),
+            vol.Optional(CONF_SUPPLIER_MONTHLY_EUR, default=d(CONF_SUPPLIER_MONTHLY_EUR, DEFAULT_SUPPLIER_MONTHLY_EUR)): vol.Coerce(float),
+            vol.Optional(CONF_SYSTEMBEHEER_PER_DAY_EUR, default=d(CONF_SYSTEMBEHEER_PER_DAY_EUR, DEFAULT_SYSTEMBEHEER_PER_DAY_EUR)): vol.Coerce(float),
+            vol.Optional(CONF_VASTE_LEVERING_PER_MONTH_EUR, default=d(CONF_VASTE_LEVERING_PER_MONTH_EUR, DEFAULT_VASTE_LEVERING_PER_MONTH_EUR)): vol.Coerce(float),
+            vol.Optional(CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH, default=d(CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH, DEFAULT_IMPORT_FEE_NEXT_YEAR_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_EXPORT_FEE_NEXT_YEAR_PER_KWH, default=d(CONF_EXPORT_FEE_NEXT_YEAR_PER_KWH, DEFAULT_EXPORT_FEE_NEXT_YEAR_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_SELL_FEE_NEXT_YEAR_PER_KWH, default=d(CONF_SELL_FEE_NEXT_YEAR_PER_KWH, DEFAULT_SELL_FEE_NEXT_YEAR_PER_KWH)): vol.Coerce(float),
+            vol.Optional(CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR, default=d(CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR, DEFAULT_NETWORK_MONTHLY_NEXT_YEAR_EUR)): vol.Coerce(float),
+            vol.Optional(CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR, default=d(CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR, DEFAULT_SUPPLIER_MONTHLY_NEXT_YEAR_EUR)): vol.Coerce(float),
+            vol.Optional(CONF_TARIFF_PROFILE_FILE, default=d(CONF_TARIFF_PROFILE_FILE, DEFAULT_TARIFF_PROFILE_FILE)): str,
+        })
+        return self.async_show_form(step_id="supplier", data_schema=schema)

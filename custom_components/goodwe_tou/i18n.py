@@ -72,13 +72,18 @@ CATALOG: dict[str, dict[str, str]] = {
         "entity.manual_override": "Handmatige override",
         "entity.remove_schedule": "Verwijder schema (handmatig)",
         "entity.manual_charge": "Handmatig laden",
+        "entity.copy_today_to_tomorrow": "Kopieer vandaag naar morgen",
+        "entity.copy_tomorrow_to_today": "Kopieer morgen naar vandaag",
         "entity.manual_discharge": "Handmatig ontladen",
         "entity.battery_chemistry": "Batterijchemie",
+        "entity.price_source": "Prijsbron",
         "entity.battery_coupled": "Batterijkoppeling",
         "setting.battery_chemistry.lfp": "LFP (lithium-ijzerfosfaat)",
         "setting.battery_chemistry.nmc": "NMC (nikkel-mangaan-kobalt)",
         "setting.battery_chemistry.nca": "NCA (nikkel-kobalt-aluminium)",
         "setting.battery_chemistry.lto": "LTO (lithium-titanaat)",
+        "setting.price_source.entsoe": "ENTSO-e / prijs-entiteit",
+        "setting.price_source.tibber": "Tibber",
         "setting.battery_coupled.shared": "Gekoppeld op één aansluiting",
         "setting.battery_coupled.separate": "Gescheiden aansluitingen / fasen",
         # -- days and modes ------------------------------------------------
@@ -92,6 +97,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.no_prices": "Geen prijzen beschikbaar.",
         "plan.no_future_prices": "Geen toekomstige prijzen beschikbaar.",
         "plan.summary_empty": "Geen vensters nodig.",
+        "plan.critical_cell_charge": (
+            "Noodladen: laagste celspanning {voltage} mV is op/onder de "
+            "veiligheidsdrempel ({threshold} mV). De batterij wordt opgeladen "
+            "en ontladen wordt geblokkeerd tot de celspanning herstelt."
+        ),
         "plan.overview": "Geplande tijdvakken \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
         "plan.overview_item": "{verb} {start}\u2013{stop}",
@@ -184,7 +194,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.charge_reason": (
             "Goedkoopste {minutes:.0f} min van de komende periode "
             "(gemiddeld \u20ac{avg:.3f}/kWh). Met {power:.0f} kW laad je hier "
-            "{kwh:.1f} kWh in de batterij (RTE {rte:.0f}%)."
+            "{kwh:.1f} kWh in de batterij (RTE {rte:.0f}%), incl. huisverbruik {house_kwh:.1f} kWh."
         ),
         "plan.discharge_reason": (
             "Duurste {minutes:.0f} min van {when} "
@@ -312,13 +322,18 @@ CATALOG: dict[str, dict[str, str]] = {
         "entity.manual_override": "Manual override",
         "entity.remove_schedule": "Remove schedule (manual)",
         "entity.manual_charge": "Manual charge",
+        "entity.copy_today_to_tomorrow": "Copy today to tomorrow",
+        "entity.copy_tomorrow_to_today": "Copy tomorrow to today",
         "entity.manual_discharge": "Manual discharge",
         "entity.battery_chemistry": "Battery chemistry",
+        "entity.price_source": "Price source",
         "entity.battery_coupled": "Battery coupling",
         "setting.battery_chemistry.lfp": "LFP (lithium iron phosphate)",
         "setting.battery_chemistry.nmc": "NMC (nickel manganese cobalt)",
         "setting.battery_chemistry.nca": "NCA (nickel cobalt aluminium)",
         "setting.battery_chemistry.lto": "LTO (lithium titanate)",
+        "setting.price_source.entsoe": "ENTSO-e / price entity",
+        "setting.price_source.tibber": "Tibber",
         "setting.battery_coupled.shared": "Coupled on one connection",
         "setting.battery_coupled.separate": "Separate connections / phases",
         # -- days and modes ------------------------------------------------
@@ -332,6 +347,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.no_prices": "No prices available.",
         "plan.no_future_prices": "No future prices available.",
         "plan.summary_empty": "No windows needed.",
+        "plan.critical_cell_charge": (
+            "Emergency charge: lowest cell voltage {voltage} mV is at/below the "
+            "safety threshold ({threshold} mV). Charging is forced and discharge "
+            "is blocked until cell voltage recovers."
+        ),
         "plan.overview": "Window plan \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
         "plan.overview_item": "{verb} {start}\u2013{stop}",
@@ -418,7 +438,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.charge_reason": (
             "Cheapest {minutes:.0f} min of the coming period "
             "(average \u20ac{avg:.3f}/kWh). At {power:.0f} kW this charges "
-            "{kwh:.1f} kWh into the battery (RTE {rte:.0f}%)."
+            "{kwh:.1f} kWh into the battery (RTE {rte:.0f}%), incl. house load {house_kwh:.1f} kWh."
         ),
         "plan.discharge_reason": (
             "Most expensive {minutes:.0f} min of {when} "

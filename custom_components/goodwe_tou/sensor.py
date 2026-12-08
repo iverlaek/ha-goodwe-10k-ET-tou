@@ -13,7 +13,17 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
+    CONF_BATTERY_CAPACITY_KWH,
+    CONF_BATTERY_COUNT,
+    CONF_CAPACITY_KWH,
+    CONF_EXPORT_PRICE_ENTITY,
+    CONF_P1_POWER_ENTITY,
     CONF_TIBBER_PRICES,
+    DEFAULT_BATTERY_CAPACITY_KWH,
+    DEFAULT_BATTERY_COUNT,
+    DEFAULT_CAPACITY_KWH,
+    DEFAULT_EXPORT_PRICE_ENTITY,
+    DEFAULT_P1_POWER_ENTITY,
     DEFAULT_TIBBER_PRICES,
     DEVICE_NAME,
     DEVICE_SLUG,
@@ -47,6 +57,7 @@ async def async_setup_entry(
         TouTrustSensor(coordinator, "meteo"),
         TouTrustSensor(coordinator, "solcast"),
         TouTrustSensor(coordinator, "solar"),
+        TouBatteryDischargeMeterSensor(coordinator),
     ]
     if coordinator.price_coordinator is not None and coordinator.config_entry.options.get(
         CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES
@@ -166,6 +177,12 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         plan = self.coordinator.data.get("plan") or {}
+        opts = {**self.coordinator.entry.data, **self.coordinator.entry.options}
+        battery_count = int(float(opts.get(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT) or DEFAULT_BATTERY_COUNT))
+        battery_capacity = float(opts.get(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH) or DEFAULT_BATTERY_CAPACITY_KWH)
+        capacity_kwh = max(0.0, battery_count * battery_capacity)
+        if opts.get(CONF_CAPACITY_KWH) is not None:
+            capacity_kwh = float(opts.get(CONF_CAPACITY_KWH) or capacity_kwh)
         return {
             "windows": plan.get("windows", []),
             "reasons": plan.get("reasons", []),
@@ -173,12 +190,22 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "notes": plan.get("notes", []),
             "tomorrow": plan.get("tomorrow"),
             "export_min_spread": plan.get("export_min_spread"),
+            "fixed_price": plan.get("fixed_price"),
             "planned_at": plan.get("planned_at"),
             "decision_history": plan.get("decision_history", [])[:5],
             "slot_schedule": plan.get("slot_schedule", []),
             "rolling_windows": plan.get("rolling_windows", []),
             "planner_manual_mode": plan.get("planner_manual_mode", "auto"),
             "planner_manual_resume_at": plan.get("planner_manual_resume_at"),
+            "p1_power_entity": opts.get(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY),
+            "export_price_entity": opts.get(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY),
+            "power_kw": float(opts.get("power_kw", 7.0) or 7.0),
+            "charge_kw": float(opts.get("charge_kw", 0) or 0),
+            "discharge_kw": float(opts.get("discharge_kw", 0) or 0),
+            "max_charge_power": float(opts.get("max_charge_power", 7.0) or 7.0),
+            "capacity_kwh": capacity_kwh,
+            "min_soc": float(opts.get("min_soc", 20) or 20),
+            "target_soc": float(opts.get("target_soc", 100) or 100),
         }
 
 
@@ -409,3 +436,49 @@ class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
             "home": data.get("home"),
             "updated": data.get("updated"),
         }
+
+
+class TouBatteryDischargeMeterSensor(GoodweTouEntity, SensorEntity):
+    """Tracks battery discharge (today/month/year) from GoodWe daily counter."""
+
+    _attr_native_unit_of_measurement = "kWh"
+    _attr_device_class = "energy"
+    _attr_state_class = SensorStateClass.TOTAL
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "battery_discharge_meter",
+            "Battery discharge (month)",
+            "mdi:battery-arrow-down-outline",
+            domain="sensor",
+            object_id="battery_discharge_meter",
+        )
+        self._attrs: dict[str, Any] = {}
+
+    @property
+    def native_value(self):
+        # Monthly total (kWh) computed async; fallback to today's value.
+        month = self._attrs.get("month_kwh")
+        if month is not None:
+            return round(float(month), 2)
+        val = self.coordinator._float_state("sensor.today_battery_discharge", None)
+        return None if val is None else round(float(val), 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        val = self.coordinator._float_state("sensor.today_battery_discharge", None)
+        attrs = {
+            "source_entity": "sensor.today_battery_discharge",
+            "today_kwh": None if val is None else round(float(val), 2),
+            "note": "Month/year computed from recorder statistics of the GoodWe daily discharge counter.",
+        }
+        attrs.update(self._attrs)
+        return attrs
+
+    async def async_update(self) -> None:
+        await super().async_update()
+        try:
+            self._attrs = await self.coordinator.async_battery_discharge_meter()
+        except Exception:
+            pass

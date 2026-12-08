@@ -12,7 +12,11 @@ from .const import (
     BATTERY_COUPLINGS,
     CONF_BATTERY_CHEMISTRY,
     CONF_BATTERY_COUPLED,
+    CONF_PRICE_SOURCE,
     DOMAIN,
+    PRICE_SOURCES,
+    PRICE_SOURCE_ENTITY,
+    PRICE_SOURCE_ENTSOE,
 )
 from .coordinator import GoodweTouCoordinator
 from .entity import GoodweTouEntity
@@ -28,6 +32,7 @@ async def async_setup_entry(
         [
             BatteryChemistrySelect(coordinator),
             BatteryCouplingSelect(coordinator),
+            PriceSourceSelect(coordinator),
         ]
     )
 
@@ -90,6 +95,32 @@ class BatteryCouplingSelect(_SettingSelect):
             object_id="battery_coupled",
         )
 
+class PriceSourceSelect(_SettingSelect):
+    """Which price source the planner uses (Tibber / ENTSO-e entity)."""
+
+    _key = CONF_PRICE_SOURCE
+    _values = PRICE_SOURCES
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "price_source",
+            coordinator._t("entity.price_source"),
+            "mdi:currency-eur",
+            domain="select",
+            object_id="price_source",
+        )
+
+    @property
+    def current_option(self) -> str | None:
+        value = str(self.coordinator.setting_value(self._key))
+        if value == PRICE_SOURCE_ENTITY:
+            value = PRICE_SOURCE_ENTSOE
+        if value not in self._values:
+            value = self._values[0]
+        return self.coordinator._t(f"setting.{self._key}.{value}")
+
+
 
 class _SettingSelect(GoodweTouEntity, SelectEntity):
     """A staged config-entry setting exposed as a select."""
@@ -148,3 +179,29 @@ class BatteryCouplingSelect(_SettingSelect):
             domain="select",
             object_id="battery_coupled",
         )
+
+class PriceSourceSelect(_SettingSelect):
+    """Which price source the planner uses (Tibber / ENTSO-e entity)."""
+
+    _key = CONF_PRICE_SOURCE
+    _values = PRICE_SOURCES
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "price_source",
+            coordinator._t("entity.price_source"),
+            "mdi:currency-eur",
+            domain="select",
+            object_id="price_source",
+        )
+
+    @property
+    def current_option(self) -> str | None:
+        value = str(self.coordinator.setting_value(self._key))
+        if value == PRICE_SOURCE_ENTITY:
+            value = PRICE_SOURCE_ENTSOE
+        if value not in self._values:
+            value = self._values[0]
+        return self.coordinator._t(f"setting.{self._key}.{value}")
+

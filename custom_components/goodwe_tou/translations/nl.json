@@ -16,7 +16,8 @@
           "charge_calibration_power_entity": "Batterijvermogenssensor voor de test",
           "charge_control_kw_per_percent": "Aangenomen kW per 1% venstervermogen",
           "charge_control_cap_percent": "Vermogenslimiet omvormer (%)",
-          "grid_limit_kw": "Aansluitlimiet (kW, 3x25A = 17,25)"
+          "grid_limit_kw": "Aansluitlimiet (kW, 3x25A = 17,25)",
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)"
         }
       }
     },
@@ -31,18 +32,23 @@
   "options": {
     "step": {
       "init": {
-        "title": "Opties voor Goodwe Time-Of-Use optimiser",
+        "menu_options": {
+          "general": "Algemeen",
+          "taxes": "Belastingen (zelfde voor alle leveranciers)",
+          "supplier": "Leverancier prijzen & kosten"
+        }
+      },
+      "general": {
+        "title": "Algemeen",
         "data": {
           "language": "Taal",
           "scan_interval": "Poll-interval (seconden, 0 = uit)",
-          "price_source": "Prijsbron voor de planner (ENTSO-e of Tibber)",
-          "price_entity": "Prijsentiteit (kwartierverwachting)",
           "soc_entity": "Entiteit batterij-laadstatus",
           "pv_entity": "Entiteit resterende PV-verwachting",
-          "capacity_kwh": "Batterijcapaciteit (kWh, legacy)",
-          "power_kw": "Laad-/ontlaadvermogen (kW, legacy)",
-          "charge_kw": "Max. laadvermogen (kW, legacy)",
-          "discharge_kw": "Max. ontlaadvermogen (kW, legacy)",
+          "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
+          "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
+          "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
           "inverter_count": "Aantal omvormers",
           "inverter_charge_kw": "Max. laadvermogen per omvormer (kW)",
           "inverter_discharge_kw": "Max. ontlaadvermogen per omvormer (kW)",
@@ -53,12 +59,14 @@
           "battery_chemistry": "Batterijchemie",
           "battery_coupled": "Batterijkoppeling",
           "battery_phases": "Aantal fasen",
+          "capacity_kwh": "Batterijcapaciteit (kWh, legacy)",
+          "power_kw": "Laad-/ontlaadvermogen (kW, legacy)",
+          "charge_kw": "Max. laadvermogen (kW, legacy)",
+          "discharge_kw": "Max. ontlaadvermogen (kW, legacy)",
           "standby_kw": "Standby-verbruik van het huis (kW)",
-          "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
-          "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
-          "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
           "export_hours": "Max. terugleverduur op vol vermogen (uur)",
           "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
+          "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
           "export_limit": "Terugleverlimiet (W)",
           "target_soc": "Doel-laadstatus (%)",
           "min_soc": "Minimale laadstatus (%)",
@@ -71,23 +79,49 @@
           "recheck_minutes": "Herberekeningsinterval (minuten)",
           "log_size": "Grootte activiteitenlogboek (regels)",
           "min_cell_voltage": "Stopdrempel lage celspanning (mV, 0 = uit)",
-          "tibber_prices": "Tibber-dagprijzen tonen (prijssensor)",
-          "tibber_home": "Tibber-huisnaam (leeg = eerste/enige huis)",
           "profile_enabled": "Gebruik het gemeten verbruiksprofiel (kW per kwartier)",
           "profile_days": "Profielvenster (dagen)",
           "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
           "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
-          "profile_temp_fallback": "Reserve buitentemperatuursensor",
-          "inverter_type": "Omvormertype (voor het kalibratiebestand, bijv. ET 10K)",
-          "inverter_serial": "Serienummer omvormer (voor het kalibratiebestand)",
-          "charge_calibration_mode": "Laadregeling test",
-          "charge_calibration_window": "Testvenster UU:MM-UU:MM",
-          "charge_calibration_power_entity": "Batterijvermogenssensor voor de test",
-          "charge_control_kw_per_percent": "Aangenomen kW per 1% venstervermogen",
-          "charge_control_cap_percent": "Vermogenslimiet omvormer (%)",
-          "grid_limit_kw": "Aansluitlimiet (kW, 3x25A = 17,25)"
+          "profile_temp_fallback": "Reserve buitentemperatuursensor"
+        }
+      },
+      "taxes": {
+        "title": "Belastingen (zelfde voor alle leveranciers)",
+        "data": {
+          "energy_tax_this_year_per_kwh": "Energiebelasting huidig (€/kWh, import)",
+          "energy_tax_next_year_per_kwh": "Energiebelasting nieuw (€/kWh, import, vanaf omschakeling)",
+          "vat_percent": "BTW op energiebelasting (%)",
+          "net_exporter": "Netto-exporteur (jaarlijks overschot: geen energiebelasting+btw terug op surplus, 2026-regel)",
+          "saldering_end_date": "Einddatum saldering (legacy, gebruik omschakeldatum)",
+          "pricing_switchover_date": "Omschakeldatum: gebruik nieuwe prijzen/belastingen vanaf deze datum (JJJJ-MM-DD)",
+          "post_saldering_export_adjustment_per_kwh": "Exportcorrectie na saldering (€/kWh, zonder export-entiteit)",
+          "vermindering_eb_per_day_eur": "Vermindering energiebelasting (€/dag, excl. btw, meestal negatief)",
+          "zonneplan_method": "Zonneplan-methode 2027 (corrigeer dubbele energiebelasting voor batterij round-trip)"
+        }
+      },
+      "supplier": {
+        "title": "Leverancier prijzen & kosten",
+        "data": {
+          "supplier_name": "Leverancier naam (bijv. Tibber)",
+          "price_source": "Prijsbron voor de planner (ENTSO-e of Tibber)",
+          "price_entity": "Prijsentiteit (kwartierverwachting)",
+          "export_price_entity": "Exportprijs-entiteit (optioneel, per kwartier)",
+          "import_fee_per_kwh": "Inkoopopslag (€/kWh, opgeteld bij importprijs)",
+          "export_fee_per_kwh": "Terugleveropslag (€/kWh, opgeteld bij exportprijs)",
+          "sell_fee_per_kwh": "Terugleververgoeding/fee (€/kWh, afgetrokken van exportprijs)",
+          "network_monthly_eur": "Netwerkkosten vast (€/maand, rapportage)",
+          "supplier_monthly_eur": "Leverancierskosten vast (€/maand, rapportage)",
+          "systembeheer_per_day_eur": "Systeembeheerkosten (€/dag, excl. btw)",
+          "vaste_levering_per_month_eur": "Vaste leveringskosten (€/maand, excl. btw)",
+          "import_fee_next_year_per_kwh": "Nieuwe inkoopopslag (€/kWh, vanaf omschakeling)",
+          "export_fee_next_year_per_kwh": "Nieuwe terugleveropslag (€/kWh, vanaf omschakeling)",
+          "sell_fee_next_year_per_kwh": "Nieuwe terugleverfee (€/kWh, vanaf omschakeling)",
+          "network_monthly_next_year_eur": "Nieuwe netwerkkosten vast (€/maand, vanaf omschakeling)",
+          "supplier_monthly_next_year_eur": "Nieuwe leverancierskosten vast (€/maand, vanaf omschakeling)",
+          "tariff_profile_file": "Tariefprofiel bestand (YAML)"
         }
       }
     }

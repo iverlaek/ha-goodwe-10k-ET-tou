@@ -1,0 +1,11 @@
+# Taxes (same for every supplier in NL) - 2027 with Zonneplan method
+# Zonneplan method: supplier corrects double energy tax for grid-charged battery energy
+# exported back (requires supplier contract + battery readout + smart meter readout).
+# After saldering ends, without this method export gets no energy-tax refund.
+energy_tax_this_year_per_kwh: 0.0916
+energy_tax_next_year_per_kwh: 0.0916
+vat_percent: 21
+vermindering_eb_per_day_eur: -1.4242
+net_exporter: false
+zonneplan_method: true
+pricing_switchover_date: "2027-01-01"

@@ -89,15 +89,23 @@ SERVICE_SET_WINDOWS = "set_windows"
 SERVICE_STAGE_TOMORROW = "stage_tomorrow"
 SERVICE_FORECAST_SOC = "forecast_soc"
 SERVICE_GET_ACTIVITY = "get_activity"
+SERVICE_GET_INVOICE = "get_invoice"
+SERVICE_GET_PLAN_HISTORY = "get_plan_history"
+SERVICE_GET_PREREQUISITES = "get_prerequisites"
+SERVICE_SET_MIN_SOC = "set_min_soc"
+SERVICE_LOAD_SUPPLIER_PROFILE = "load_supplier_profile"
+SERVICE_LOAD_TAX_PROFILE = "load_tax_profile"
 SERVICE_GET_PROFILE = "get_profile"
 SERVICE_LOG_REASON = "log_reason"
 SERVICE_GET_DECISIONS = "get_decisions"
+SERVICE_GET_TRAINING_DATA = "get_training_data"
 SERVICE_RUN_CALIBRATION = "run_charge_calibration"
 SERVICE_SET_SLOT_SCHEDULE = "set_slot_schedule"
 SERVICE_REFRESH_PROFILE = "refresh_profile"
 SERVICE_APPLY_SETTINGS = "apply_settings"
 SERVICE_REVERT_SETTINGS = "revert_settings"
 SERVICE_CYCLE_PLANNER_MANUAL_MODE = "cycle_planner_manual_mode"
+SERVICE_SET_PLANNER_MANUAL_MODE = "set_planner_manual_mode"
 SERVICE_CLEAR_PLAN_SCHEMES = "clear_plan_schemes"
 
 _URL_PATH = "/goodwe_tou"
@@ -264,6 +272,27 @@ SERVICE_GET_ACTIVITY_SCHEMA = vol.Schema(
 )
 
 SERVICE_GET_PROFILE_SCHEMA = vol.Schema({})
+
+SERVICE_GET_INVOICE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("month"): cv.string,
+    }
+)
+
+SERVICE_GET_PLAN_HISTORY_SCHEMA = vol.Schema(
+    {
+        vol.Optional("month"): cv.string,
+    }
+)
+
+SERVICE_GET_PREREQUISITES_SCHEMA = vol.Schema({})
+
+SERVICE_SET_MIN_SOC_SCHEMA = vol.Schema({
+    vol.Required("min_soc"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+})
+
+SERVICE_LOAD_SUPPLIER_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string})
+SERVICE_LOAD_TAX_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string, vol.Optional("slot"): cv.string, vol.Optional("switchover_date"): cv.string})
 SERVICE_LOG_REASON_SCHEMA = vol.Schema(
     {
         vol.Required("reason"): cv.string,
@@ -276,6 +305,11 @@ SERVICE_GET_DECISIONS_SCHEMA = vol.Schema(
         vol.Optional("index"): vol.All(
             vol.Coerce(int), vol.Range(min=0)
         )
+    }
+)
+SERVICE_GET_TRAINING_DATA_SCHEMA = vol.Schema(
+    {
+        vol.Optional("days", default=4): vol.All(vol.Coerce(int), vol.Range(min=1, max=14)),
     }
 )
 SERVICE_RUN_CALIBRATION_SCHEMA = vol.Schema({})
@@ -306,6 +340,18 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         await http.async_register_static_paths(
             [StaticPathConfig(_URL_PATH, str(www_dir), cache_headers=False)]
         )
+        try:
+            from homeassistant.components.http import HomeAssistantView
+            class _InstellingenRedirect(HomeAssistantView):
+                url = "/goodwe-tou/instellingen"
+                name = "goodwe_tou:instellingen"
+                requires_auth = False
+                async def get(self, request):
+                    from aiohttp import web
+                    raise web.HTTPFound("/goodwe_tou/instellingen/index.html")
+            http.register_view(_InstellingenRedirect)
+        except Exception:
+            _LOGGER.debug("Could not register instellingen redirect")
         add_extra_js_url(hass, f"{_URL_PATH}/{_CARD_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_PLANNER_FILE}")
         add_extra_js_url(hass, f"{_URL_PATH}/{_LOG_FILE}")
@@ -354,8 +400,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_load_retries()
     await coordinator.async_load_profile()
     await coordinator.async_load_trust()
+    await coordinator.async_load_training()
+    try:
+        coordinator._record_training_snapshot("startup")
+    except Exception:  # pragma: no cover
+        _LOGGER.debug("Initial training snapshot failed", exc_info=True)
     await coordinator.async_load_calibration()
     await coordinator.async_config_entry_first_refresh()
+    coordinator.seed_plan_from_inverter()
 
     # Build the quarter-hour consumption profile from the recorder once at setup,
     # then refresh it a few times a day. It is only a read of the statistics
@@ -395,6 +447,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await coordinator.price_coordinator.async_refresh()
         except Exception:  # pragma: no cover - never let prices block setup
             _LOGGER.warning("Could not fetch the Tibber prices", exc_info=True)
+
+        def _on_price_update() -> None:
+            try:
+                coordinator._record_training_snapshot("price_update")
+            except Exception:  # pragma: no cover
+                _LOGGER.debug("Training snapshot on price update failed", exc_info=True)
+
+        entry.async_on_unload(coordinator.price_coordinator.async_add_listener(_on_price_update))
 
     await _async_register_frontend(hass)
     _async_register_services(hass)
@@ -718,6 +778,169 @@ def _async_register_services(hass: HomeAssistant) -> None:
             supports_response=SupportsResponse.ONLY,
         )
 
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_INVOICE):
+
+        async def _handle_get_invoice(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await coordinators[0].async_get_invoice(call.data.get("month"))
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_INVOICE,
+            _handle_get_invoice,
+            schema=SERVICE_GET_INVOICE_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_PLAN_HISTORY):
+
+        async def _handle_get_plan_history(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await coordinators[0].async_get_plan_history(call.data.get("month"))
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_PLAN_HISTORY,
+            _handle_get_plan_history,
+            schema=SERVICE_GET_PLAN_HISTORY_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_PREREQUISITES):
+
+        async def _handle_get_prerequisites(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await coordinators[0].async_get_prerequisites()
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_PREREQUISITES,
+            _handle_get_prerequisites,
+            schema=SERVICE_GET_PREREQUISITES_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_MIN_SOC):
+
+        async def _handle_set_min_soc(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            coord = coordinators[0]
+            min_soc = int(call.data["min_soc"])
+            new_options = {**coord.entry.options, CONF_MIN_SOC: min_soc}
+            hass.config_entries.async_update_entry(coord.entry, options=new_options)
+            coord._publish(coord.data)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_MIN_SOC,
+            _handle_set_min_soc,
+            schema=SERVICE_SET_MIN_SOC_SCHEMA,
+        )
+
+    async def _load_profile(kind: str, profile: str, slot: str = '') -> dict[str, Any]:
+        import yaml
+        from pathlib import Path
+        name = Path(profile).name
+        if not name.endswith(('.yaml', '.yml')):
+            name += '.yaml'
+        # search locations
+        candidates = []
+        for base in [Path(hass.config.path('www/goodwe_tou_tariffs')), Path(hass.config.path('goodwe_tou_tariffs'))]:
+            candidates.append(base / kind / name)
+            candidates.append(base / name)
+        path = next((p for p in candidates if p.is_file()), None)
+        if path is None:
+            raise HomeAssistantError(f"Profile not found: {name} (looked in config/www/goodwe_tou_tariffs/{kind}/)")
+        data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        if not isinstance(data, dict):
+            raise HomeAssistantError("Profile YAML must be a mapping")
+        # allow nested 'values'
+        if isinstance(data.get('values'), dict):
+            data = {**data['values']}
+        tax_keys = {'energy_tax_this_year_per_kwh','energy_tax_next_year_per_kwh','vat_percent','net_exporter','zonneplan_method','saldering_end_date','pricing_switchover_date','post_saldering_export_adjustment_per_kwh','vermindering_eb_per_day_eur','tax_profile_this_year','tax_profile_next_year'}
+        supplier_keys = {'supplier_name','import_fee_per_kwh','export_fee_per_kwh','sell_fee_per_kwh','network_monthly_eur','supplier_monthly_eur','import_fee_next_year_per_kwh','export_fee_next_year_per_kwh','sell_fee_next_year_per_kwh','network_monthly_next_year_eur','supplier_monthly_next_year_eur','systembeheer_per_day_eur','vaste_levering_per_month_eur'}
+        allowed = tax_keys if kind == 'taxes' else supplier_keys
+        updates = {k:v for k,v in data.items() if k in allowed}
+        # Map a generic tax profile to this/next year slots.
+        slot = str(slot or data.get('slot') or '').lower().strip()
+        if kind == 'taxes' and slot in ('next', 'next_year', 'volgend'):
+            mapped = {}
+            for k,v in updates.items():
+                if k == 'energy_tax_this_year_per_kwh':
+                    mapped['energy_tax_next_year_per_kwh'] = v
+                elif k == 'tax_profile_this_year':
+                    mapped['tax_profile_next_year'] = v
+                else:
+                    mapped[k] = v
+            # also support plain energy_tax_per_kwh
+            if 'energy_tax_per_kwh' in data and 'energy_tax_next_year_per_kwh' not in mapped:
+                mapped['energy_tax_next_year_per_kwh'] = data['energy_tax_per_kwh']
+            updates = mapped
+        if kind == 'taxes':
+            if slot in ('next','next_year','volgend'):
+                updates.setdefault('tax_profile_next_year', Path(name).stem)
+            else:
+                updates.setdefault('tax_profile_this_year', Path(name).stem)
+            # allow profile to carry switchover date
+            if 'pricing_switchover_date' in data:
+                updates['pricing_switchover_date'] = data['pricing_switchover_date']
+        if not updates:
+            raise HomeAssistantError(f"No applicable keys found in {path.name}")
+        coordinators = _coordinators(hass)
+        if not coordinators:
+            raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+        for coordinator in coordinators:
+            options = dict(coordinator.config_entry.options)
+            options.update(updates)
+            hass.config_entries.async_update_entry(coordinator.config_entry, options=options)
+            try:
+                coordinator.async_update_listeners()
+            except Exception:
+                pass
+        return {"loaded": str(path.name), "kind": kind, "slot": slot or "current", "keys": sorted(updates.keys()), "updates": updates}
+
+    if not hass.services.has_service(DOMAIN, SERVICE_LOAD_SUPPLIER_PROFILE):
+        async def _handle_load_supplier(call: ServiceCall) -> dict[str, Any]:
+            return await _load_profile('supplier', call.data['profile'], '')
+        hass.services.async_register(DOMAIN, SERVICE_LOAD_SUPPLIER_PROFILE, _handle_load_supplier, schema=SERVICE_LOAD_SUPPLIER_PROFILE_SCHEMA, supports_response=SupportsResponse.ONLY)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_LOAD_TAX_PROFILE):
+        async def _handle_load_tax(call: ServiceCall) -> dict[str, Any]:
+            data = dict(call.data)
+            result = await _load_profile('taxes', data['profile'])
+            # if slot/switchover passed explicitly, apply
+            from pathlib import Path as _Path
+            coordinators = _coordinators(hass)
+            if coordinators:
+                coord = coordinators[0]
+                options = dict(coord.config_entry.options)
+                changed = False
+                if data.get('slot') in ('next','next_year','volgend'):
+                    options['tax_profile_next_year'] = _Path(data['profile']).stem
+                    changed = True
+                elif data.get('slot') in ('current','this_year','dit', None, ''):
+                    options['tax_profile_this_year'] = _Path(data['profile']).stem
+                    changed = True
+                if data.get('switchover_date'):
+                    options['pricing_switchover_date'] = str(data['switchover_date'])
+                    changed = True
+                if changed:
+                    hass.config_entries.async_update_entry(coord.entry, options=options)
+                    try: coord.async_update_listeners()
+                    except Exception: pass
+                    result['options_saved'] = True
+            return result
+        hass.services.async_register(DOMAIN, SERVICE_LOAD_TAX_PROFILE, _handle_load_tax, schema=SERVICE_LOAD_TAX_PROFILE_SCHEMA, supports_response=SupportsResponse.ONLY)
+
+
     if not hass.services.has_service(DOMAIN, SERVICE_LOG_REASON):
 
         async def _handle_log_reason(call: ServiceCall) -> None:
@@ -753,6 +976,23 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_GET_DECISIONS,
             _handle_get_decisions,
             schema=SERVICE_GET_DECISIONS_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_TRAINING_DATA):
+
+        async def _handle_get_training_data(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            days = int(call.data.get("days", 4))
+            return {"entries": coordinators[0].training_data(days=days)}
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_TRAINING_DATA,
+            _handle_get_training_data,
+            schema=SERVICE_GET_TRAINING_DATA_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -817,6 +1057,23 @@ def _async_register_services(hass: HomeAssistant) -> None:
             DOMAIN,
             SERVICE_CYCLE_PLANNER_MANUAL_MODE,
             _handle_cycle_planner_manual_mode,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_PLANNER_MANUAL_MODE):
+
+        async def _handle_set_planner_manual_mode(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
+                return
+            await coordinators[0].async_set_planner_manual_mode(
+                str(call.data.get("mode") or "auto")
+            )
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_PLANNER_MANUAL_MODE,
+            _handle_set_planner_manual_mode,
         )
 
     if not hass.services.has_service(DOMAIN, SERVICE_CLEAR_PLAN_SCHEMES):

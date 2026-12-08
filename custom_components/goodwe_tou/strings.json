@@ -16,7 +16,8 @@
           "charge_calibration_power_entity": "Battery power sensor used by the test",
           "charge_control_kw_per_percent": "Assumed kW per 1% window power",
           "charge_control_cap_percent": "Inverter power cap (%)",
-          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)"
+          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)",
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)"
         }
       }
     },
@@ -31,18 +32,23 @@
   "options": {
     "step": {
       "init": {
-        "title": "Goodwe Time-Of-Use optimiser options",
+        "menu_options": {
+          "general": "General",
+          "taxes": "Taxes (same for all suppliers)",
+          "supplier": "Supplier prices & fees"
+        }
+      },
+      "general": {
+        "title": "General",
         "data": {
           "language": "Language",
           "scan_interval": "Poll interval (seconds, 0 to disable)",
-          "price_source": "Price source for the planner (ENTSO-e or Tibber)",
-          "price_entity": "Price entity (quarter-hourly forecast)",
           "soc_entity": "Battery state of charge entity",
           "pv_entity": "Remaining PV forecast entity",
-          "capacity_kwh": "Battery capacity (kWh, legacy)",
-          "power_kw": "Charge/discharge power (kW, legacy)",
-          "charge_kw": "Max charge power (kW, legacy)",
-          "discharge_kw": "Max discharge power (kW, legacy)",
+          "pv_power_entity": "PV power entity (forecast-error tracking)",
+          "load_entity": "House consumption entity (actual use)",
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
+          "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
           "inverter_count": "Number of inverters",
           "inverter_charge_kw": "Max charge power per inverter (kW)",
           "inverter_discharge_kw": "Max discharge power per inverter (kW)",
@@ -53,12 +59,14 @@
           "battery_chemistry": "Battery chemistry",
           "battery_coupled": "Battery coupling",
           "battery_phases": "Number of phases",
+          "capacity_kwh": "Battery capacity (kWh, legacy)",
+          "power_kw": "Charge/discharge power (kW, legacy)",
+          "charge_kw": "Max charge power (kW, legacy)",
+          "discharge_kw": "Max discharge power (kW, legacy)",
           "standby_kw": "House standby consumption (kW)",
-          "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
-          "load_entity": "House consumption entity (actual use)",
-          "pv_power_entity": "PV power entity (forecast-error tracking)",
           "export_hours": "Max export duration at full power (hours)",
           "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
+          "high_price_threshold": "High price threshold (€/kWh)",
           "export_limit": "Grid export limit (W)",
           "target_soc": "Target state of charge (%)",
           "min_soc": "Minimum state of charge (%)",
@@ -71,23 +79,49 @@
           "recheck_minutes": "Re-check interval (minutes)",
           "log_size": "Activity log size (entries)",
           "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
-          "tibber_prices": "Expose Tibber day-ahead prices (price sensor)",
-          "tibber_home": "Tibber home name (empty = first/only home)",
           "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
           "profile_days": "Profile window (days)",
           "profile_load_entity": "House consumption sensor (load profile)",
           "profile_grid_entity": "Grid power sensor (import/export profile)",
           "profile_grid_invert": "Invert the grid sign (positive = import)",
           "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
-          "profile_temp_fallback": "Fallback outdoor temperature sensor",
-          "inverter_type": "Inverter type (for the calibration file, e.g. ET 10K)",
-          "inverter_serial": "Inverter serial number (for the calibration file)",
-          "charge_calibration_mode": "Charge control test",
-          "charge_calibration_window": "Test window HH:MM-HH:MM",
-          "charge_calibration_power_entity": "Battery power sensor used by the test",
-          "charge_control_kw_per_percent": "Assumed kW per 1% window power",
-          "charge_control_cap_percent": "Inverter power cap (%)",
-          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)"
+          "profile_temp_fallback": "Fallback outdoor temperature sensor"
+        }
+      },
+      "taxes": {
+        "title": "Taxes (same for all suppliers)",
+        "data": {
+          "energy_tax_this_year_per_kwh": "Energy tax current (€/kWh, import)",
+          "energy_tax_next_year_per_kwh": "Energy tax new (€/kWh, import, from switchover)",
+          "vat_percent": "VAT on energy tax (%)",
+          "net_exporter": "Net exporter (annual surplus: no energy tax+VAT refund on exported surplus, 2026 rule)",
+          "saldering_end_date": "Saldering end date (legacy, use switchover date)",
+          "pricing_switchover_date": "Switchover date: use new prices/taxes from this date (YYYY-MM-DD)",
+          "post_saldering_export_adjustment_per_kwh": "Post-saldering export adjustment (€/kWh, when no export entity)",
+          "vermindering_eb_per_day_eur": "Energy tax reduction (€/day, excl. VAT, usually negative)",
+          "zonneplan_method": "Zonneplan method 2027 (correct double energy tax for battery grid round-trip)"
+        }
+      },
+      "supplier": {
+        "title": "Supplier prices & fees",
+        "data": {
+          "supplier_name": "Supplier name (e.g. Tibber)",
+          "price_source": "Price source for the planner (ENTSO-e or Tibber)",
+          "price_entity": "Price entity (quarter-hourly forecast)",
+          "export_price_entity": "Export price entity (optional, quarter-hourly)",
+          "import_fee_per_kwh": "Import fee/surcharge (€/kWh, added to import price)",
+          "export_fee_per_kwh": "Export surcharge (€/kWh, added to export price)",
+          "sell_fee_per_kwh": "Sell fee (€/kWh, subtracted from export price)",
+          "network_monthly_eur": "Network fixed cost (€/month, reporting)",
+          "supplier_monthly_eur": "Supplier fixed cost (€/month, reporting)",
+          "systembeheer_per_day_eur": "System management cost (€/day, excl. VAT)",
+          "vaste_levering_per_month_eur": "Fixed delivery cost (€/month, excl. VAT)",
+          "import_fee_next_year_per_kwh": "New import fee/surcharge (€/kWh, from switchover)",
+          "export_fee_next_year_per_kwh": "New export surcharge (€/kWh, from switchover)",
+          "sell_fee_next_year_per_kwh": "New sell fee (€/kWh, from switchover)",
+          "network_monthly_next_year_eur": "New network fixed cost (€/month, from switchover)",
+          "supplier_monthly_next_year_eur": "New supplier fixed cost (€/month, from switchover)",
+          "tariff_profile_file": "Tariff profile file (YAML)"
         }
       }
     }

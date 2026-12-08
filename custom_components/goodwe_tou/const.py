@@ -29,6 +29,7 @@ DEFAULT_RETRIES: Final = 3
 # Options / service tuning for the cheapest-hours planner.
 CONF_PRICE_SOURCE: Final = "price_source"
 CONF_PRICE_ENTITY: Final = "price_entity"
+CONF_EXPORT_PRICE_ENTITY: Final = "export_price_entity"
 CONF_SOC_ENTITY: Final = "soc_entity"
 CONF_PV_ENTITY: Final = "pv_entity"
 CONF_CAPACITY_KWH: Final = "capacity_kwh"
@@ -38,6 +39,7 @@ CONF_DISCHARGE_KW: Final = "discharge_kw"
 CONF_STANDBY_KW: Final = "standby_kw"
 CONF_EXPORT_HOURS: Final = "export_hours"
 CONF_EXPORT_MIN_SPREAD: Final = "export_min_spread"
+CONF_HIGH_PRICE_THRESHOLD: Final = "high_price_threshold"
 CONF_EXPORT_LIMIT: Final = "export_limit"
 CONF_TARGET_SOC: Final = "target_soc"
 CONF_MIN_SOC: Final = "min_soc"
@@ -70,6 +72,9 @@ CONF_MIN_CELL_VOLTAGE: Final = "min_cell_voltage"
 CONF_MANUAL_WINDOW: Final = "manual_window"
 CONF_TIBBER_PRICES: Final = "tibber_prices"
 CONF_TIBBER_HOME: Final = "tibber_home"
+CONF_SUPPLIER_NAME: Final = "supplier_name"
+CONF_TARIFF_PROFILE_FILE: Final = "tariff_profile_file"
+
 #: Deviation tracking / adaptive house load. The planner's standby load is
 #: adjusted for the weather (cold makes the air conditioner work harder) and
 #: learned from a log of the deviations between plan and reality.
@@ -80,6 +85,32 @@ CONF_SOLCAST_ENTITY: Final = "solcast_entity"
 #: The language the integration speaks: the planner's reasoning, the activity
 #: log and the entity names. Chosen at installation, changeable in the options.
 CONF_LANGUAGE: Final = "language"
+#: Tariff adjustments (NL dynamic contracts). Added on top of the configured
+#: price source so missing supplier/government components can be modeled.
+#: Import: slot_price + import_fee_per_kwh. Export: (export source) - sell_fee_per_kwh
+#: + export_fee_per_kwh. After saldering ends, export also gets
+#: post_saldering_export_adjustment_per_kwh when no export price entity is set.
+CONF_IMPORT_FEE_PER_KWH: Final = "import_fee_per_kwh"
+CONF_EXPORT_FEE_PER_KWH: Final = "export_fee_per_kwh"
+CONF_SELL_FEE_PER_KWH: Final = "sell_fee_per_kwh"
+CONF_SALDERING_END_DATE: Final = "saldering_end_date"
+CONF_PRICING_SWITCHOVER_DATE: Final = "pricing_switchover_date"
+CONF_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH: Final = "post_saldering_export_adjustment_per_kwh"
+CONF_ENERGY_TAX_THIS_YEAR_PER_KWH: Final = "energy_tax_this_year_per_kwh"
+CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH: Final = "energy_tax_next_year_per_kwh"
+CONF_VAT_PERCENT: Final = "vat_percent"
+CONF_NET_EXPORTER: Final = "net_exporter"
+CONF_ZONNEPLAN_METHOD: Final = "zonneplan_method"
+CONF_NETWORK_MONTHLY_EUR: Final = "network_monthly_eur"
+CONF_SUPPLIER_MONTHLY_EUR: Final = "supplier_monthly_eur"
+CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH: Final = "import_fee_next_year_per_kwh"
+CONF_EXPORT_FEE_NEXT_YEAR_PER_KWH: Final = "export_fee_next_year_per_kwh"
+CONF_SELL_FEE_NEXT_YEAR_PER_KWH: Final = "sell_fee_next_year_per_kwh"
+CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR: Final = "network_monthly_next_year_eur"
+CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR: Final = "supplier_monthly_next_year_eur"
+CONF_SYSTEMBEHEER_PER_DAY_EUR: Final = "systembeheer_per_day_eur"
+CONF_VASTE_LEVERING_PER_MONTH_EUR: Final = "vaste_levering_per_month_eur"
+CONF_VERMINDERING_EB_PER_DAY_EUR: Final = "vermindering_eb_per_day_eur"
 #: Quarter-hour consumption profile. Instead of one flat house load the planner
 #: uses the average power per quarter hour measured over the last days: the house
 #: load (which the battery covers) plus the grid import and export, so the card
@@ -89,6 +120,7 @@ CONF_PROFILE_DAYS: Final = "profile_days"
 CONF_PROFILE_LOAD_ENTITY: Final = "profile_load_entity"
 CONF_PROFILE_GRID_ENTITY: Final = "profile_grid_entity"
 CONF_PROFILE_GRID_INVERT: Final = "profile_grid_invert"
+CONF_P1_POWER_ENTITY: Final = "p1_power_entity"
 #: Outdoor temperature used to bin the consumption profile. When the primary
 #: sensor is unavailable (e.g. Netatmo battery empty), the fallback is used.
 CONF_PROFILE_TEMP_ENTITY: Final = "profile_temp_entity"
@@ -122,13 +154,15 @@ DEFAULT_CALIBRATION_CAP_PERCENT: Final = 70
 DEFAULT_GRID_LIMIT_KW: Final = 17.25
 
 DEFAULT_PRICE_ENTITY: Final = "sensor.average_electricity_price"
+DEFAULT_EXPORT_PRICE_ENTITY: Final = ""
 #: Where the planner reads its forecast: an existing price entity ("entity",
 #: ENTSO-e/Nordpool style) or the Tibber prices the integration fetches itself.
-DEFAULT_PRICE_SOURCE: Final = "entity"
-PRICE_SOURCE_ENTITY: Final = "entity"
+DEFAULT_PRICE_SOURCE: Final = "entsoe"
+PRICE_SOURCE_ENTITY: Final = "entity"  # legacy alias
+PRICE_SOURCE_ENTSOE: Final = "entsoe"
 PRICE_SOURCE_TIBBER: Final = "tibber"
 #: Options allowed for the price source.
-PRICE_SOURCES: Final = (PRICE_SOURCE_ENTITY, PRICE_SOURCE_TIBBER)
+PRICE_SOURCES: Final = (PRICE_SOURCE_ENTSOE, PRICE_SOURCE_TIBBER)
 DEFAULT_SOC_ENTITY: Final = "sensor.battery_state_of_charge"
 DEFAULT_PV_ENTITY: Final = "sensor.energy_production_today_remaining"
 #: Nominal battery capacity. The optimizer subtracts min_soc itself, so a
@@ -153,6 +187,35 @@ DEFAULT_BATTERY_COST_PER_KWH: Final = 0.05
 #: purchase price before the battery is allowed to export in the expensive
 #: hours.
 DEFAULT_EXPORT_MIN_SPREAD: Final = 0.20
+DEFAULT_HIGH_PRICE_THRESHOLD: Final = 0.30
+
+#: Fixed (vast) electricity contract price (€/kWh) used for chart coloring.
+CONF_FIXED_PRICE: Final = "fixed_price_kwh"
+DEFAULT_FIXED_PRICE: Final = 0.40
+DEFAULT_SUPPLIER_NAME: Final = "Tibber"
+DEFAULT_TARIFF_PROFILE_FILE: Final = ""
+
+DEFAULT_IMPORT_FEE_PER_KWH: Final = 0.0
+DEFAULT_EXPORT_FEE_PER_KWH: Final = 0.0
+DEFAULT_SELL_FEE_PER_KWH: Final = 0.0
+DEFAULT_SALDERING_END_DATE: Final = "2027-01-01"
+DEFAULT_PRICING_SWITCHOVER_DATE: Final = "2027-01-01"
+DEFAULT_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH: Final = 0.0
+DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH: Final = 0.0
+DEFAULT_ENERGY_TAX_NEXT_YEAR_PER_KWH: Final = 0.0
+DEFAULT_VAT_PERCENT: Final = 21.0
+DEFAULT_NET_EXPORTER: Final = False
+DEFAULT_ZONNEPLAN_METHOD: Final = False
+DEFAULT_NETWORK_MONTHLY_EUR: Final = 0.0
+DEFAULT_SUPPLIER_MONTHLY_EUR: Final = 0.0
+DEFAULT_IMPORT_FEE_NEXT_YEAR_PER_KWH: Final = 0.0
+DEFAULT_EXPORT_FEE_NEXT_YEAR_PER_KWH: Final = 0.0
+DEFAULT_SELL_FEE_NEXT_YEAR_PER_KWH: Final = 0.0
+DEFAULT_NETWORK_MONTHLY_NEXT_YEAR_EUR: Final = 0.0
+DEFAULT_SUPPLIER_MONTHLY_NEXT_YEAR_EUR: Final = 0.0
+DEFAULT_SYSTEMBEHEER_PER_DAY_EUR: Final = 0.0
+DEFAULT_VASTE_LEVERING_PER_MONTH_EUR: Final = 0.0
+DEFAULT_VERMINDERING_EB_PER_DAY_EUR: Final = 0.0
 #: When the planner decides to hold the battery back for an expensive hour it
 #: does so with a tiny charge window: the inverter is in general mode and would
 #: otherwise cover the house from the battery, draining it before the peak. 1%
@@ -212,9 +275,17 @@ DEFAULT_LOG_SIZE: Final = 1000
 MAX_LOG_SIZE: Final = 10000
 #: Minimum cell voltage (mV) that stops the automation. The state of charge is
 #: often unreliable, so a cell near empty is the real "battery is flat" signal.
-DEFAULT_MIN_CELL_VOLTAGE: Final = 3020
+DEFAULT_MIN_CELL_VOLTAGE: Final = 3150
 #: LFP cells drop steeply near empty; a large max-min spread is also a warning.
 DEFAULT_MAX_CELL_SPREAD: Final = 200
+#: LFP safe temp (conservative): charge 0-45C, discharge -20-55C. 5C warning zone.
+DEFAULT_MIN_CELL_TEMP_C: Final = 5.0
+DEFAULT_MAX_CELL_TEMP_C: Final = 50.0
+DEFAULT_MIN_CELL_TEMP_HARD_C: Final = 0.0
+DEFAULT_MAX_CELL_TEMP_HARD_C: Final = 55.0
+#: GoodWe TOU end time runs through the end minute (:59). Adjust by -1 min on write.
+CONF_END_TIME_INCLUSIVE_FIX: Final = "end_time_inclusive_fix"
+DEFAULT_END_TIME_INCLUSIVE_FIX: Final = True
 #: Expose the Tibber day-ahead prices as a sensor (for the price card). Enabled by
 #: default; the sensor simply stays empty when the Tibber integration is absent.
 DEFAULT_TIBBER_PRICES: Final = True
@@ -263,6 +334,8 @@ DEFAULT_PROFILE_LOAD_ENTITY: Final = "sensor.house_consumption"
 DEFAULT_PROFILE_GRID_ENTITY: Final = "sensor.meter_active_power_total"
 #: Flip the grid sign for a meter that reports positive while importing.
 DEFAULT_PROFILE_GRID_INVERT: Final = False
+#: P1 meter power entity (W). Positive = importing from grid, negative = exporting.
+DEFAULT_P1_POWER_ENTITY: Final = "sensor.p1_meter_power"
 #: Outdoor temperature for profile binning. Empty = use weather entity.
 DEFAULT_PROFILE_TEMP_ENTITY: Final = ""
 DEFAULT_PROFILE_TEMP_FALLBACK: Final = ""

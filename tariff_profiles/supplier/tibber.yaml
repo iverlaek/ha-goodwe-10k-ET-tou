@@ -1,0 +1,14 @@
+# Supplier/price profile (supplier-specific)
+supplier_name: Tibber
+import_fee_per_kwh: 0.0205
+sell_fee_per_kwh: 0.0205
+export_fee_per_kwh: 0.0
+network_monthly_eur: 39.66
+supplier_monthly_eur: 6.99
+systembeheer_per_day_eur: 1.0772
+vaste_levering_per_month_eur: 4.95
+import_fee_next_year_per_kwh: 0.0205
+sell_fee_next_year_per_kwh: 0.0205
+export_fee_next_year_per_kwh: 0.0
+network_monthly_next_year_eur: 45.85
+supplier_monthly_next_year_eur: 6.99

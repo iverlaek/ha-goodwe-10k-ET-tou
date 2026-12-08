@@ -13,6 +13,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import (
     CALIBRATION_MODE_ASSUMED,
     CALIBRATION_MODE_WINDOW,
+    CONF_NET_EXPORTER,
+    DEFAULT_NET_EXPORTER,
     DOMAIN,
     ECO_WORK_MODE,
 )
@@ -32,6 +34,7 @@ async def async_setup_entry(
             TouAutoReplanSwitch(coordinator),
             TouBlockWriteSwitch(coordinator),
             TouChargeCalibrationSwitch(coordinator),
+            NetExporterSwitch(coordinator),
         ]
     )
 
@@ -103,6 +106,7 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
         if self.coordinator._plan is not None:
             self.coordinator._plan["planner_manual_mode"] = "auto"
             self.coordinator._plan["planner_manual_resume_at"] = None
+            self.coordinator._plan["auto_replan_enabled"] = True
             self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
         self.async_write_ha_state()
 
@@ -113,6 +117,7 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
         if self.coordinator._plan is not None:
             self.coordinator._plan["planner_manual_mode"] = "permanent"
             self.coordinator._plan["planner_manual_resume_at"] = None
+            self.coordinator._plan["auto_replan_enabled"] = False
             self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
         self.async_write_ha_state()
 
@@ -192,3 +197,33 @@ class TouChargeCalibrationSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_calibration_mode(CALIBRATION_MODE_ASSUMED)
         self.async_write_ha_state()
+
+
+class NetExporterSwitch(GoodweTouEntity, SwitchEntity):
+    """2026 net-exporter rule: no energy tax + BTW refund on annual export surplus."""
+
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "net_exporter",
+            "Netto-exporteur 2026 (geen EB/BTW terug op surplus)",
+            "mdi:transmission-tower-export",
+            domain="switch",
+            object_id="net_exporter_2026",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator._option(CONF_NET_EXPORTER, DEFAULT_NET_EXPORTER))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)
+
+    async def _set(self, value: bool) -> None:
+        options = dict(self.coordinator.config_entry.options)
+        options[CONF_NET_EXPORTER] = bool(value)
+        self.coordinator.hass.config_entries.async_update_entry(self.coordinator.config_entry, options=options)
+        self.coordinator.async_update_listeners()

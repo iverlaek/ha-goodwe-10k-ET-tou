@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GoodWe TOU instellingen</title>
+  <style>
+    :root{
+      --ha-bg: var(--primary-background-color, #f6f7f9);
+      --ha-card: var(--card-background-color, #fff);
+      --ha-text: var(--primary-text-color, #1c1c1c);
+      --ha-muted: var(--secondary-text-color, #5f6368);
+      --ha-primary: var(--primary-color, #03a9f4);
+      --ha-border: var(--divider-color, rgba(0,0,0,.12));
+      --ha-radius: 12px;
+    }
+    body{font-family:var(--paper-font-body1_-_font-family, system-ui, sans-serif);margin:0;background:var(--ha-bg);color:var(--ha-text)}
+    .wrap{max-width:980px;margin:0 auto;padding:24px}
+    h1{margin:0 0 4px;font-size:24px;font-weight:500}
+    h2{margin:0 0 8px;font-size:18px;font-weight:500}
+    .card{background:var(--ha-card);border:1px solid var(--ha-border);border-radius:var(--ha-radius);padding:20px;margin:16px 0;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+    label{display:block;margin:10px 0 4px;font-weight:500;color:var(--ha-text)}
+    input,select{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--ha-border);background:var(--ha-card);color:var(--ha-text);min-width:220px}
+    button{font:inherit;padding:10px 16px;border-radius:8px;border:none;cursor:pointer;background:var(--ha-primary);color:#fff;font-weight:500}
+    button.secondary{background:transparent;color:var(--ha-primary);border:1px solid var(--ha-primary)}
+    .row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+    pre{background:rgba(127,127,127,.08);padding:12px;border-radius:8px;overflow:auto;margin:0}
+    .muted{color:var(--ha-muted);font-size:13px;line-height:1.45}
+    a{color:var(--ha-primary)}
+    .toplinks{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .toplinks a{text-decoration:none;padding:8px 14px;border-radius:8px;border:1px solid var(--ha-primary);color:var(--ha-primary);font-size:14px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+  <h1>GoodWe TOU – Instellingen <span style="font-size:14px;color:var(--ha-muted)">(v2.119.3)</span></h1>
+  <p class="muted">Schakel eenvoudig van energieleverancier of belastingprofiel via YAML-profielen in <code>/config/www/goodwe_tou_tariffs/</code>.</p>
+  <div class="toplinks">
+    <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a>
+    <a href="/goodwe-tou/tou">TOU dashboard</a>
+  </div>
+
+  <div class="card">
+    <h2>Leverancier (prijzen/kosten)</h2>
+    <p class="muted">Laadt leverancier-specifieke velden (inkoop/verkoop fees, vaste kosten, etc.). Belastingen blijven apart.</p>
+    <div class="row">
+      <label for="supplier">Profiel</label>
+      <input id="supplier" value="tibber.yaml" />
+      <button id="loadSupplier">Switch leverancier</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Belastingen (gelijk voor alle leveranciers)</h2>
+    <p class="muted">Laadt belastingvelden (energiebelasting, BTW, saldering/omschakeling, vermindering EB).</p>
+    <div class="row">
+      <label for="taxes">Dit jaar</label>
+      <input id="taxes" value="nl_2026" list="taxList" />
+      <datalist id="taxList"><option value="nl_2026"></option><option value="nl_2027"></option><option value="nl_2027_zonneplan"></option></datalist>
+      <button id="loadTaxes">Laad dit jaar</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="taxesNext">Volgend jaar</label>
+      <input id="taxesNext" value="nl_2027_zonneplan" list="taxList" />
+      <label for="switchoverDate">Omschakeldatum</label>
+      <input id="switchoverDate" value="2027-01-01" placeholder="YYYY-MM-DD" style="min-width:150px" />
+      <button id="loadTaxesNext">Laad volgend jaar</button>
+    </div>
+    <p class="muted" style="margin-top:8px">Lege/zelfde volgend-jaar keuze: laat gelijk aan dit jaar. Omschakeldatum leeg laten = huidige waarde behouden.</p>
+  </div>
+
+  <div class="card">
+    <h2>Resultaat</h2>
+    <pre id="out">Klaar.</pre>
+  </div>
+
+  <div class="card">
+    <h2>Prijzen/belastingen omschakeling</h2>
+    <p class="muted">Als het nieuwe prijs/belastingplan identiek is aan het huidige: stel alsnog de nieuwe waarden en omschakeldatum in via <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a> → Belastingen/Leverancier. Na de omschakeldatum wordt automatisch het nieuwe plan gebruikt.</p>
+  </div>
+
+  <div class="card">
+    <h2>Vereisten / Prerequisites</h2>
+    <p class="muted">Controleren of benodigde integraties/entiteiten aanwezig zijn.</p>
+    <button id="loadPrereq" class="secondary">Controleer vereisten</button>
+    <div id="prereq" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Danger zone (minimum SOC / DoD reserve)</h2>
+    <p class="muted">GoodWe DoD is standaard 20% (80% bruikbare energie). Dit is het minimum SOC-niveau dat de software gebruikt om te voorkomen dat de batterij leeg is op dure momenten. Uit ervaring kan 10% extra marge veilig zijn (bijv. 30%).</p>
+    <p class="muted">GoodWe DoD is 20% by default (80% usable energy). This minimum SOC reserve is used by the planner to avoid a fully depleted battery when prices are high. If you want extra safety margin, increase it (e.g. 30%).</p>
+    <label>Minimum SOC reserve (%) <input id="minSoc" type="number" min="0" max="100" step="1" value="20" style="width:90px"></label>
+    <div style="margin-top:10px"><button id="saveMinSoc">Opslaan / Save</button></div>
+  </div>
+
+  <div class="card">
+    <h2>HA configuratie</h2>
+    <p>Volledige opties: <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a> (menu: Algemeen / Belastingen / Leverancier).</p>
+    <div class="row" style="margin-top:8px">
+      <label><input id="sidebarTou" type="checkbox"> Show GoodWe TOU in sidebar</label>
+      <label><input id="sidebarProxy" type="checkbox"> Show GoodWe Proxy in sidebar</label>
+      <button id="saveSidebar" class="secondary">Opslaan</button>
+    </div>
+    <p class="muted">Dank je wel, <strong>CEW (Cheapest Energy Windows)</strong> addon — inspiratie voor batterij/cel-veiligheidslogica.</p>
+  </div>
+
+  </div>
+<script>
+function getToken() {
+  try {
+    for (const k of ['hassTokens', 'tokens']) {
+      const raw = localStorage.getItem(k);
+      if (raw) { const t = JSON.parse(raw); if (t && t.access_token) return t.access_token; }
+    }
+  } catch(e) {}
+  try {
+    // When embedded in HA frontend
+    const hass = window.parent && window.parent.document && window.parent.document.querySelector('home-assistant');
+    if (hass && hass.hass && hass.hass.auth && hass.hass.auth.data) return hass.hass.auth.data.access_token || '';
+  } catch(e) {}
+  return '';
+}
+async function haFetch(path, body) {
+  const headers = {'Content-Type':'application/json'};
+  const token = getToken();
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  let resp = await fetch(path, {method:'POST', credentials:'same-origin', headers, body: JSON.stringify(body)});
+  if (resp.status === 401 && token) {
+    resp = await fetch(path, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  }
+  const text = await resp.text();
+  let json; try { json = JSON.parse(text); } catch { json = {message:text}; }
+  if (!resp.ok) throw new Error((json && json.message) ? json.message : (typeof json === 'string' ? json : JSON.stringify(json)));
+  return json;
+}
+async function callService(domain, service, data) {
+  return haFetch(`/api/services/${domain}/${service}?return_response`, data);
+}
+function show(v){ document.getElementById('out').textContent = typeof v==='string'?v:JSON.stringify(v,null,2); }
+document.getElementById('loadSupplier').onclick = async () => {
+  const profile = document.getElementById('supplier').value.trim();
+  show('Laden...');
+  try { show(await callService('goodwe_tou','load_supplier_profile',{profile})); }
+  catch(e){ show('Fout: '+e.message+'\n\nTip: open deze pagina vanuit Home Assistant (ingelogd).'); }
+};
+document.getElementById('loadTaxes').onclick = async () => {
+  const profile = document.getElementById('taxes').value.trim();
+  show('Laden...');
+  try { show(await callService('goodwe_tou','load_tax_profile',{profile, slot:'current'})); }
+  catch(e){ show('Fout: '+e.message+'\n\nTip: open deze pagina vanuit Home Assistant (ingelogd).'); }
+};
+document.getElementById('loadTaxesNext').onclick = async () => {
+  const profile = document.getElementById('taxesNext').value.trim();
+  const switchover_date = (document.getElementById('switchoverDate').value||'').trim();
+  show('Laden...');
+  try { show(await callService('goodwe_tou','load_tax_profile',{profile, slot:'next', switchover_date: switchover_date || undefined})); }
+  catch(e){ show('Fout: '+e.message+'\n\nTip: open deze pagina vanuit Home Assistant (ingelogd).'); }
+};
+
+async function setSidebar(path, showInSidebar) {
+  const token = getToken();
+  const headers = {'Content-Type':'application/json'};
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const resp = await fetch(`/api/lovelace/dashboards/${path}`, {method:'PATCH', credentials:'same-origin', headers, body: JSON.stringify({show_in_sidebar: !!showInSidebar})});
+  const text = await resp.text();
+  let json; try { json = JSON.parse(text); } catch(e){ json={message:text}; }
+  if (!resp.ok) throw new Error(json.message || text || resp.status);
+  return json;
+}
+
+document.getElementById('saveSidebar').onclick = async () => {
+  show('Opslaan...');
+  try {
+    const tou = document.getElementById('sidebarTou').checked;
+    const proxy = document.getElementById('sidebarProxy').checked;
+    const res = {};
+    try { res.tou = await setSidebar('goodwe-tou', tou); } catch(e) { res.tou_error = e.message; }
+    try { res.proxy = await setSidebar('goodwe-proxy', proxy); } catch(e) { res.proxy_error = e.message; }
+    show(res);
+  } catch(e) { show('Fout: '+e.message); }
+};
+
+document.getElementById('saveMinSoc').onclick = async () => {
+  const min_soc = Number(document.getElementById('minSoc').value);
+  show('Opslaan...');
+  try {
+    await callService('goodwe_tou','set_min_soc',{min_soc});
+    show('Minimum SOC opgeslagen: ' + min_soc + '% (usable ~' + (100-min_soc) + '%). Herstart/refresh kan nodig zijn voor weergave op sommige plekken.');
+  } catch(e) {
+    show('Fout: '+e.message+'\n\nTip: open deze pagina vanuit Home Assistant (ingelogd).');
+  }
+};
+
+
+document.getElementById('loadPrereq').onclick = async () => {
+  const el = document.getElementById('prereq');
+  el.textContent = 'Controleren...';
+  try {
+    const res = await callService('goodwe_tou','get_prerequisites',{});
+    const data = res?.service_response || res?.response || res;
+    const checks = data.checks || [];
+    const ver = data.integration_version || '';
+    if (data.min_soc !== undefined && data.min_soc !== null) document.getElementById('minSoc').value = data.min_soc;
+    el.innerHTML = `<div class="muted" style="margin-bottom:8px">GoodWe TOU integration version: ${ver} (tested with this version) · min SOC reserve: ${data.min_soc ?? '?'}%</div>` +
+      '<ul style="list-style:none;padding:0;margin:0">' + checks.map(c => {
+        const icon = c.ok ? '✅' : (c.required ? '❌' : '⚠️');
+        const tested = c.tested ? ` <span class="muted">(${c.tested})</span>` : '';
+        return `<li style="padding:6px 0;border-bottom:1px solid #eee">${icon} <strong>${c.name}</strong> — <span class="muted">${c.detail||''}</span>${tested}${(!c.ok && c.required)?' <span style="color:#c62828">— install/configure required</span>':''}</li>`;
+      }).join('') + '</ul>';
+  } catch(e) {
+    el.textContent = 'Fout: ' + e.message;
+  }
+};
+
+</script>
+</body>
+</html>

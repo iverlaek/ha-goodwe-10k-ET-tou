@@ -1,0 +1,10 @@
+# Agent notes
+
+- After each modification to HA 20.112 (or 55.112) config/frontend files, **always restart the affected Home Assistant instance** so changes load. Do this even for frontend/JS-only changes: the Android HA app has no Ctrl+Shift+R and often does not pick up pushed card/JS updates until HA is restarted.
+- For `goodwe-tou-planner-card.js` frontend changes, also hard-refresh desktop browsers (Ctrl+Shift+R) after restart.
+- When changing a Lovelace card JS, bump `CARD_VERSION` and the HA Lovelace resource `?v=` for that card, then restart HA. Keep an in-card version check (fetch JS with `cache: "no-store"`, reload when `CARD_VERSION` differs) so Android/web clients auto-pick up new versions. One-time recovery on a stuck Android client: HA Companion app → Settings → Troubleshooting → **Reset frontend cache**.
+
+## TODO/reminders (tax calculations)
+- When touching tax/pricing calculations again: wire automatic periodic CSV export (15-min rows) into coordinator using supplier dir `/config/www/<Supplier>/verbruiksgegevens_YYYY-MM.csv`; currently only naming/lookup/helpers exist, no periodic writer. Confirm P1 field mapping before enabling.
+- 2027 Zonneplan-methode is modeled as simple on/off price adjustment (`zonneplan_method`); real correction is supplier settlement based on battery-in/out vs smart meter volumes. Revisit if we get real per-slot battery/grid-origin data.
+- Invoice CSV format: keep `#` metadata header + semicolon column header; loader skips `#` lines.

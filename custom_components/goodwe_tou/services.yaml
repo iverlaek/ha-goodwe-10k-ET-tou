@@ -605,6 +605,23 @@ cycle_planner_manual_mode:
   name: Cycle planner manual mode
   description: Cycle planner mode auto -> permanent manual -> manual until tomorrow -> auto. Manual modes disable automatic recalculation but keep the programmed scheme.
 
+set_planner_manual_mode:
+  name: Set planner manual mode
+  description: Set planner mode directly (auto, permanent, until_tomorrow, keep_today, keep_tomorrow).
+  fields:
+    mode:
+      name: Mode
+      description: Planner mode.
+      required: true
+      selector:
+        select:
+          options:
+            - auto
+            - permanent
+            - until_tomorrow
+            - keep_today
+            - keep_tomorrow
+
 clear_plan_schemes:
   name: Clear plan schemes
   description: Clear today and/or tomorrow schemes from planner plan without writing to inverter.
@@ -621,3 +638,68 @@ clear_plan_schemes:
       required: false
       selector:
         boolean:
+
+get_training_data:
+  name: Get training data
+  description: Return raw training snapshots with predicted plan/prices and actual readings for fine-tuning.
+  fields:
+    days:
+      name: Days
+      description: Number of days to return (1-14, default 4).
+      required: false
+      default: 4
+      selector:
+        number:
+          min: 1
+          max: 14
+          step: 1
+          mode: box
+
+get_invoice:
+  name: Get invoice
+  description: Calculate a monthly electricity invoice from the P1 CSV in /config/www.
+  fields:
+    month:
+      name: Month
+      description: Month to calculate (YYYY-MM). Defaults to previous month.
+      required: false
+      selector:
+        text:
+
+load_supplier_profile:
+  name: Load supplier profile
+  description: Load supplier/price-fee settings from a YAML file in /config/www/goodwe_tou_tariffs/supplier/.
+  fields:
+    profile:
+      name: Profile
+      description: YAML filename (e.g. tibber.yaml).
+      required: true
+      selector:
+        text:
+
+load_tax_profile:
+  name: Load tax profile
+  description: Load tax settings from a YAML file in /config/www/goodwe_tou_tariffs/taxes/.
+  fields:
+    profile:
+      name: Profile
+      description: YAML filename (e.g. nl_2026.yaml).
+      required: true
+      selector:
+        text:
+
+get_plan_history:
+  name: Get plan history
+  description: Return stored planning history (monthly CSV) for graph/decision review.
+  fields:
+    month:
+      name: Month
+      description: Month to load (YYYY-MM). Defaults to current month.
+      required: false
+      selector:
+        text:
+
+get_prerequisites:
+  name: Get prerequisites
+  description: Check required integrations/entities for GoodWe TOU.
+  fields: {}

@@ -184,3 +184,34 @@ class TouChargeCalibrationButton(GoodweTouEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_run_charge_calibration()
+
+class TouCopyTodayToTomorrowButton(GoodweTouEntity, ButtonEntity):
+    # Copy today's schedule to tomorrow.
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "copy_today_to_tomorrow",
+            coordinator._t("entity.copy_today_to_tomorrow"),
+            "mdi:content-copy",
+            domain="button",
+            object_id="copy_today_to_tomorrow",
+        )
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_copy_today_to_tomorrow()
+
+
+class TouCopyTomorrowToTodayButton(GoodweTouEntity, ButtonEntity):
+    # Copy tomorrow's schedule to today.
+    def __init__(self, coordinator: GoodweTouCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "copy_tomorrow_to_today",
+            coordinator._t("entity.copy_tomorrow_to_today"),
+            "mdi:content-paste",
+            domain="button",
+            object_id="copy_tomorrow_to_today",
+        )
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_copy_tomorrow_to_today()

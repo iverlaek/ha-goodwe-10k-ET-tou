@@ -82,6 +82,11 @@ class PriceSlot:
 
     time: dt.datetime
     price: float
+    export_price: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.export_price is None:
+            object.__setattr__(self, "export_price", float(self.price))
 
 
 @dataclass(frozen=True)
@@ -163,7 +168,14 @@ def slots_from_prices(prices: Iterable[Mapping[str, object]]) -> list[PriceSlot]
             price = float(raw_price)  # type: ignore[arg-type]
         except (TypeError, ValueError):
             continue
-        result.append(PriceSlot(moment, price))
+        raw_export = item.get("export_price", item.get("export"))
+        export_price = price
+        if raw_export is not None:
+            try:
+                export_price = float(raw_export)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                export_price = price
+        result.append(PriceSlot(moment, price, export_price))
     result.sort(key=lambda slot: slot.time)
     return result
 
@@ -306,7 +318,9 @@ def _select_indices(
     """Return the ``count`` cheapest (or most expensive) slot indices."""
     if count <= 0:
         return []
-    ordered = sorted(indexed, key=lambda item: item[1].price, reverse=not cheapest)
+    # Discharge sells to grid -> use export price; charge buys -> use import price.
+    key = (lambda item: item[1].price) if cheapest else (lambda item: float(item[1].export_price))
+    ordered = sorted(indexed, key=key, reverse=not cheapest)
     return [index for index, _ in ordered[:count]]
 
 
@@ -331,7 +345,7 @@ def _best_contiguous_block(
     best_sum = float("-inf")
     for group in groups:
         size = min(count, len(group))
-        prices = [slot.price for _, slot in group]
+        prices = [float(slot.export_price) for _, slot in group]
         window = sum(prices[:size])
         best_start = 0
         best_window = window
@@ -424,11 +438,13 @@ def _run_stats(
     """Average price, duration and energy for one run of slot indices."""
     count = run[1] - run[0] + 1
     prices = [slots[index].price for index in range(run[0], run[1] + 1)]
+    export_prices = [float(slots[index].export_price) for index in range(run[0], run[1] + 1)]
     return {
         "count": float(count),
         "minutes": float(count * slot_minutes),
         "hours": count * slot_minutes / 60.0,
         "avg_price": sum(prices) / len(prices) if prices else 0.0,
+        "avg_export_price": sum(export_prices) / len(export_prices) if export_prices else 0.0,
         "min_price": min(prices) if prices else 0.0,
         "max_price": max(prices) if prices else 0.0,
         "energy_kwh": count * max(0.0, float(power_kw)) * slot_minutes / 60.0,
@@ -512,6 +528,8 @@ def _simulate_cost(
     charge_idx: Iterable[int] = (),
     hold_idx: Iterable[int] = (),
     hold_kw: float = 0.0,
+    pv_credit_kwh: float = 0.0,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
 ) -> float:
     """Predicted grid cost (EUR) of running the battery over the whole horizon.
 
@@ -530,8 +548,19 @@ def _simulate_cost(
     charge = set(charge_idx)
     hold = set(hold_idx)
     cost = 0.0
+    pv_per_slot = max(0.0, float(pv_credit_kwh)) / len(future) if future else 0.0
     for index, slot in enumerate(future):
         load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+        # Solar priority: house first, then battery, then grid (ignored here).
+        solar = pv_per_slot
+        if pv_profile:
+            key = slot.time.replace(second=0, microsecond=0)
+            solar = max(0.0, float(pv_profile.get(key, 0.0))) * 0.5  # conservative 50%
+        solar_to_house = min(load, solar)
+        load -= solar_to_house
+        solar_left = solar - solar_to_house
+        if solar_left > 0 and soc < usable_kwh - 1e-9:
+            soc = min(usable_kwh, soc + solar_left * rte)
         if index in charge and soc < usable_kwh - 1e-9:
             kw = max(0.0, charge_kw)
             if usable_kwh > 0:
@@ -601,6 +630,8 @@ def _choose_charge(
     rte: float,
     battery_cost_per_kwh: float,
     hold_kw: float,
+    pv_credit_kwh: float = 0.0,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
 ) -> _ChargeChoice:
     """The cheapest of: leave the battery alone, charge N cheap slots, or hold.
 
@@ -617,6 +648,8 @@ def _choose_charge(
         discharge_kw=discharge_kw,
         rte=rte,
         battery_cost_per_kwh=battery_cost_per_kwh,
+        pv_credit_kwh=pv_credit_kwh,
+        pv_profile=pv_profile,
     )
     baseline = _simulate_cost(
         future, profile, standby_kw, slot_minutes, **common
@@ -708,12 +741,14 @@ def build_plan(
     target_soc: float = DEFAULT_TARGET_SOC,
     min_soc: float = DEFAULT_MIN_SOC,
     pv_credit_kwh: float = 0.0,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
     standby_kw: float = DEFAULT_STANDBY_KW,
     load_profile: Sequence[float] | Mapping[str, Any] | None = None,
     export_hours: float | None = DEFAULT_EXPORT_HOURS,
     rte: float = DEFAULT_RTE,
     battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
     export_min_spread: float = DEFAULT_EXPORT_MIN_SPREAD,
+    high_price_threshold: float = 0.30,
     max_windows: int = 8,
     charge_windows: int = 2,
     discharge_windows: int = 2,
@@ -878,9 +913,74 @@ def build_plan(
             rte=rte,
             battery_cost_per_kwh=battery_cost_per_kwh,
             hold_kw=hold_kw if soc_above_min > 0 else 0.0,
+            pv_credit_kwh=pv_credit_kwh,
+            pv_profile=pv_profile,
         )
         charge_idx = list(choice.charge)
         hold_run = choice.hold
+
+        # Spec: if expected energy usage > available battery energy (usable 24kWh),
+        # charge cheapest slots so there is enough energy for the rest of the day.
+        # Conservative PV (50%) reduces expected load (house first).
+        expected_load_kwh = sum(
+            _slot_load_kwh(profile, standby_kw, s.time, slot_minutes) for s in future
+        )
+        if pv_profile:
+            solar_kwh = 0.0
+            for s in future:
+                key = s.time.replace(second=0, microsecond=0)
+                solar_kwh += max(0.0, float(pv_profile.get(key, 0.0))) * 0.5
+            solar_kwh = min(expected_load_kwh, solar_kwh)
+        else:
+            solar_kwh = min(expected_load_kwh, max(0.0, pv_credit_kwh))
+        net_need_kwh = max(0.0, expected_load_kwh - solar_kwh)
+        deficit_kwh = max(0.0, net_need_kwh - soc_above_min)
+        if deficit_kwh > 1e-6 and charge_power_kw > 0:
+            per_slot_stored = max(0.001, charge_power_kw * rte * slot_hours)
+            needed_slots = min(len(future), math.ceil(deficit_kwh / per_slot_stored))
+            cheapest = _select_indices(indexed, needed_slots, cheapest=True)
+            merged = sorted(set(charge_idx) | set(cheapest))
+            charge_idx = merged
+
+        # High-price zone rule: if price >= threshold in consecutive slots and
+        # predicted usage in that zone <= usable battery energy, charge to 100%
+        # before zone so battery covers it.
+        high_thr = max(0.0, float(high_price_threshold))
+        if high_thr > 0 and future:
+            # runs of consecutive slots above threshold
+            run_start = None
+            for i, s in enumerate(future):
+                high = s.price >= high_thr
+                if high and run_start is None:
+                    run_start = i
+                end_run = (not high and run_start is not None) or (high and i == len(future)-1)
+                if end_run and run_start is not None:
+                    run_end = i if high and i == len(future)-1 else i-1
+                    zone_load = sum(_slot_load_kwh(profile, standby_kw, future[j].time, slot_minutes) for j in range(run_start, run_end+1))
+                    zone_solar = 0.0
+                    if pv_profile:
+                        for j in range(run_start, run_end+1):
+                            key = future[j].time.replace(second=0, microsecond=0)
+                            zone_solar += max(0.0, float(pv_profile.get(key, 0.0))) * 0.5
+                    zone_net = max(0.0, zone_load - zone_solar)
+                    # If spread in horizon is very large (>0.75), force full cover.
+                    prices_only = [sl.price for sl in future]
+                    spread = (max(prices_only) - min(prices_only)) if prices_only else 0.0
+                    must_cover = zone_net <= usable_kwh or spread >= 0.75
+                    if must_cover and zone_net > 0 and charge_power_kw > 0:
+                        needed = max(0.0, min(usable_kwh, zone_net) - soc_above_min)
+                        # for big spread, prefer full battery
+                        if spread >= 0.75:
+                            needed = max(needed, usable_kwh - soc_above_min)
+                        if needed > 1e-6:
+                            per_slot_stored = max(0.001, charge_power_kw * rte * slot_hours)
+                            n = min(run_start, math.ceil(needed / per_slot_stored))
+                            if n > 0:
+                                before = [(idx, sl) for idx, sl in indexed if idx < run_start]
+                                extra = _select_indices(before, n, cheapest=True)
+                                charge_idx = sorted(set(charge_idx) | set(extra))
+                    run_start = None
+
         if charge_idx:
             charge_avg = sum(future[i].price for i in charge_idx) / len(charge_idx)
     elif soc < target_soc and capacity_kwh > 0:
@@ -965,14 +1065,14 @@ def build_plan(
     # Exporting only pays off when the expensive hour clears the price the energy
     # cost to buy, plus the battery wear, by at least the required spread. When
     # nothing was charged, the cheapest remaining slot is the opportunity cost of
-    # the stored energy (what a replacement kWh would cost).
+    # the stored energy (what a replacement kWh would cost). RTE: buying 1 kWh
+    # delivers only rte kWh to the battery, so effective cost per discharged kWh
+    # is (import_price + battery_cost) / rte.
     if charge_idx:
-        reference_buy = charge_avg + battery_cost_per_kwh
+        reference_buy = (charge_avg + battery_cost_per_kwh) / rte
     else:
-        reference_buy = (
-            min((slot.price for _, slot in remaining), default=0.0)
-            + battery_cost_per_kwh
-        )
+        cheapest_import = min((slot.price for _, slot in remaining), default=0.0)
+        reference_buy = (cheapest_import + battery_cost_per_kwh) / rte
     export_floor = (
         reference_buy + export_min_spread if export_min_spread > 0 else None
     )
@@ -984,7 +1084,7 @@ def build_plan(
         candidates = [
             (index, slot)
             for index, slot in remaining
-            if slot.price + 1e-9 >= export_floor
+            if float(slot.export_price) + 1e-9 >= export_floor
         ]
         export_skipped = available_kwh > 0 and bool(remaining) and not candidates
     if hold_run is not None:
@@ -1028,10 +1128,10 @@ def build_plan(
         for i, s in enumerate(future):
             by_day_prices.setdefault(s.time.date(), []).append((i, s))
         for day, items in by_day_prices.items():
-            day_min = min(s.price for _, s in items)
+            day_min = min(float(s.export_price) for _, s in items)
             if day_min <= 1e-12:
                 continue
-            bulb = [(i, s) for i, s in items if s.price > day_min * 4.0 + 1e-9]
+            bulb = [(i, s) for i, s in items if float(s.export_price) > day_min * 4.0 + 1e-9]
             if not bulb:
                 continue
             bulb.sort(key=lambda x: x[0])
@@ -1451,6 +1551,10 @@ def build_plan(
                 f"to cover expensive upcoming window."
             )
         elif mode == "charge":
+            house_kwh = sum(
+                _slot_load_kwh(profile, standby_kw, future[i].time, slot_minutes)
+                for i in range(run[0], run[1] + 1)
+            )
             text = translate(
                 lang,
                 "plan.charge_reason",
@@ -1459,9 +1563,10 @@ def build_plan(
                 power=power_kw,
                 kwh=stats["energy_kwh"] * rte,
                 rte=rte * 100,
+                house_kwh=house_kwh,
             )
         else:
-            revenue = stats["energy_kwh"] * stats["avg_price"]
+            revenue = stats["energy_kwh"] * stats["avg_export_price"]
             when = (
                 weekday_name(lang, future[run[0]].time.weekday())
                 if per_day_discharge
@@ -1472,7 +1577,7 @@ def build_plan(
                 "plan.discharge_reason",
                 minutes=stats["minutes"],
                 when=when,
-                avg=stats["avg_price"],
+                avg=stats["avg_export_price"],
                 power=power_kw,
                 kwh=stats["energy_kwh"],
                 revenue=revenue,

@@ -1287,16 +1287,19 @@ async def test_plan_sensor_exposes_the_reasons_behind_the_windows(
     sensor = hass.states.get("sensor.goodwe_time_of_use_plan")
     tomorrow = sensor.attributes["tomorrow"]
     assert tomorrow
+    for plan_attrs in (sensor.attributes, tomorrow):
+        w = plan_attrs["windows"]
+        r = plan_attrs["reasons"]
+        assert len(r) == len(w)
+        if w:
+            assert {reason["window"] for reason in r} == set(range(1, len(w) + 1))
+        for reason in r:
+            assert reason["mode"] in ("charge", "discharge", "extra_charge", "protective_charge")
+            assert reason["text"]
     windows = sensor.attributes["windows"] + tomorrow["windows"]
     reasons = sensor.attributes["reasons"] + tomorrow["reasons"]
     assert windows
     assert reasons
-    assert {reason["window"] for reason in reasons} == set(
-        range(1, len(windows) + 1)
-    )
-    for reason in reasons:
-        assert reason["mode"] in ("charge", "discharge", "extra_charge", "protective_charge")
-        assert reason["text"]
     assert sensor.attributes["summary"]
     assert sensor.attributes["notes"]
     assert sensor.attributes["planned_at"]
