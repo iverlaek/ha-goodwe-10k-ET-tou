@@ -151,5 +151,12 @@
       "name": "Run charge control test",
       "description": "Sweep the window power from 0 to 100%, measure the inverter response, save the curve for this inverter type and serial, and use it for planning."
     }
+  },
+  "entity": {
+    "number": {
+      "fixed_price_kwh": {
+        "name": "Price chart color threshold (€/kWh)"
+      }
+    }
   }
 }

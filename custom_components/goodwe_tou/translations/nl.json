@@ -151,5 +151,12 @@
       "name": "Laadregelingtest uitvoeren",
       "description": "Veeg het venstervermogen van 0 tot 100%, meet de reactie van de omvormer, sla de curve op voor dit omvormertype en serienummer en gebruik die voor de planning."
     }
+  },
+  "entity": {
+    "number": {
+      "fixed_price_kwh": {
+        "name": "Kleurgrens prijsgrafiek (€/kWh)"
+      }
+    }
   }
 }

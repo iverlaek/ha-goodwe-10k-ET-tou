@@ -269,6 +269,11 @@ views:
       - type: custom:goodwe-tou-profile-card
         title: Verbruiksprofiel
 
+      - type: markdown
+        content: >-
+          Kleurgrens prijsgrafiek (€/kWh): wijzigt de kleur van prijsbalken in de planning.
+          Onder deze grens = blauw/oranje (goedkoop), boven = oranje/rood (duur). Standaard 0,50.
+
       - type: entities
         title: Status
         show_header_toggle: false

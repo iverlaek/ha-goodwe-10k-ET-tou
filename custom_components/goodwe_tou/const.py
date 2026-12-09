@@ -191,7 +191,7 @@ DEFAULT_HIGH_PRICE_THRESHOLD: Final = 0.30
 
 #: Fixed (vast) electricity contract price (€/kWh) used for chart coloring.
 CONF_FIXED_PRICE: Final = "fixed_price_kwh"
-DEFAULT_FIXED_PRICE: Final = 0.40
+DEFAULT_FIXED_PRICE: Final = 0.50
 DEFAULT_SUPPLIER_NAME: Final = "Tibber"
 DEFAULT_TARIFF_PROFILE_FILE: Final = ""
 
