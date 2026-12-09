@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.57";
+const CARD_VERSION = "3.0.58";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2814,25 +2814,21 @@ class GoodweTouPlannerCard extends HTMLElement {
     const _planState = Object.values(this._hass?.states || {}).find(
       (s) => s.entity_id?.startsWith("sensor.") && s.entity_id?.endsWith("_plan") && s.attributes?.fixed_price !== undefined
     );
-    const fixedPrice = Number(_planState?.attributes?.fixed_price);
+    const fixedPriceRaw = Number(_planState?.attributes?.fixed_price);
+    const fixedPrice = (Number.isFinite(fixedPriceRaw) && fixedPriceRaw > 0) ? fixedPriceRaw : 0.50;
     for (const slot of visible) {
       const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
-      const ratio = range > 0 ? (slot.price - axisLow) / range : 0.5;
       const bar = document.createElement("div");
       bar.className = "pbar";
       bar.style.left = `${(minutes / DAY_MINUTES) * 100}%`;
       bar.style.width = `${Math.max(0.2, (this._slot / DAY_MINUTES) * 100)}%`;
       bar.style.height = `${Math.max(1, yPct(slot.price))}%`;
-      if (Number.isFinite(fixedPrice) && fixedPrice > 0) {
-        if (slot.price < fixedPrice) {
-          const t = range > 0 ? Math.min(1, Math.max(0, (fixedPrice - slot.price) / Math.max(range, fixedPrice * 0.5))) : 0.5;
-          bar.style.background = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`;
-        } else {
-          const t = range > 0 ? Math.min(1, Math.max(0, (slot.price - fixedPrice) / Math.max(range, fixedPrice * 0.5))) : 0.5;
-          bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`;
-        }
+      if (slot.price < fixedPrice) {
+        const t = Math.min(1, Math.max(0, (fixedPrice - slot.price) / Math.max(range, fixedPrice * 0.5, 0.01)));
+        bar.style.background = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`; // blue/orange (cheap)
       } else {
-        bar.style.background = `hsl(${(1 - ratio) * 120}, 62%, 45%)`;
+        const t = Math.min(1, Math.max(0, (slot.price - fixedPrice) / Math.max(range, fixedPrice * 0.5, 0.01)));
+        bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
       }
       bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}`;
       plot.appendChild(bar);
