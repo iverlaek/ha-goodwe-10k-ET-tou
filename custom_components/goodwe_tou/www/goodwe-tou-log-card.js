@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.77";
+const CARD_VERSION = "3.0.81";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -597,9 +597,6 @@ class GoodweTouLogCard extends HTMLElement {
       const to = toDay || fromDay || from;
       const decRes = await this._callServiceWithResponse('goodwe_tou', 'get_decisions', {});
       const inRange = (ts) => { const d = String(ts||'').slice(0,10); return d && d >= from && d <= to; };
-      const all = ((decRes && decRes.entries) || []).filter(e => inRange(e.time)).slice(0, 100); // hard cap
-      const limit = Math.min(100, Math.max(10, Number(this._decLimit || 10)));
-      const entries = all.slice(0, limit);
       const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const fmt = (v) => String(v ?? '').trim();
       const sentHtml = (v) => {
@@ -612,15 +609,28 @@ class GoodweTouLogCard extends HTMLElement {
         const notes = (reason.notes||[]).map(sentHtml).filter(Boolean).join('');
         const rows = (reason.reasons||[]).map(x => {
           const bodyTxt = sentHtml(x.reason || '');
-          if (!bodyTxt) return ''; // skip empty reason lines (e.g. time-only rows)
+          if (!bodyTxt) return ''; // skip empty reason lines
           return `<li style="margin:6px 0;line-height:1.45"><div style="color:var(--secondary-text-color)">${bodyTxt}</div></li>`;
         }).filter(Boolean).join('');
         return `${notes ? `<div style="margin-bottom:8px">${notes}</div>` : ''}${rows?`<ul style="margin:4px 0 0 18px;padding:0">${rows}</ul>`:''}`;
       };
-      const decisions = entries.length ? entries.map((r,i)=>`
+      const all = ((decRes && decRes.entries) || [])
+        .filter(e => inRange(e.time))
+        .map((r) => {
+          const body = reasonHtml(r);
+          if (!body) return null; // skip empty decisions
+          const summary = fmt(r.summary || '').replace(/^[\s\-–—:]+$/, '');
+          const when = esc(String(r.time||'').replace('T',' ').slice(0,19));
+          return { title: summary ? `${when} — ${esc(summary)}` : when, body };
+        })
+        .filter(Boolean)
+        .slice(0, 100); // hard cap
+      const limit = Math.min(100, Math.max(10, Number(this._decLimit || 10)));
+      const entries = all.slice(0, limit);
+      const decisions = entries.length ? entries.map((it,i)=>`
         <details ${i===0?'open':''} style="margin:8px 0;padding:8px;border:1px solid var(--divider-color);border-radius:8px">
-          <summary style="cursor:pointer;font-weight:600">${esc(String(r.time||'').replace('T',' ').slice(0,19))} — ${esc(r.summary||'')}</summary>
-          <div style="margin-top:8px">${reasonHtml(r) || '-'}</div>
+          <summary style="cursor:pointer;font-weight:600">${it.title}</summary>
+          <div style="margin-top:8px">${it.body || '-'}</div>
         </details>`).join('') : `<div>${esc(window.goodweTouText ? window.goodweTouText('no_decisions_for_day', this._hass, 'Geen beslissingen opgeslagen voor deze dag.') : 'Geen beslissingen opgeslagen voor deze dag.')}</div>`;
 
       const atCap = limit >= 100 && all.length >= 100;
