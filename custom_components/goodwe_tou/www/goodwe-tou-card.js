@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.55";
+const CARD_VERSION = "3.0.56";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -317,7 +317,7 @@ class GoodweTouCard extends HTMLElement {
     let out = String(value || "").trim();
     out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
     out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
-    return out ? out + " (Day ahead)" : "Goodwe TOU (Day ahead)";
+    return out ? out + " (day ahead)" : "Goodwe TOU (day ahead)";
   }
 
   _t(key, ...args) {

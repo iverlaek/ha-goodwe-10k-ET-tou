@@ -5,7 +5,7 @@ window.GOODWE_TOU_TEXTS = {
   // Planner / common
   planning: { original: "Planning met stroomprijzen", nl: "Planning met stroomprijzen", en: "Planning with electricity prices" },
   planning_heading_day_ahead: { original: "Planning met stroomprijzen", nl: "Planning met stroomprijzen", en: "Planning with electricity prices" },
-  main_card_title: { original: "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract", nl: "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract", en: "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract" },
+  main_card_title: { original: "Goodwe TOU: optimialiseer kosten van je huisverbruik en je Dynamisch stroomcontract", nl: "Goodwe TOU: optimialiseer kosten van je huisverbruik en je Dynamisch stroomcontract", en: "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract" },
   dashboard_title: { original: "GoodWe TOU (Day Ahead)", nl: "GoodWe TOU (tijd-van-gebruik) (Day Ahead)", en: "GoodWe TOU (Day Ahead)" },
   tab_planning: { original: "TOU Planning (Day Ahead)", nl: "TOU-planning (Day Ahead)", en: "TOU Planning (Day Ahead)" },
   tab_diagnostics: { original: "GoodWe TOU diagnostics (Day Ahead)", nl: "GoodWe TOU diagnostiek (Day Ahead)", en: "GoodWe TOU diagnostics (Day Ahead)" },
