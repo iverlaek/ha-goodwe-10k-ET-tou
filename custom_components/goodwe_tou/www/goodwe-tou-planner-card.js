@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.49";
+const CARD_VERSION = "3.0.50";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -685,6 +685,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       const t = await r.text();
       const m = t.match(/const CARD_VERSION = "([^"]+)"/);
       if (m && m[1] && m[1] !== CARD_VERSION) {
+        const key = "goodwe_tou_planner_version_reload";
+        if (sessionStorage.getItem(key) === m[1]) return;
+        sessionStorage.setItem(key, m[1]);
         console.info("[goodwe-tou] new planner card version", m[1], "(current", CARD_VERSION + "), reloading");
         window.location.reload();
       }
@@ -928,7 +931,6 @@ class GoodweTouPlannerCard extends HTMLElement {
               <span class="pwr-val" id="tomorrow_cost_val">Tomorrow: -</span>
             </div>
             <button id="rw_indicator" class="rw-indicator" type="button" aria-label="Read/write status"></button>
-            <button id="auto_recalc" class="modebtn toggle" type="button"></button>
             <button id="manual_mode" class="modebtn manual auto" type="button" title="Manual mode"></button>
           </div>
         </div>
@@ -1116,11 +1118,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#invoice_close")?.addEventListener("click", () => this._closeInvoice());
     root.querySelector("#invoice_modal")?.addEventListener("click", (e) => { if (e.target?.id === "invoice_modal") this._closeInvoice(); });
     root.querySelector("#invoice_month")?.addEventListener("change", (e) => this._renderInvoice(e.target.value));
-    root.querySelector("#auto_recalc").addEventListener("click", () =>
-      this._callService("switch", "toggle", {
-        entity_id: this._entity("switch", "auto_herberekening"),
-      }).catch((err) => this._showError(err))
-    );
     root.querySelector("#manual_mode").addEventListener("click", () =>
       this._callService("goodwe_tou", "cycle_planner_manual_mode", {}).catch((err) =>
         this._showError(err)
@@ -3702,17 +3699,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   _renderModes() {
     const eco = this._state(this._entity("switch", "eco_mode"));
     const ecoOn = !!eco && eco.state === "on";
-    const btn = this.shadowRoot && this.shadowRoot.querySelector("#auto_recalc");
-    if (btn) {
-      const auto = this._state(this._entity("switch", "auto_herberekening"));
-      const autoOn = !!auto && auto.state === "on";
-      btn.innerHTML = autoOn
-        ? '<ha-icon icon="mdi:check"></ha-icon>'
-        : '<ha-icon icon="mdi:close"></ha-icon>';
-      btn.classList.toggle("on", autoOn);
-      btn.classList.toggle("off", !autoOn);
-      btn.title = autoOn ? (this._t("autoRecalcTitle") || "Auto recalculation is ON (every 15 min)") : (this._t("autoRecalcOffTitle") || "Auto recalculation is OFF");
-    }
+
     const ecoBtn = this.shadowRoot && this.shadowRoot.querySelector("#force_eco");
     if (ecoBtn && !ecoBtn.dataset.busy) {
       const plan = this._state(this._entity("sensor", "plan"));
@@ -3755,7 +3742,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         mbtn.style.color = "";
       } else {
         mbtn.textContent = "A";
-        mbtn.title = this._t("manualModeAuto");
+        mbtn.title = (this._t("manualModeAuto") || "Automatic") + " / " + (this._t("autoRecalcTitle") || "auto recalc every 15 min");
         mbtn.style.background = "#43a047";
         mbtn.style.color = "#fff";
       }
