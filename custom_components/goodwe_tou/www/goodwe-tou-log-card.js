@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.84";
+const CARD_VERSION = "3.0.85";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -673,9 +673,10 @@ class GoodweTouLogCard extends HTMLElement {
         ['last_quarter', window.goodweTouText?window.goodweTouText('last_quarter',this._hass,'Laatste kwartaal'):'Laatste kwartaal'],
         ['last_year', window.goodweTouText?window.goodweTouText('last_year',this._hass,'Laatste jaar'):'Laatste jaar'],
       ];
-      const delMb = (r && r.delete_mb) || {};
-      const opts = options.map(([v,l])=>`<option value="${v}">${l} (${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'} ${Number(delMb[v]||0).toFixed(3)} MB)</option>`).join('');
-      const deletedList = (this._lastDeletedLogs || []).map(f=>`<li>${f.name || ''}${f.size_bytes?` (${(Number(f.size_bytes)/1048576).toFixed(3)} MB)`:''}</li>`).join('');
+      const delKb = (r && r.delete_kb) || {};
+      const fmtKb = (bytes) => `${(Number(bytes||0)/1024).toFixed(1)} kB`;
+      const opts = options.map(([v,l])=>`<option value="${v}">${l} (${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'} ${Number(delKb[v]||0).toFixed(1)} kB)</option>`).join('');
+      const deletedList = (this._lastDeletedLogs || []).map(f=>`<li>${f.name || ''}${f.size_bytes!=null?` (${fmtKb(f.size_bytes)})`:''}</li>`).join('');
       const deletedHtml = deletedList ? `<div style="margin-top:8px"><b>${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'}</b><ul style="margin:6px 0 0 18px;padding:0">${deletedList}</ul></div>` : '';
       box.innerHTML = `${warn}
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">

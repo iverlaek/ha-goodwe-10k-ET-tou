@@ -778,19 +778,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         import datetime as dtmod
         now = dtmod.datetime.now().astimezone().date()
         days_map = {'last_week': 7, 'last_month': 31, 'last_quarter': 92, 'last_year': 366}
-        delete_mb = {}
+        delete_kb = {}
         for keep, keep_days in days_map.items():
             cutoff = now - dtmod.timedelta(days=keep_days)
-            delete_mb[keep] = round(sum(f['size_bytes'] for f in files if f.get('day','9999') < cutoff.isoformat())/1048576, 3)
+            delete_kb[keep] = round(sum(f['size_bytes'] for f in files if f.get('day','9999') < cutoff.isoformat())/1024, 1)
         return {
             'files': files,
             'total_bytes': total,
             'total_mb': round(total/1048576, 3),
+            'total_kb': round(total/1024, 1),
             'disk_total_bytes': usage.total,
             'disk_free_bytes': usage.free,
             'disk_free_pct': free_pct,
             'disk_used_pct': round((usage.used / usage.total) * 100, 1) if usage.total else None,
-            'delete_mb': delete_mb,
+            'delete_mb': {k: round(v/1024, 3) for k, v in delete_kb.items()},
+            'delete_kb': delete_kb,
         }
 
     def cleanup_activity_logs(self, keep: str = 'last_month') -> dict[str, Any]:
