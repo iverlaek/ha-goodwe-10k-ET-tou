@@ -386,7 +386,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
 
 def _dashboard_texts(lang: str) -> dict[str, str]:
     nl = {
-        "dashboard_title": "GoodWe TOU (Day Ahead)",
+        "dashboard_title": "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract (Day ahead)",
         "tab_planning": "TOU-planning (Day Ahead)",
         "tab_diagnostics": "GoodWe TOU diagnostiek (Day Ahead)",
         "tab_status": "TOU-status (Day Ahead)",
@@ -403,7 +403,7 @@ def _dashboard_texts(lang: str) -> dict[str, str]:
         "main_card": "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract (Day ahead)",
     }
     en = {
-        "dashboard_title": "GoodWe TOU (Day Ahead)",
+        "dashboard_title": "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract (Day ahead)",
         "tab_planning": "TOU planning (Day Ahead)",
         "tab_diagnostics": "GoodWe TOU diagnostics (Day Ahead)",
         "tab_status": "TOU status (Day Ahead)",
