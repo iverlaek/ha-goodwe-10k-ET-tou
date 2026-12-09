@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.74";
+const CARD_VERSION = "3.0.76";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -583,10 +583,10 @@ class GoodweTouLogCard extends HTMLElement {
     const decModal = root.querySelector('#decision-modal');
     decModal.addEventListener('click', (e) => { if (e.target === decModal) decModal.style.display = 'none'; });
     root.querySelector('#decision-close').addEventListener('click', () => { decModal.style.display = 'none'; });
-    const decRun = () => this._renderDecisions(root.querySelector('#decision-from').value, root.querySelector('#decision-to').value);
-    root.querySelector('#decision-refresh').addEventListener('click', decRun);
-    root.querySelector('#decision-from').addEventListener('change', decRun);
-    root.querySelector('#decision-to').addEventListener('change', decRun);
+    const decRun = (reset=true) => { if (reset) this._decLimit = 10; this._renderDecisions(root.querySelector('#decision-from').value, root.querySelector('#decision-to').value); };
+    root.querySelector('#decision-refresh').addEventListener('click', () => decRun(true));
+    root.querySelector('#decision-from').addEventListener('change', () => decRun(true));
+    root.querySelector('#decision-to').addEventListener('change', () => decRun(true));
 
     this._built = true;
     this._render();
@@ -658,9 +658,8 @@ class GoodweTouLogCard extends HTMLElement {
         const notes = (reason.notes||[]).map(sentHtml).filter(Boolean).join('');
         const rows = (reason.reasons||[]).map(x => {
           const bodyTxt = sentHtml(x.reason || '');
-          const label = fmt(x.label || x.mode || '');
-          if (!bodyTxt && !label) return '';
-          return `<li style="margin:6px 0;line-height:1.45">${label ? `<div><b>${esc(label)}</b></div>` : ''}${bodyTxt ? `<div style="color:var(--secondary-text-color)">${bodyTxt}</div>` : ''}</li>`;
+          if (!bodyTxt) return ''; // skip empty reason lines (e.g. time-only rows)
+          return `<li style="margin:6px 0;line-height:1.45"><div style="color:var(--secondary-text-color)">${bodyTxt}</div></li>`;
         }).filter(Boolean).join('');
         return `${notes ? `<div style="margin-bottom:8px">${notes}</div>` : ''}${rows?`<ul style="margin:4px 0 0 18px;padding:0">${rows}</ul>`:''}`;
       };
