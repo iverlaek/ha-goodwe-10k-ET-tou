@@ -518,29 +518,17 @@ async def _async_sync_dashboard(hass: HomeAssistant, coordinator: GoodweTouCoord
             "show_in_sidebar": True,
             "mode": "storage",
         })
-    else:
-        try:
-            if existing.get("title") != title:
-                await dashboards.async_update_item(existing["id"], {**existing, "title": title})
-        except Exception:
-            pass
-    # Save dashboard config via storage collection
-    dashboards_data = lovelace.get("dashboards")
-    panel = hass.data.get("lovelace", {}).get("dashboards", None)
-    # Use lovelace config save service-like storage write
-    from homeassistant.components.lovelace import _config_to_dict  # type: ignore
-    # Fallback to direct storage save
-    for key, val in (hass.data.get("lovelace") or {}).items():
-        if not isinstance(key, str):
-            continue
-        if getattr(val, "url_path", None) == "goodwe-tou" and hasattr(val, "async_save"):
-            await val.async_save(config)
-            return
-    # generic: store under .storage/lovelace.goodwe-tou
-    dash_store = Store(hass, 1, "lovelace.goodwe-tou")
-    data = await dash_store.async_load() or {}
-    data["config"] = config
-    await dash_store.async_save(data)
+        # Save dashboard config only on first creation (do not overwrite user customizations).
+        for key, val in (hass.data.get("lovelace") or {}).items():
+            if not isinstance(key, str):
+                continue
+            if getattr(val, "url_path", None) == "goodwe-tou" and hasattr(val, "async_save"):
+                await val.async_save(config)
+                return
+        dash_store = Store(hass, 1, "lovelace.goodwe-tou")
+        data = await dash_store.async_load() or {}
+        data["config"] = config
+        await dash_store.async_save(data)
 
 
 def _recheck_minutes(entry: ConfigEntry) -> list[int]:

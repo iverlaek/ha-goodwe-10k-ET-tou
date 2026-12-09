@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.50";
+const CARD_VERSION = "3.0.52";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -676,22 +676,76 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._onPointerUp = this._onPointerUp.bind(this);
   }
 
-  async _checkVersion() {
+  async _checkVersion(attempt = 1) {
     if (this._versionChecked) return;
     this._versionChecked = true;
+    const maxAttempts = 3;
     try {
       const r = await fetch(`/local/goodwe_tou/goodwe-tou-planner-card.js?_=${Date.now()}`, { cache: "no-store" });
-      if (!r.ok) return;
+      if (!r.ok) throw new Error("http " + r.status);
       const t = await r.text();
       const m = t.match(/const CARD_VERSION = "([^"]+)"/);
-      if (m && m[1] && m[1] !== CARD_VERSION) {
-        const key = "goodwe_tou_planner_version_reload";
-        if (sessionStorage.getItem(key) === m[1]) return;
-        sessionStorage.setItem(key, m[1]);
-        console.info("[goodwe-tou] new planner card version", m[1], "(current", CARD_VERSION + "), reloading");
-        window.location.reload();
+      const latest = m && m[1] ? m[1] : null;
+      if (latest && latest !== CARD_VERSION) {
+        const ignoreKey = "goodwe_tou_planner_ignore_" + latest;
+        const reloadKey = "goodwe_tou_planner_reload_" + latest;
+        if (sessionStorage.getItem(ignoreKey) === "1") return;
+        if (sessionStorage.getItem(reloadKey) === "1") {
+          this._updateAvailable = latest;
+          this._renderUpdateBanner("Update beschikbaar", false);
+          return;
+        }
+        this._updateAvailable = latest;
+        this._renderUpdateBanner(`Update beschikbaar (poging ${attempt}/${maxAttempts})`, true);
+      } else if (latest) {
+        this._updateAvailable = null;
+        // no banner when up-to-date (avoid noise)
       }
-    } catch (_) {}
+    } catch (_) {
+      if (attempt < maxAttempts) {
+        this._versionChecked = false;
+        setTimeout(() => this._checkVersion(attempt + 1), 1500 * attempt);
+      }
+    }
+  }
+
+  _renderUpdateBanner(status, autoReload) {
+    const root = this.shadowRoot;
+    if (!root) return;
+    let el = root.querySelector("#updateBanner");
+    if (!this._updateAvailable) { if (el) { if (this._updateTimer) clearTimeout(this._updateTimer); el.remove(); } return; }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "updateBanner";
+      el.style.cssText = "margin:8px 0;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#5f4b00;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem;";
+      const head = root.querySelector(".head");
+      if (head && head.parentNode) head.parentNode.insertBefore(el, head.nextSibling);
+      else root.appendChild(el);
+    }
+    const v = this._updateAvailable;
+    if (this._updateTimer) { clearTimeout(this._updateTimer); this._updateTimer = null; }
+    el.innerHTML = "";
+    const msg = document.createElement("span");
+    msg.textContent = `${status}: v${v} (huidig v${CARD_VERSION}).`;
+    const accept = document.createElement("button");
+    accept.textContent = "Vernieuwen";
+    accept.style.cssText = "padding:4px 10px;border-radius:6px;border:1px solid #b58a00;background:#ffd966;cursor:pointer;";
+    accept.onclick = () => { sessionStorage.setItem("goodwe_tou_planner_reload_" + v, "1"); window.location.reload(); };
+    const ignore = document.createElement("button");
+    ignore.textContent = "Negeren";
+    ignore.style.cssText = "padding:4px 10px;border-radius:6px;border:1px solid #999;background:#f5f5f5;cursor:pointer;";
+    ignore.onclick = () => { sessionStorage.setItem("goodwe_tou_planner_ignore_" + v, "1"); this._updateAvailable = null; this._renderUpdateBanner(); };
+    el.append(msg, accept, ignore);
+    if (autoReload) {
+      const note = document.createElement("span");
+      note.textContent = "Automatisch vernieuwen voor kiosk-scherm...";
+      note.style.opacity = "0.85";
+      el.append(note);
+      this._updateTimer = setTimeout(() => {
+        sessionStorage.setItem("goodwe_tou_planner_reload_" + v, "1");
+        window.location.reload();
+      }, 5000);
+    }
   }
 
   setConfig(config) {
