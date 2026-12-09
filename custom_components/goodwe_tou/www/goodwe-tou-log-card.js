@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.69";
+const CARD_VERSION = "3.0.70";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -645,21 +645,28 @@ class GoodweTouLogCard extends HTMLElement {
         this._callServiceWithResponse('goodwe_tou', 'get_activity', { limit: 2000 })
       ]);
       const inRange = (ts) => { const d = String(ts||'').slice(0,10); return d && d >= from && d <= to; };
-      const entries = ((decRes && decRes.entries) || []).filter(e => inRange(e.time));
-      const acts = ((actRes && actRes.entries) || []).filter(e => inRange(e.time) && (e.action === 'auto_replan' || e.action === 'calculate_cheapest_hours' || e.action === 'set_windows' || e.action === 'set_slot_schedule'));
+      const entries = ((decRes && decRes.entries) || []).filter(e => inRange(e.time)).slice(0, 8);
+      const acts = ((actRes && actRes.entries) || []).filter(e => inRange(e.time) && (e.action === 'auto_replan' || e.action === 'calculate_cheapest_hours' || e.action === 'set_windows' || e.action === 'set_slot_schedule')).slice(0, 8);
       const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const lines = (v) => String(v ?? '').split(/\.(?=\s+[A-ZÀ-ÖØ-Þ(])|\.(?=\s*$)/).map(s => s.trim()).filter(Boolean);
       const reasonHtml = (r) => {
         const reason = r.reason || {};
-        const notes = (reason.notes||[]).map(n=>`<div style="margin:2px 0">${esc(n)}</div>`).join('');
-        const rows = (reason.reasons||[]).map(x=>`<li><b>${esc(x.label||x.mode||'')}</b>: ${esc(x.reason||'')}</li>`).join('');
+        const notes = (reason.notes||[]).flatMap(lines).filter(Boolean).map(n=>`<div style="margin:2px 0">${esc(n)}.</div>`).join('');
+        const rows = (reason.reasons||[]).filter(x => (x.reason||x.label||x.mode)).map(x=>{
+          const txt = lines(x.reason||'').map(t=>`${esc(t)}.`).join('<br>');
+          return `<li><b>${esc(x.label||x.mode||'')}</b>${txt ? `: ${txt}` : ''}</li>`;
+        }).join('');
         return `${notes}${rows?`<ul style="margin:6px 0 0 18px;padding:0">${rows}</ul>`:''}`;
       };
       const decisions = entries.length ? entries.map((r,i)=>`
         <details ${i===0?'open':''} style="margin:8px 0;padding:8px;border:1px solid var(--divider-color);border-radius:8px">
           <summary style="cursor:pointer;font-weight:600">${esc(String(r.time||'').replace('T',' ').slice(0,19))} — ${esc(r.summary||'')}</summary>
-          <div style="margin-top:8px">${reasonHtml(r)}</div>
+          <div style="margin-top:8px">${reasonHtml(r) || '-'}</div>
         </details>`).join('') : `<div>${esc(window.goodweTouText ? window.goodweTouText('no_decisions_for_day', this._hass, 'Geen beslissingen opgeslagen voor deze dag.') : 'Geen beslissingen opgeslagen voor deze dag.')}</div>`;
-      const actHtml = acts.length ? `<div style="margin-top:8px"><b>Log (${acts.length})</b><ul style="margin:6px 0 0 18px;padding:0">${acts.map(a=>`<li>${esc(String(a.time||'').replace('T',' ').slice(0,19))} — ${esc(a.action||'')}: ${esc(a.reason||a.error||'')}</li>`).join('')}</ul></div>` : '';
+      const actHtml = acts.length ? `<div style="margin-top:8px"><b>Log (${acts.length})</b><ul style="margin:6px 0 0 18px;padding:0">${acts.map(a=>{
+        const msg = lines(a.reason||a.error||'').join('. ');
+        return `<li>${esc(String(a.time||'').replace('T',' ').slice(0,19))} — ${esc(a.action||'')}${msg?`: ${esc(msg)}.`:''}</li>`;
+      }).join('')}</ul></div>` : '';
       body.innerHTML = decisions + actHtml;
     } catch (e) {
       body.textContent = String(e && e.message || e);
@@ -684,16 +691,19 @@ class GoodweTouLogCard extends HTMLElement {
       ];
       const delMb = (r && r.delete_mb) || {};
       const opts = options.map(([v,l])=>`<option value="${v}">${l} (${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'} ${Number(delMb[v]||0).toFixed(3)} MB)</option>`).join('');
+      const deletedList = (this._lastDeletedLogs || []).map(f=>`<li>${f.name || ''}${f.size_bytes?` (${(Number(f.size_bytes)/1048576).toFixed(3)} MB)`:''}</li>`).join('');
+      const deletedHtml = deletedList ? `<div style="margin-top:8px"><b>${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'}</b><ul style="margin:6px 0 0 18px;padding:0">${deletedList}</ul></div>` : '';
       box.innerHTML = `${warn}
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <label>${window.goodweTouText?window.goodweTouText('keep_last',this._hass,'Bewaar'):'Bewaar'} <select id="keep-logs" style="padding:6px 8px;border-radius:6px">${opts}</select></label>
           <button id="cleanup-logs" style="padding:6px 10px;border-radius:6px;border:1px solid var(--divider-color);background:transparent;color:inherit;cursor:pointer">${window.goodweTouText?window.goodweTouText('delete_old_logs',this._hass,'Oude logbestanden verwijderen'):'Oude logbestanden verwijderen'}</button>
           <span id="cleanup-msg" style="color:var(--secondary-text-color)"></span>
         </div>
-        <div style="margin-top:8px;color:var(--secondary-text-color)">Logbestanden: ${files.length}, totaal ${( (r&&r.total_mb)||0 ).toFixed(3)} MB</div>`;
+        ${deletedHtml}`;
       box.querySelector('#cleanup-logs').addEventListener('click', async () => {
         const keep = box.querySelector('#keep-logs').value;
         const res = await this._callServiceWithResponse('goodwe_tou', 'cleanup_log_files', { keep });
+        this._lastDeletedLogs = (res && res.deleted) || [];
         box.querySelector('#cleanup-msg').textContent = `${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'}: ${(res&&res.deleted_count)||0}`;
         await this._renderDisk();
       });
