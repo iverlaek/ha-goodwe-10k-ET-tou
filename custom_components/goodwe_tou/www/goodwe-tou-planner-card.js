@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.58";
+const CARD_VERSION = "3.0.59";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2374,10 +2374,16 @@ class GoodweTouPlannerCard extends HTMLElement {
     const blocked = this._writeBlocked();
     const indicator = root && root.querySelector("#rw_indicator");
     if (indicator) {
-      indicator.className = `rw-indicator ${blocked ? "ro" : "rw"}`;
-      indicator.title = blocked ? this._t("writeBlocked") : this._t("writeAllowed");
-      indicator.setAttribute("aria-label", indicator.title);
-      indicator.innerHTML = `<ha-icon icon="${blocked ? "mdi:alert" : "mdi:check"}"></ha-icon>`;
+      const wantClass = `rw-indicator ${blocked ? "ro" : "rw"}`;
+      const wantTitle = blocked ? this._t("writeBlocked") : this._t("writeAllowed");
+      const wantIcon = blocked ? "mdi:alert" : "mdi:check";
+      if (indicator.className !== wantClass || indicator.title !== wantTitle || indicator.dataset.icon !== wantIcon) {
+        indicator.className = wantClass;
+        indicator.title = wantTitle;
+        indicator.setAttribute("aria-label", wantTitle);
+        indicator.dataset.icon = wantIcon;
+        indicator.innerHTML = `<ha-icon icon="${wantIcon}"></ha-icon>`;
+      }
     }
     const opt = root && root.querySelector("#apply_opt");
     if (!opt) return;
@@ -2811,11 +2817,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
     }
 
-    const _planState = Object.values(this._hass?.states || {}).find(
-      (s) => s.entity_id?.startsWith("sensor.") && s.entity_id?.endsWith("_plan") && s.attributes?.fixed_price !== undefined
-    );
-    const fixedPriceRaw = Number(_planState?.attributes?.fixed_price);
-    const fixedPrice = (Number.isFinite(fixedPriceRaw) && fixedPriceRaw > 0) ? fixedPriceRaw : 0.50;
+    const colorThreshold = 0.50; // EUR/kWh: below = blue/orange, above = orange/red
     for (const slot of visible) {
       const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
       const bar = document.createElement("div");
@@ -2823,11 +2825,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       bar.style.left = `${(minutes / DAY_MINUTES) * 100}%`;
       bar.style.width = `${Math.max(0.2, (this._slot / DAY_MINUTES) * 100)}%`;
       bar.style.height = `${Math.max(1, yPct(slot.price))}%`;
-      if (slot.price < fixedPrice) {
-        const t = Math.min(1, Math.max(0, (fixedPrice - slot.price) / Math.max(range, fixedPrice * 0.5, 0.01)));
+      if (slot.price < colorThreshold) {
+        const t = Math.min(1, Math.max(0, (colorThreshold - slot.price) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`; // blue/orange (cheap)
       } else {
-        const t = Math.min(1, Math.max(0, (slot.price - fixedPrice) / Math.max(range, fixedPrice * 0.5, 0.01)));
+        const t = Math.min(1, Math.max(0, (slot.price - colorThreshold) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
       }
       bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}`;
