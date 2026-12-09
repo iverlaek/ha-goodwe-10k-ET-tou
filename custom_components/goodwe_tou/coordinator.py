@@ -837,6 +837,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         reason: str | None = None,
         attempts: int | None = None,
         retry: int = 0,
+        notes: Sequence[str] | None = None,
     ) -> None:
         """Append one entry to the log and persist it."""
         self._activity.insert(
@@ -850,6 +851,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 reason=reason,
                 attempts=attempts,
                 retry=retry,
+                notes=notes,
             ),
         )
         prune_older_than(self._activity, 28)
@@ -869,9 +871,57 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         window: int | None = None,
         result: str | None = None,
         limit: int | None = None,
+        day: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return the activity log, newest first, optionally filtered."""
-        return filter_entries(self._activity, window=window, result=result, limit=limit)
+        """Return the activity log, newest first, optionally filtered.
+
+        When day/start/end is given, entries are loaded from per-day log files
+        (config/goodwe_tou/logs/activity-YYYY-MM-DD.json) so older history can be
+        viewed without keeping everything in memory.
+        """
+        entries = list(self._activity)
+        if day or start or end:
+            entries = self._activity_from_files(day=day, start=start, end=end)
+        return filter_entries(entries, window=window, result=result, limit=limit)
+
+    def _activity_from_files(self, *, day: str | None = None, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
+        from pathlib import Path
+        import json
+        base = self._activity_log_dir()
+        if not base.exists():
+            return list(self._activity)
+        start_day = (day or start or "")[:10]
+        end_day = (day or end or start_day)[:10]
+        if not start_day:
+            return list(self._activity)
+        out: list[dict[str, Any]] = []
+        for p in sorted(base.glob('activity-*.json'), reverse=True):
+            d = p.stem.replace('activity-', '')
+            if d < start_day or d > end_day:
+                continue
+            try:
+                data = json.loads(p.read_text(encoding='utf-8'))
+            except Exception:
+                continue
+            if isinstance(data, list):
+                out.extend([e for e in data if isinstance(e, dict)])
+        # merge with in-memory entries for same range (in case file not mirrored yet)
+        seen = set()
+        merged: list[dict[str, Any]] = []
+        for e in out + list(self._activity):
+            ts = str(e.get('time') or '')
+            d = ts[:10]
+            if d < start_day or d > end_day:
+                continue
+            key = (ts, str(e.get('action')), str(e.get('reason')), str(e.get('result')))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(e)
+        merged.sort(key=lambda e: str(e.get('time') or ''), reverse=True)
+        return merged
 
     def _weather_now(self) -> tuple[float | None, float | None, float]:
         """(outdoor temp, feels-like temp, °C below 15.5) from the weather entity."""
@@ -3979,6 +4029,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
         self._record_training_snapshot("plan")
+        # Keep full planning rationale in the activity log (mirrored per-day).
+        try:
+            notes = [str(n) for n in (list(plan.notes) + list(plan.reason_texts()) + [plan.paragraphs]) if str(n).strip()]
+            # de-dup while preserving order
+            seen=set(); dedup=[]
+            for n in notes:
+                if n in seen: continue
+                seen.add(n); dedup.append(n)
+            self._record("plan_reason", reason=plan.summary or "plan", result="ok", notes=dedup)
+        except Exception:
+            pass
         self._publish(self.data)
 
     @staticmethod

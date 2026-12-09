@@ -108,6 +108,7 @@ def make_entry(
     attempts: int | None = None,
     retry: int = 0,
     now: dt.datetime | None = None,
+    notes: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     """Build one log entry.
 
@@ -137,6 +138,7 @@ def make_entry(
         "retry": int(retry) if retry else 0,
         "changes": [dict(change) for change in (changes or [])],
         "windows": [dict(window) for window in (windows or [])],
+        "notes": [str(n) for n in (notes or []) if str(n).strip()],
     }
 
 

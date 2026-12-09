@@ -345,8 +345,8 @@ window.GOODWE_TOU_TEXTS = {
 
   invoices: { original: "Invoices", nl: "Facturen", en: "Invoices" },
   invoices_approx: { original: "Invoices (approximation)", nl: "Facturen (benadering)", en: "Invoices (approximation)" },
-  decisions: { original: "Decisions", nl: "Beslissingen", en: "Decisions" },
-  no_decisions_for_day: { original: "No decisions stored for this day.", nl: "Geen beslissingen opgeslagen voor deze dag.", en: "No decisions stored for this day." },
+  decisions: { original: "History", nl: "Historie", en: "History" },
+  no_decisions_for_day: { original: "No history for this day.", nl: "Geen historie voor deze dag.", en: "No history for this day." },
   disk_space: { original: "Disk space", nl: "Schijfruimte", en: "Disk space" },
   disk_space_low: { original: "Low disk space", nl: "Weinig schijfruimte", en: "Low disk space" },
   delete_old_logs: { original: "Delete old logs", nl: "Oude logbestanden verwijderen", en: "Delete old logs" },

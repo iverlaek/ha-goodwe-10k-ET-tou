@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.81";
+const CARD_VERSION = "3.0.84";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -396,7 +396,7 @@ class GoodweTouLogCard extends HTMLElement {
         <div class="head">
           <div class="title"></div>
           <div class="head-actions">
-            <button class="dl-btn" id="decisionBtn" type="button" title="Beslissingen" aria-label="Beslissingen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Beslissingen</span></button>
+            <button class="dl-btn" id="decisionBtn" type="button" title="Historie" aria-label="Historie" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Historie</span></button>
             <button class="dl-btn" id="invoiceBtn" type="button" title="Facturen" aria-label="Facturen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Facturen</span></button>
             <button class="dl-btn" id="dlpdf" type="button" title="PDF Downloaden" aria-label="PDF Downloaden" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">PDF downloaden</span></button>
             <div class="count" id="count"></div>
@@ -436,7 +436,7 @@ class GoodweTouLogCard extends HTMLElement {
         <div id="decision-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-              <h3 style="margin:0" id="decisionTitle">Beslissingen</h3>
+              <h3 style="margin:0" id="decisionTitle">Historie</h3>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <label>${this._t("from") || "Van"} <input type="date" id="decision-from" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
                 <label>${this._t("to") || "Tot"} <input type="date" id="decision-to" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
@@ -515,7 +515,7 @@ class GoodweTouLogCard extends HTMLElement {
     const dlLabel = root.querySelector('#dlpdfLabel');
     const decLabel = root.querySelector('#decisionBtnLabel');
     const invTxt = (window.goodweTouText ? window.goodweTouText('invoices', this._hass, 'Facturen') : 'Facturen');
-    const decTxt = (window.goodweTouText ? window.goodweTouText('decisions', this._hass, 'Beslissingen') : 'Beslissingen');
+    const decTxt = (window.goodweTouText ? window.goodweTouText('decisions', this._hass, 'Historie') : 'Historie');
     const dlTxt = (window.goodweTouText ? window.goodweTouText('download_pdf', this._hass, 'Download PDF') : (this._t('downloadPdf') || 'Download PDF'));
     if (invLabel) invLabel.textContent = invTxt;
     if (decLabel) decLabel.textContent = decTxt;
@@ -595,8 +595,7 @@ class GoodweTouLogCard extends HTMLElement {
     try {
       const from = fromDay || toDay || new Date().toISOString().slice(0,10);
       const to = toDay || fromDay || from;
-      const decRes = await this._callServiceWithResponse('goodwe_tou', 'get_decisions', {});
-      const inRange = (ts) => { const d = String(ts||'').slice(0,10); return d && d >= from && d <= to; };
+      const actRes = await this._callServiceWithResponse('goodwe_tou', 'get_activity', { start: from, end: to, limit: 1000 });
       const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const fmt = (v) => String(v ?? '').trim();
       const sentHtml = (v) => {
@@ -604,23 +603,20 @@ class GoodweTouLogCard extends HTMLElement {
         if (!parts.length) return '';
         return parts.map(p => `<div style="margin:2px 0">${esc(p)}</div>`).join('');
       };
-      const reasonHtml = (r) => {
-        const reason = r.reason || {};
-        const notes = (reason.notes||[]).map(sentHtml).filter(Boolean).join('');
-        const rows = (reason.reasons||[]).map(x => {
-          const bodyTxt = sentHtml(x.reason || '');
-          if (!bodyTxt) return ''; // skip empty reason lines
-          return `<li style="margin:6px 0;line-height:1.45"><div style="color:var(--secondary-text-color)">${bodyTxt}</div></li>`;
-        }).filter(Boolean).join('');
-        return `${notes ? `<div style="margin-bottom:8px">${notes}</div>` : ''}${rows?`<ul style="margin:4px 0 0 18px;padding:0">${rows}</ul>`:''}`;
+      const bodyFor = (e) => {
+        const notes = (e.notes || []).map(sentHtml).filter(Boolean).join('');
+        const reason = sentHtml(e.reason || '');
+        const err = sentHtml(e.error || '');
+        const showReason = reason && fmt(e.action || '') !== 'plan_reason';
+        return `${notes ? `<div style="margin-bottom:8px">${notes}</div>` : ''}${showReason ? `<div style="margin:2px 0;color:var(--secondary-text-color)">${reason}</div>` : ''}${err ? `<div style="margin:2px 0;color:var(--error-color,#d32f2f)">${err}</div>` : ''}`;
       };
-      const all = ((decRes && decRes.entries) || [])
-        .filter(e => inRange(e.time))
-        .map((r) => {
-          const body = reasonHtml(r);
-          if (!body) return null; // skip empty decisions
-          const summary = fmt(r.summary || '').replace(/^[\s\-–—:]+$/, '');
-          const when = esc(String(r.time||'').replace('T',' ').slice(0,19));
+      const all = ((actRes && actRes.entries) || [])
+        .map((e) => {
+          const body = bodyFor(e);
+          if (!body) return null;
+          const when = esc(String(e.time||'').replace('T',' ').slice(0,19));
+          const action = fmt(e.action || '');
+          const summary = action === 'plan_reason' ? fmt(e.reason || '') : action;
           return { title: summary ? `${when} — ${esc(summary)}` : when, body };
         })
         .filter(Boolean)
@@ -944,6 +940,15 @@ class GoodweTouLogCard extends HTMLElement {
       line.textContent = this._t("allWindowsOff");
       box.appendChild(line);
       row.appendChild(box);
+    }
+
+    if (Array.isArray(entry.notes) && entry.notes.length) {
+      const notes = document.createElement("div");
+      notes.className = "reason";
+      notes.innerHTML = entry.notes.filter(Boolean).map((n) => String(n)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/\. (?=[A-ZÀ-ÖØ-Þ(0-9])/g, '.<br>')).join('<br>');
+      row.appendChild(notes);
     }
 
     if (entry.error) {

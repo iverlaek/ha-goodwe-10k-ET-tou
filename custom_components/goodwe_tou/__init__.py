@@ -281,6 +281,9 @@ SERVICE_GET_ACTIVITY_SCHEMA = vol.Schema(
         ),
         vol.Optional("window"): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
         vol.Optional("result"): vol.In(["ok", "error"]),
+        vol.Optional("day"): cv.string,
+        vol.Optional("start"): cv.string,
+        vol.Optional("end"): cv.string,
     }
 )
 
@@ -924,6 +927,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 window=call.data.get("window"),
                 result=call.data.get("result"),
                 limit=call.data.get("limit"),
+                day=call.data.get("day"),
+                start=call.data.get("start"),
+                end=call.data.get("end"),
             )
             return {"entries": entries, "count": len(entries)}
 
