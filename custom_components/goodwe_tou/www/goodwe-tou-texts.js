@@ -3,7 +3,13 @@
 // Language: uses HA system/regional language; nl -> Dutch, anything else -> English.
 window.GOODWE_TOU_TEXTS = {
   // Planner / common
-  planning: { original: "Planning using day ahead electricity prices", nl: "Planning met day-ahead stroomprijzen", en: "Planning using day ahead electricity prices" },
+  planning: { original: "Planning using day ahead electricity prices", nl: "Planning met day-ahead stroomprijzen (Day Ahead)", en: "Planning using day-ahead electricity prices (Day Ahead)" },
+  main_card_title: { original: "GoodWe Time-of-Use optimisation (Day Ahead)", nl: "GoodWe Time-of-Use optimalisatie (Day Ahead)", en: "GoodWe Time-of-Use optimisation (Day Ahead)" },
+  dashboard_title: { original: "GoodWe TOU (Day Ahead)", nl: "GoodWe TOU (tijd-van-gebruik) (Day Ahead)", en: "GoodWe TOU (Day Ahead)" },
+  tab_planning: { original: "TOU Planning (Day Ahead)", nl: "TOU-planning (Day Ahead)", en: "TOU Planning (Day Ahead)" },
+  tab_diagnostics: { original: "GoodWe TOU diagnostics (Day Ahead)", nl: "GoodWe TOU diagnostiek (Day Ahead)", en: "GoodWe TOU diagnostics (Day Ahead)" },
+  tab_status: { original: "TOU Status (Day Ahead)", nl: "TOU-status (Day Ahead)", en: "TOU Status (Day Ahead)" },
+  tab_settings: { original: "Settings", nl: "Instellingen", en: "Settings" },
   read_from_inverter: { original: "Read from inverter", nl: "Lees uit omvormer", en: "Read from inverter" },
   calculate: { original: "Calculate", nl: "Bereken", en: "Calculate" },
   calculate_optimal: { original: "Optimale prijzen berekenen", nl: "Optimale prijzen berekenen", en: "Calculate optimal prices" },
@@ -105,7 +111,7 @@ window.GOODWE_TOU_TEXTS = {
   save: { original: "Save", nl: "Opslaan", en: "Save" },
   settings: { original: "Settings", nl: "Instellingen", en: "Settings" },
   actions: { original: "Actions", nl: "Acties", en: "Actions" },
-  title: { original: "Charge planning", nl: "Laadplanning", en: "Charge planning" },
+  title: { original: "Charge planning", nl: "Laadplanning (Day Ahead)", en: "Charge planning (Day Ahead)" },
   autoRecalc: { original: "auto recalc every 15 min", nl: "elke 15 min herberekenen", en: "auto recalc every 15 min" },
   paused: { original: "Paused", nl: "Gepauzeerd", en: "Paused" },
   writeBlocked: { original: "Read-only: writing to the inverter is blocked. Click to enable read/write.", nl: "Alleen-lezen: schrijven naar de omvormer is geblokkeerd. Klik om lezen/schrijven in te schakelen.", en: "Read-only: writing to the inverter is blocked. Click to enable read/write." },
@@ -352,7 +358,7 @@ window.GOODWE_TOU_TEXTS = {
 
   used_fallback_temp: { original: "used_fallback_temp", nl: "Fallback temperatuursensor gebruikt", en: "Using fallback temperature sensor" },
 
-  savings_title: { original: "Dynamic energy costs", nl: "Dynamische energiekosten", en: "Dynamic energy costs" },
+  savings_title: { original: "Dynamic energy costs", nl: "Dynamische energiekosten (Day Ahead)", en: "Dynamic energy costs (Day Ahead)" },
   savings_today: { original: "Today", nl: "Vandaag", en: "Today" },
   savings_month: { original: "This month", nl: "Deze maand", en: "This month" },
   savings_dynamicActual: { original: "Dynamic (with battery)", nl: "Dynamisch (met batterij)", en: "Dynamic (with battery)" },

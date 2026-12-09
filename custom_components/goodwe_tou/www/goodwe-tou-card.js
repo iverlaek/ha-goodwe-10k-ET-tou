@@ -18,14 +18,14 @@
  * Ships with the integration and is loaded automatically. Configure with:
  *
  *   type: custom:goodwe-tou-card
- *   title: Goodwe Time-Of-Use optimiser                     # optional; " (Version x.y.z)" is appended
+ *   title: GoodWe Time-of-Use optimalisatie (Day Ahead)  # optional; " (Version x.y.z)" is appended
  *   prefix: goodwe_time_of_use                    # optional entity-id prefix
  *   soc_entity: sensor.battery_state_of_charge    # optional, for the graph
  *   hours_back: 24                                # optional, measured hours shown
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.48";
+const CARD_VERSION = "3.0.51";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -43,7 +43,7 @@ const GRID_HOURS = 4;
 // function when it takes an argument (a window number, a percentage).
 const LANGS = {
   nl: {
-    title: "Goodwe Time-Of-Use optimiser",
+    title: "GoodWe Time-of-Use optimalisatie (Day Ahead)",
     socTitle: "Batterij-SoC",
     measured: "gemeten",
     forecast: "voorspeld",
@@ -64,7 +64,7 @@ const LANGS = {
     actionFailed: "Actie mislukt",
   },
   en: {
-    title: "Goodwe Time-Of-Use optimiser",
+    title: "GoodWe Time-of-Use optimisation (Day Ahead)",
     socTitle: "Battery SoC",
     measured: "measured",
     forecast: "forecast",
@@ -314,6 +314,12 @@ class GoodweTouCard extends HTMLElement {
   }
 
   _t(key, ...args) {
+    const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key === "title" ? "main_card_title" : key];
+    if (central && typeof central === "object") {
+      const lang = this._lang === "nl" ? "nl" : "en";
+      const v = central[lang] || central.original;
+      if (typeof v === "string") return v;
+    }
     const table = LANGS[this._lang] || LANGS.nl;
     const value = table[key];
     return typeof value === "function" ? value(...args) : value;

@@ -3,7 +3,7 @@
 // The planner card uses window.GOODWE_TOU_I18N.en (or .nl). Default: en.
 window.GOODWE_TOU_I18N = {
   en: {
-    title: "Planning using day ahead electricity prices",
+    title: "Planning using day-ahead electricity prices (Day Ahead)",
     readFromInverter: "Read from inverter",
     calculate: "Calculate cheapest hours",
     applyToInverter: "Write to inverter",
@@ -58,7 +58,7 @@ window.GOODWE_TOU_I18N = {
     wiggleRoom: "wiggle room left",
   },
   nl: {
-    title: "Planning met day-ahead stroomprijzen",
+    title: "Planning met day-ahead stroomprijzen (Day Ahead)",
     readFromInverter: "Lees uit omvormer",
     calculate: "Optimale prijzen berekenen",
     applyToInverter: "Naar omvormer schrijven",
