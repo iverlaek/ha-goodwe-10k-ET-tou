@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.51";
+const CARD_VERSION = "3.0.54";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -315,14 +315,21 @@ class GoodweTouCard extends HTMLElement {
 
   _t(key, ...args) {
     const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key === "title" ? "main_card_title" : key];
+    let out;
     if (central && typeof central === "object") {
       const lang = this._lang === "nl" ? "nl" : "en";
-      const v = central[lang] || central.original;
-      if (typeof v === "string") return v;
+      out = central[lang] || central.original;
+    } else {
+      const table = LANGS[this._lang] || LANGS.nl;
+      const value = table[key];
+      out = typeof value === "function" ? value(...args) : value;
     }
-    const table = LANGS[this._lang] || LANGS.nl;
-    const value = table[key];
-    return typeof value === "function" ? value(...args) : value;
+    if (key === "title" && typeof out === "string") {
+      out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
+      out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
+      out = out + " (Day ahead)";
+    }
+    return out;
   }
 
   // -- construction ------------------------------------------------------

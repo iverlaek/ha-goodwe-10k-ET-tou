@@ -3,9 +3,9 @@
 // Language: uses HA system/regional language; nl -> Dutch, anything else -> English.
 window.GOODWE_TOU_TEXTS = {
   // Planner / common
-  planning: { original: "Planning using day ahead electricity prices", nl: "Planning met day-ahead stroomprijzen (Day Ahead)", en: "Planning using day-ahead electricity prices (Day Ahead)" },
-  planning_heading_day_ahead: { original: "Planning using day ahead electricity prices", nl: "Planning met day-ahead stroomprijzen (Day Ahead)", en: "Planning using day-ahead electricity prices (Day Ahead)" },
-  main_card_title: { original: "GoodWe Time-of-Use optimisation (Day Ahead)", nl: "GoodWe Time-of-Use optimalisatie (Day Ahead)", en: "GoodWe Time-of-Use optimisation (Day Ahead)" },
+  planning: { original: "Planning met stroomprijzen", nl: "Planning met stroomprijzen", en: "Planning with electricity prices" },
+  planning_heading_day_ahead: { original: "Planning met stroomprijzen", nl: "Planning met stroomprijzen", en: "Planning with electricity prices" },
+  main_card_title: { original: "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract", nl: "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract", en: "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract" },
   dashboard_title: { original: "GoodWe TOU (Day Ahead)", nl: "GoodWe TOU (tijd-van-gebruik) (Day Ahead)", en: "GoodWe TOU (Day Ahead)" },
   tab_planning: { original: "TOU Planning (Day Ahead)", nl: "TOU-planning (Day Ahead)", en: "TOU Planning (Day Ahead)" },
   tab_diagnostics: { original: "GoodWe TOU diagnostics (Day Ahead)", nl: "GoodWe TOU diagnostiek (Day Ahead)", en: "GoodWe TOU diagnostics (Day Ahead)" },

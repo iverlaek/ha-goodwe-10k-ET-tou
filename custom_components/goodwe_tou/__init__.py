@@ -386,7 +386,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
 
 def _dashboard_texts(lang: str) -> dict[str, str]:
     nl = {
-        "dashboard_title": "GoodWe TOU (tijd-van-gebruik) (Day Ahead)",
+        "dashboard_title": "GoodWe TOU (Day Ahead)",
         "tab_planning": "TOU-planning (Day Ahead)",
         "tab_diagnostics": "GoodWe TOU diagnostiek (Day Ahead)",
         "tab_status": "TOU-status (Day Ahead)",
@@ -400,7 +400,7 @@ def _dashboard_texts(lang: str) -> dict[str, str]:
         "profile": "Verbruiksprofiel",
         "power": "GoodWe vermogen",
         "soc": "Batterij SOC",
-        "main_card": "GoodWe tijd-van-gebruik (Day Ahead)",
+        "main_card": "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract (Day ahead)",
     }
     en = {
         "dashboard_title": "GoodWe TOU (Day Ahead)",
@@ -409,7 +409,7 @@ def _dashboard_texts(lang: str) -> dict[str, str]:
         "tab_status": "TOU status (Day Ahead)",
         "tab_settings": "Settings",
         "tab_weather": "Weather & radar",
-        "heading_planning": "Planning using day-ahead electricity prices (Day Ahead)",
+        "heading_planning": "Planning with day-ahead electricity prices (Day Ahead)",
         "savings": "Battery savings",
         "costs": "Electricity costs",
         "planner": "Charge planning (Day Ahead)",
@@ -417,7 +417,7 @@ def _dashboard_texts(lang: str) -> dict[str, str]:
         "profile": "Consumption profile",
         "power": "GoodWe power",
         "soc": "Battery SOC",
-        "main_card": "GoodWe Time-of-Use optimisation (Day Ahead)",
+        "main_card": "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract (Day ahead)",
     }
     return nl if str(lang or "").lower().startswith("nl") else en
 

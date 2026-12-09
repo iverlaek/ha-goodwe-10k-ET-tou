@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.53";
+const CARD_VERSION = "3.0.54";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -830,15 +830,21 @@ class GoodweTouPlannerCard extends HTMLElement {
     const ext = (window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[this._lang] || window.GOODWE_TOU_I18N.en)) || {};
     const table = LANGS[this._lang] || LANGS.en;
     const local = (key in ext ? ext[key] : undefined) ?? table[key];
-    if (local !== undefined) return typeof local === "function" ? local(...args) : local;
-    // Fallback to central translation file (goodwe-tou-texts.js).
-    const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key];
-    if (central && typeof central === 'object') {
-      const lang = (window.goodweTouLang ? window.goodweTouLang(this._hass) : (this._lang || 'en'));
-      if (central[lang]) return central[lang];
-      if (central.en) return central.en;
+    let out;
+    if (local !== undefined) out = typeof local === "function" ? local(...args) : local;
+    else {
+      const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key];
+      if (central && typeof central === 'object') {
+        const lang = (window.goodweTouLang ? window.goodweTouLang(this._hass) : (this._lang || 'en'));
+        out = central[lang] || central.en || key;
+      } else out = key;
     }
-    return key;
+    if (key === "title" && typeof out === "string") {
+      out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
+      out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
+      out = out + " (Day ahead)";
+    }
+    return out;
   }
 
   _dayLabel(index) {
