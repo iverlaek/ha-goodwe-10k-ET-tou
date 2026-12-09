@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.64";
+const CARD_VERSION = "3.0.69";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -442,7 +442,8 @@ class GoodweTouLogCard extends HTMLElement {
         <div class="head">
           <div class="title"></div><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
           <div class="head-actions">
-            <button class="dl-btn" id="invoiceBtn" type="button" title="Invoices" aria-label="Invoices" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Invoices</span></button>
+            <button class="dl-btn" id="decisionBtn" type="button" title="Beslissingen" aria-label="Beslissingen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Beslissingen</span></button>
+            <button class="dl-btn" id="invoiceBtn" type="button" title="Facturen" aria-label="Facturen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Facturen</span></button>
             <button class="dl-btn" id="dlpdf" type="button" title="PDF Downloaden" aria-label="PDF Downloaden" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">PDF downloaden</span></button>
             <div class="count" id="count"></div>
           </div>
@@ -472,10 +473,26 @@ class GoodweTouLogCard extends HTMLElement {
         <div id="invoice-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-              <h3 style="margin:0">Invoices (approximation)</h3>
-              <div style="display:flex;gap:8px;align-items:center;"><select id="invoice-month"></select><button id="invoice-close" class="dl-btn" style="width:auto;padding:6px 10px">Close</button></div>
+              <h3 style="margin:0" id="invoiceTitle">Facturen</h3>
+              <div style="display:flex;gap:8px;align-items:center;"><select id="invoice-month"></select><button id="invoice-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("cancel")}</button></div>
             </div>
-            <div id="invoice-body">Loading...</div>
+            <div id="invoice-body">Laden...</div>
+          </div>
+        </div>
+        <div id="decision-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
+          <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+              <h3 style="margin:0" id="decisionTitle">Beslissingen</h3>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <label>${this._t("from") || "Van"} <input type="date" id="decision-from" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
+                <label>${this._t("to") || "Tot"} <input type="date" id="decision-to" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
+                <button id="decision-refresh" class="dl-btn" style="width:auto;padding:6px 10px">OK</button>
+                <button id="decision-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("close") || "Sluiten"}</button>
+              </div>
+            </div>
+            <div id="decision-body">Laden...</div>
+            <hr style="border:none;border-top:1px solid var(--divider-color);margin:14px 0">
+            <div id="disk-body"></div>
           </div>
         </div>
       </ha-card>
@@ -539,20 +556,37 @@ class GoodweTouLogCard extends HTMLElement {
     }
 
     root.querySelector('#invoiceBtn').addEventListener('click', () => this._showInvoice());
+    root.querySelector('#decisionBtn').addEventListener('click', () => this._showDecisions());
     const invLabel = root.querySelector('#invoiceBtnLabel');
     const dlLabel = root.querySelector('#dlpdfLabel');
-    const invTxt = (window.goodweTouText ? window.goodweTouText('invoices', this._hass, 'Invoices') : 'Invoices');
+    const decLabel = root.querySelector('#decisionBtnLabel');
+    const invTxt = (window.goodweTouText ? window.goodweTouText('invoices', this._hass, 'Facturen') : 'Facturen');
+    const decTxt = (window.goodweTouText ? window.goodweTouText('decisions', this._hass, 'Beslissingen') : 'Beslissingen');
     const dlTxt = (window.goodweTouText ? window.goodweTouText('download_pdf', this._hass, 'Download PDF') : (this._t('downloadPdf') || 'Download PDF'));
     if (invLabel) invLabel.textContent = invTxt;
+    if (decLabel) decLabel.textContent = decTxt;
     if (dlLabel) dlLabel.textContent = dlTxt;
     const invBtn = root.querySelector('#invoiceBtn');
     if (invBtn) { invBtn.title = invTxt; invBtn.setAttribute('aria-label', invTxt); }
+    const decBtn = root.querySelector('#decisionBtn');
+    if (decBtn) { decBtn.title = decTxt; decBtn.setAttribute('aria-label', decTxt); }
     const dlBtn = root.querySelector('#dlpdf');
     if (dlBtn) { dlBtn.title = dlTxt; dlBtn.setAttribute('aria-label', dlTxt); }
+    const invTitle = root.querySelector('#invoiceTitle');
+    if (invTitle) invTitle.textContent = (window.goodweTouText ? window.goodweTouText('invoices_approx', this._hass, invTxt) : invTxt);
+    const decTitle = root.querySelector('#decisionTitle');
+    if (decTitle) decTitle.textContent = decTxt;
     const invModal = root.querySelector('#invoice-modal');
     invModal.addEventListener('click', (e) => { if (e.target === invModal) invModal.style.display = 'none'; });
     root.querySelector('#invoice-close').addEventListener('click', () => { invModal.style.display = 'none'; });
     root.querySelector('#invoice-month').addEventListener('change', (e) => this._renderInvoice(e.target.value));
+    const decModal = root.querySelector('#decision-modal');
+    decModal.addEventListener('click', (e) => { if (e.target === decModal) decModal.style.display = 'none'; });
+    root.querySelector('#decision-close').addEventListener('click', () => { decModal.style.display = 'none'; });
+    const decRun = () => this._renderDecisions(root.querySelector('#decision-from').value, root.querySelector('#decision-to').value);
+    root.querySelector('#decision-refresh').addEventListener('click', decRun);
+    root.querySelector('#decision-from').addEventListener('change', decRun);
+    root.querySelector('#decision-to').addEventListener('change', decRun);
 
     this._built = true;
     this._render();
@@ -584,6 +618,88 @@ class GoodweTouLogCard extends HTMLElement {
       this._error = (err && err.message) || this._t("loadFailed");
     }
     this._render();
+  }
+
+  async _showDecisions() {
+    const root = this.shadowRoot;
+    const modal = root.getElementById('decision-modal');
+    const from = root.getElementById('decision-from');
+    const to = root.getElementById('decision-to');
+    const today = new Date().toISOString().slice(0,10);
+    if (!to.value) to.value = today;
+    if (!from.value) from.value = today;
+    modal.style.display = 'flex';
+    await this._renderDecisions(from.value, to.value);
+    await this._renderDisk();
+  }
+
+  async _renderDecisions(fromDay, toDay) {
+    const root = this.shadowRoot;
+    const body = root.getElementById('decision-body');
+    body.textContent = 'Laden...';
+    try {
+      const from = fromDay || toDay || new Date().toISOString().slice(0,10);
+      const to = toDay || fromDay || from;
+      const [decRes, actRes] = await Promise.all([
+        this._callServiceWithResponse('goodwe_tou', 'get_decisions', {}),
+        this._callServiceWithResponse('goodwe_tou', 'get_activity', { limit: 2000 })
+      ]);
+      const inRange = (ts) => { const d = String(ts||'').slice(0,10); return d && d >= from && d <= to; };
+      const entries = ((decRes && decRes.entries) || []).filter(e => inRange(e.time));
+      const acts = ((actRes && actRes.entries) || []).filter(e => inRange(e.time) && (e.action === 'auto_replan' || e.action === 'calculate_cheapest_hours' || e.action === 'set_windows' || e.action === 'set_slot_schedule'));
+      const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const reasonHtml = (r) => {
+        const reason = r.reason || {};
+        const notes = (reason.notes||[]).map(n=>`<div style="margin:2px 0">${esc(n)}</div>`).join('');
+        const rows = (reason.reasons||[]).map(x=>`<li><b>${esc(x.label||x.mode||'')}</b>: ${esc(x.reason||'')}</li>`).join('');
+        return `${notes}${rows?`<ul style="margin:6px 0 0 18px;padding:0">${rows}</ul>`:''}`;
+      };
+      const decisions = entries.length ? entries.map((r,i)=>`
+        <details ${i===0?'open':''} style="margin:8px 0;padding:8px;border:1px solid var(--divider-color);border-radius:8px">
+          <summary style="cursor:pointer;font-weight:600">${esc(String(r.time||'').replace('T',' ').slice(0,19))} — ${esc(r.summary||'')}</summary>
+          <div style="margin-top:8px">${reasonHtml(r)}</div>
+        </details>`).join('') : `<div>${esc(window.goodweTouText ? window.goodweTouText('no_decisions_for_day', this._hass, 'Geen beslissingen opgeslagen voor deze dag.') : 'Geen beslissingen opgeslagen voor deze dag.')}</div>`;
+      const actHtml = acts.length ? `<div style="margin-top:8px"><b>Log (${acts.length})</b><ul style="margin:6px 0 0 18px;padding:0">${acts.map(a=>`<li>${esc(String(a.time||'').replace('T',' ').slice(0,19))} — ${esc(a.action||'')}: ${esc(a.reason||a.error||'')}</li>`).join('')}</ul></div>` : '';
+      body.innerHTML = decisions + actHtml;
+    } catch (e) {
+      body.textContent = String(e && e.message || e);
+    }
+  }
+
+  async _renderDisk() {
+    const root = this.shadowRoot;
+    const box = root.getElementById('disk-body');
+    box.textContent = '...';
+    try {
+      const r = await this._callServiceWithResponse('goodwe_tou', 'get_log_files', {});
+      const files = (r && r.files) || [];
+      const freePct = r ? r.disk_free_pct : null;
+      const low = typeof freePct === 'number' && freePct < 20;
+      const warn = low ? `<div style="padding:8px 10px;border-radius:8px;background:rgba(220,38,38,.12);color:var(--error-color,#dc2626);margin-bottom:8px"><b>${window.goodweTouText?window.goodweTouText('disk_space_low',this._hass,'Weinig schijfruimte'):'Weinig schijfruimte'}</b>: ${freePct}% vrij (${((r.disk_free_bytes||0)/1073741824).toFixed(2)} GB)</div>` : `<div style="margin-bottom:8px;color:var(--secondary-text-color)">${window.goodweTouText?window.goodweTouText('disk_space',this._hass,'Schijfruimte'):'Schijfruimte'}: ${freePct ?? '?'}% vrij</div>`;
+      const options = [
+        ['last_week', window.goodweTouText?window.goodweTouText('last_week',this._hass,'Laatste week'):'Laatste week'],
+        ['last_month', window.goodweTouText?window.goodweTouText('last_month',this._hass,'Laatste maand'):'Laatste maand'],
+        ['last_quarter', window.goodweTouText?window.goodweTouText('last_quarter',this._hass,'Laatste kwartaal'):'Laatste kwartaal'],
+        ['last_year', window.goodweTouText?window.goodweTouText('last_year',this._hass,'Laatste jaar'):'Laatste jaar'],
+      ];
+      const delMb = (r && r.delete_mb) || {};
+      const opts = options.map(([v,l])=>`<option value="${v}">${l} (${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'} ${Number(delMb[v]||0).toFixed(3)} MB)</option>`).join('');
+      box.innerHTML = `${warn}
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label>${window.goodweTouText?window.goodweTouText('keep_last',this._hass,'Bewaar'):'Bewaar'} <select id="keep-logs" style="padding:6px 8px;border-radius:6px">${opts}</select></label>
+          <button id="cleanup-logs" style="padding:6px 10px;border-radius:6px;border:1px solid var(--divider-color);background:transparent;color:inherit;cursor:pointer">${window.goodweTouText?window.goodweTouText('delete_old_logs',this._hass,'Oude logbestanden verwijderen'):'Oude logbestanden verwijderen'}</button>
+          <span id="cleanup-msg" style="color:var(--secondary-text-color)"></span>
+        </div>
+        <div style="margin-top:8px;color:var(--secondary-text-color)">Logbestanden: ${files.length}, totaal ${( (r&&r.total_mb)||0 ).toFixed(3)} MB</div>`;
+      box.querySelector('#cleanup-logs').addEventListener('click', async () => {
+        const keep = box.querySelector('#keep-logs').value;
+        const res = await this._callServiceWithResponse('goodwe_tou', 'cleanup_log_files', { keep });
+        box.querySelector('#cleanup-msg').textContent = `${window.goodweTouText?window.goodweTouText('deleted',this._hass,'Verwijderd'):'Verwijderd'}: ${(res&&res.deleted_count)||0}`;
+        await this._renderDisk();
+      });
+    } catch (e) {
+      box.textContent = String(e && e.message || e);
+    }
   }
 
   async _callServiceWithResponse(domain, service, data) {

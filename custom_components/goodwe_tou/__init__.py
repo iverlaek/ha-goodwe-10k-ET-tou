@@ -99,6 +99,8 @@ SERVICE_LOAD_TAX_PROFILE = "load_tax_profile"
 SERVICE_GET_PROFILE = "get_profile"
 SERVICE_LOG_REASON = "log_reason"
 SERVICE_GET_DECISIONS = "get_decisions"
+SERVICE_GET_LOG_FILES = "get_log_files"
+SERVICE_CLEANUP_LOG_FILES = "cleanup_log_files"
 SERVICE_GET_TRAINING_DATA = "get_training_data"
 SERVICE_RUN_CALIBRATION = "run_charge_calibration"
 SERVICE_SET_SLOT_SCHEDULE = "set_slot_schedule"
@@ -293,6 +295,12 @@ SERVICE_GET_INVOICE_SCHEMA = vol.Schema(
 SERVICE_GET_PLAN_HISTORY_SCHEMA = vol.Schema(
     {
         vol.Optional("month"): cv.string,
+    }
+)
+SERVICE_GET_LOG_FILES_SCHEMA = vol.Schema({})
+SERVICE_CLEANUP_LOG_FILES_SCHEMA = vol.Schema(
+    {
+        vol.Optional("keep", default="last_month"): vol.In(["last_week", "last_month", "last_quarter", "last_year"]),
     }
 )
 
@@ -1158,6 +1166,38 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_GET_DECISIONS,
             _handle_get_decisions,
             schema=SERVICE_GET_DECISIONS_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_LOG_FILES):
+
+        async def _handle_get_log_files(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await hass.async_add_executor_job(coordinators[0].log_files_summary)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_LOG_FILES,
+            _handle_get_log_files,
+            schema=SERVICE_GET_LOG_FILES_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CLEANUP_LOG_FILES):
+
+        async def _handle_cleanup_log_files(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await hass.async_add_executor_job(coordinators[0].cleanup_activity_logs, call.data.get("keep", "last_month"))
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CLEANUP_LOG_FILES,
+            _handle_cleanup_log_files,
+            schema=SERVICE_CLEANUP_LOG_FILES_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 

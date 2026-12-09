@@ -728,6 +728,103 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _schedule_save(self) -> None:
         self._activity_store.async_delay_save(lambda: list(self._activity), 2.0)
+        self.hass.async_add_executor_job(self._mirror_activity_files)
+
+    def _activity_log_dir(self):
+        from pathlib import Path
+        return Path(self.hass.config.path("goodwe_tou", "logs"))
+
+    def _mirror_activity_files(self) -> None:
+        """Mirror activity log to per-day JSON files (activity-YYYY-MM-DD.json)."""
+        from pathlib import Path
+        import json
+        try:
+            base = self._activity_log_dir()
+            base.mkdir(parents=True, exist_ok=True)
+            by_day: dict[str, list[dict]] = {}
+            for e in list(self._activity):
+                ts = str(e.get('time') or '')
+                day = ts[:10]
+                if len(day) != 10:
+                    continue
+                by_day.setdefault(day, []).append(e)
+            for day, entries in by_day.items():
+                p = base / f"activity-{day}.json"
+                tmp = p.with_suffix('.tmp')
+                tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding='utf-8')
+                tmp.replace(p)
+        except Exception:
+            _LOGGER.debug("Could not mirror activity logs", exc_info=True)
+
+    def log_files_summary(self) -> dict[str, Any]:
+        """List per-day log files with sizes and disk usage."""
+        from pathlib import Path
+        import shutil
+        base = self._activity_log_dir()
+        files = []
+        total = 0
+        if base.exists():
+            for p in sorted(base.glob('activity-*.json')):
+                try:
+                    st = p.stat()
+                    size = int(st.st_size)
+                except OSError:
+                    continue
+                total += size
+                files.append({'name': p.name, 'day': p.stem.replace('activity-',''), 'size_bytes': size, 'size_mb': round(size/1048576, 3)})
+        usage = shutil.disk_usage(self.hass.config.path())
+        free_pct = round((usage.free / usage.total) * 100, 1) if usage.total else None
+        # size per retention option (how much would be deleted)
+        import datetime as dtmod
+        now = dtmod.datetime.now().astimezone().date()
+        days_map = {'last_week': 7, 'last_month': 31, 'last_quarter': 92, 'last_year': 366}
+        delete_mb = {}
+        for keep, keep_days in days_map.items():
+            cutoff = now - dtmod.timedelta(days=keep_days)
+            delete_mb[keep] = round(sum(f['size_bytes'] for f in files if f.get('day','9999') < cutoff.isoformat())/1048576, 3)
+        return {
+            'files': files,
+            'total_bytes': total,
+            'total_mb': round(total/1048576, 3),
+            'disk_total_bytes': usage.total,
+            'disk_free_bytes': usage.free,
+            'disk_free_pct': free_pct,
+            'disk_used_pct': round((usage.used / usage.total) * 100, 1) if usage.total else None,
+            'delete_mb': delete_mb,
+        }
+
+    def cleanup_activity_logs(self, keep: str = 'last_month') -> dict[str, Any]:
+        """Delete per-day log files outside retention window."""
+        from pathlib import Path
+        import datetime as dtmod
+        base = self._activity_log_dir()
+        now = dtmod.datetime.now().astimezone().date()
+        days_map = {'last_week': 7, 'last_month': 31, 'last_quarter': 92, 'last_year': 366}
+        keep_days = days_map.get(keep, 31)
+        cutoff = now - dtmod.timedelta(days=keep_days)
+        deleted = []
+        kept = []
+        if base.exists():
+            for p in sorted(base.glob('activity-*.json')):
+                day_s = p.stem.replace('activity-','')
+                try:
+                    d = dtmod.date.fromisoformat(day_s)
+                except ValueError:
+                    continue
+                if d < cutoff:
+                    try:
+                        size = p.stat().st_size
+                        p.unlink()
+                        deleted.append({'name': p.name, 'size_bytes': int(size)})
+                    except OSError:
+                        pass
+                else:
+                    kept.append(p.name)
+        # also prune in-memory/store to match
+        cutoff_iso = cutoff.isoformat()
+        self._activity = [e for e in self._activity if str(e.get('time',''))[:10] >= cutoff_iso]
+        self._schedule_save()
+        return {'deleted': deleted, 'deleted_count': len(deleted), 'deleted_mb': round(sum(x.get('size_bytes',0) for x in deleted)/1048576, 3), 'kept_count': len(kept), 'keep': keep, 'cutoff': cutoff_iso}
 
     def _record(
         self,

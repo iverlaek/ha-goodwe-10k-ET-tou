@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.64";
+const CARD_VERSION = "3.0.69";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1036,7 +1036,6 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>
         <div class="programmed-info" id="programmedInfo"></div>
         <div class="inverter-queue" id="inverterQueue"></div>
-        <div class="reasons" id="reasons"></div>
         <div class="error" id="error"></div>
         <div class="reason-modal" id="addSchemeModal">
           <div class="reason-modal-box">
@@ -3507,6 +3506,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _renderReasons() {
     const el = this._reasonsEl;
+    if (el) { el.className = 'reasons'; el.innerHTML=''; }
+    return;
     if (!el) return;
     this._loadYesterdaySnapshot();
     const tomorrowAvailable = ((this._reasonsTomorrow || []).length > 0) || ((this._notesTomorrow || []).length > 0) || Boolean(this._summaryTomorrow);
