@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.54";
+const CARD_VERSION = "3.0.55";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -313,6 +313,13 @@ class GoodweTouCard extends HTMLElement {
     return "nl";
   }
 
+  _normalizeTitle(value) {
+    let out = String(value || "").trim();
+    out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
+    out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
+    return out ? out + " (Day ahead)" : "Goodwe TOU (Day ahead)";
+  }
+
   _t(key, ...args) {
     const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key === "title" ? "main_card_title" : key];
     let out;
@@ -324,11 +331,7 @@ class GoodweTouCard extends HTMLElement {
       const value = table[key];
       out = typeof value === "function" ? value(...args) : value;
     }
-    if (key === "title" && typeof out === "string") {
-      out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
-      out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
-      out = out + " (Day ahead)";
-    }
+    if (key === "title" && typeof out === "string") out = this._normalizeTitle(out);
     return out;
   }
 
@@ -364,9 +367,9 @@ class GoodweTouCard extends HTMLElement {
         <div class="error" id="error"></div>
       </ha-card>
     `;
-    root.querySelector(".title").textContent = `${
-      this._title || this._t("title")
-    } (V.${CARD_VERSION})`;
+    const rawTitle = this._title || this._t("title");
+    const title = this._normalizeTitle(rawTitle);
+    root.querySelector(".title").textContent = `${title} (V.${CARD_VERSION})`;
     this._weekEl = root.querySelector("#week");
     this._chartEl = root.querySelector("#chart");
     this._tooltipEl = root.querySelector("#tooltip");
