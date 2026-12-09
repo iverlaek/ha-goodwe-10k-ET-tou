@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "3.0.48";
+const CARD_VERSION = "3.0.57";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -134,12 +134,18 @@ class GoodweTouPowerCard extends HTMLElement {
     const ent = this._rwEntity();
     const st = this._hass.states[ent];
     const blocked = !!st && st.state === 'on';
-    btn.className = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
-    btn.title = blocked
+    const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
+    const wantTitle = blocked
       ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
       : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
-    btn.setAttribute('aria-label', btn.title);
-    btn.innerHTML = `<ha-icon icon="${blocked ? 'mdi:alert' : 'mdi:check'}"></ha-icon>`;
+    const wantIcon = blocked ? 'mdi:alert' : 'mdi:check';
+    if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
+      btn.className = wantClass;
+      btn.title = wantTitle;
+      btn.setAttribute('aria-label', wantTitle);
+      btn.dataset.icon = wantIcon;
+      btn.innerHTML = `<ha-icon icon="${wantIcon}"></ha-icon>`;
+    }
     if (!btn._rwBound) {
       btn._rwBound = true;
       btn.addEventListener('click', () => {
@@ -186,6 +192,7 @@ class GoodweTouPowerCard extends HTMLElement {
     }
     if (!this._built) this._build();
     if (!this._built) return;
+    try { this._renderRwIndicator(); } catch(_) {}
     this._renderIfChanged();
   }
 
