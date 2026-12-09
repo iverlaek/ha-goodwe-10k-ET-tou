@@ -4,6 +4,7 @@
 window.GOODWE_TOU_TEXTS = {
   // Planner / common
   planning: { original: "Planning using day ahead electricity prices", nl: "Planning met day-ahead stroomprijzen (Day Ahead)", en: "Planning using day-ahead electricity prices (Day Ahead)" },
+  planning_heading_day_ahead: { original: "Planning using day ahead electricity prices", nl: "Planning met day-ahead stroomprijzen (Day Ahead)", en: "Planning using day-ahead electricity prices (Day Ahead)" },
   main_card_title: { original: "GoodWe Time-of-Use optimisation (Day Ahead)", nl: "GoodWe Time-of-Use optimalisatie (Day Ahead)", en: "GoodWe Time-of-Use optimisation (Day Ahead)" },
   dashboard_title: { original: "GoodWe TOU (Day Ahead)", nl: "GoodWe TOU (tijd-van-gebruik) (Day Ahead)", en: "GoodWe TOU (Day Ahead)" },
   tab_planning: { original: "TOU Planning (Day Ahead)", nl: "TOU-planning (Day Ahead)", en: "TOU Planning (Day Ahead)" },
