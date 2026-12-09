@@ -96,8 +96,18 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
-        if last is not None and last.state in ("on", "off"):
-            self.coordinator.auto_replan_enabled = last.state == "on"
+        # Plan store (loaded by coordinator) is the source of truth when present;
+        # RestoreEntity is fallback for older installs / missing plan.
+        plan = self.coordinator._plan if isinstance(getattr(self.coordinator, "_plan", None), dict) else {}
+        has_stored = "auto_replan_enabled" in plan or "planner_manual_mode" in plan
+        if not has_stored and last is not None and last.state in ("on", "off"):
+            enabled = last.state == "on"
+            self.coordinator.auto_replan_enabled = enabled
+            if enabled:
+                self.coordinator.planner_manual_mode = "auto"
+                self.coordinator.planner_manual_resume_at = None
+            elif self.coordinator.planner_manual_mode == "auto":
+                self.coordinator.planner_manual_mode = "permanent"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self.coordinator.auto_replan_enabled = True
@@ -142,15 +152,22 @@ class TouBlockWriteSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
-        if last is not None and last.state in ("on", "off"):
+        plan = self.coordinator._plan if isinstance(getattr(self.coordinator, "_plan", None), dict) else {}
+        if "write_blocked" not in plan and last is not None and last.state in ("on", "off"):
             self.coordinator.write_blocked = last.state == "on"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self.coordinator.write_blocked = True
+        if self.coordinator._plan is not None:
+            self.coordinator._plan["write_blocked"] = True
+            self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self.coordinator.write_blocked = False
+        if self.coordinator._plan is not None:
+            self.coordinator._plan["write_blocked"] = False
+            self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
         self.async_write_ha_state()
 
 

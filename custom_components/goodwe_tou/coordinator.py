@@ -668,6 +668,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # manual modes always disable auto replan
             if self.planner_manual_mode != "auto":
                 self.auto_replan_enabled = False
+            if "write_blocked" in stored:
+                self.write_blocked = bool(stored.get("write_blocked"))
             try:
                 now = dt.datetime.now(dt.UTC).astimezone()
                 wins = self._windows_from_staged(stored.get("windows") or [])
@@ -3592,6 +3594,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Conservative solar: only 50% of forecast is assumed to charge/offset load.
         pv_credit_kwh = max(0.0, pv_remaining * 0.5)
         now = dt.datetime.now(dt.UTC).astimezone()
+        # Plan from the current 15-min slot onward; past slots cannot be changed.
+        now = now.replace(second=0, microsecond=0)
+        now = now - dt.timedelta(minutes=now.minute % 15)
         # Hourly solar forecast split into 15-min segments (kWh per slot).
         pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
 

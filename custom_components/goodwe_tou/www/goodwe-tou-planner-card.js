@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.48";
+const CARD_VERSION = "3.0.49";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -71,7 +71,7 @@ const MODES = ["charge", "discharge", "pause", "general"];
 // function when it takes an argument (a day label, a window number).
 const LANGS = {
   nl: {
-    title: "Laadplanning",
+    title: "Planning op basis van day-ahead elektriciteitsprijzen",
     autoRecalc: "elke 15 min herberekenen",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
@@ -198,11 +198,11 @@ const LANGS = {
     wiggleRoom: "speelruimte over",
   },
   en: {
-    title: "Charge planning",
+    title: "Planning using day-ahead electricity prices",
     autoRecalc: "auto recalc every 15 min",
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
-    autoRecalcOffTitle: "Automatische herberekening staat uit; klik om elke 15 minuten opnieuw te berekenen",
+    autoRecalcOffTitle: "Automatic recalculation is off; click to recalculate every 15 minutes",
     writeBlocked: "Read-only: writing to the inverter is blocked. Click to enable read/write.",
     writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
     read: "Read from inverter",
@@ -389,7 +389,7 @@ const STYLES = `
   button, input, select, textarea, .handle, .modebtn, .rw-indicator, .addbtn, .delbtn { user-select: none; -webkit-user-select: none; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
-  .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); user-select: text; -webkit-user-select: text; cursor: text; }
+  .title { font-size: 1.35rem; font-weight: 700; color: var(--primary-text-color); user-select: text; -webkit-user-select: text; cursor: text; }
   .pwr-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); font-size: .78rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pwr-chip ha-icon { --mdc-icon-size: 18px; color: var(--primary-text-color); }
   .pwr-chip .pwr-val { color: var(--primary-text-color); }
@@ -431,11 +431,11 @@ const STYLES = `
   .ruler { position: relative; height: 22px; }
   .ruler .tick { position: absolute; top: 13px; bottom: 0; width: 1px; background: var(--divider-color); opacity: .6; }
   .ruler .tick.major { top: 8px; opacity: 1; }
-  .ruler .tlabel { position: absolute; top: 0; transform: translateX(-50%); font-size: .62rem; color: var(--secondary-text-color); }
+  .ruler .tlabel { position: absolute; top: 0; transform: translateX(-50%); font-size: .74rem; color: var(--secondary-text-color); }
 
   .prices { position: relative; height: 256px; margin: 2px 0 6px; display: grid; grid-template-columns: 34px 1fr 34px; gap: 4px; }
   .prices .yaxis { position: relative; }
-  .prices .ylab { position: absolute; right: 2px; transform: translateY(50%); font-size: .62rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .prices .ylab { position: absolute; right: 2px; transform: translateY(50%); font-size: .74rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .prices .yaxis.right .ylab { right: auto; left: 2px; color: #4fc3f7; }
   .prices .plot { position: relative; border-radius: 6px; background: var(--card-background-color, var(--secondary-background-color)); overflow: hidden; }
   .prices .grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--divider-color); opacity: .45; }
@@ -461,9 +461,9 @@ const STYLES = `
   .band .slot.off { background: transparent; }
   .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
   .band .pending { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #ff9800; z-index: 3; pointer-events:none; }
-  .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .72rem; color: var(--secondary-text-color); margin-bottom: 10px; }
+  .bandcap { display: flex; justify-content: space-between; gap: 10px; font-size: .86rem; color: var(--secondary-text-color); margin-bottom: 10px; }
   .bandcap .nowmode { font-weight: 600; color: var(--primary-text-color); }
-  .daycost { font-size: .72rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
+  .daycost { font-size: .86rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
   .addrow { margin: 4px 0 8px; position: relative; }
   .addbtn { font: inherit; font-size: .78rem; padding: 4px 10px; border-radius: 8px; border: 1px solid #2e7d32; background: #2e7d32; color: #fff; cursor: pointer; }
   .addmenu { display: none; position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 4px; background: var(--card-background-color, #1e1e1e); border: 1px solid var(--divider-color); border-radius: 8px; padding: 6px; min-width: 220px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
