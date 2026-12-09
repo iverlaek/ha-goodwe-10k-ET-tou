@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.119.1";
+const CARD_VERSION = "3.0.48";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -171,9 +171,12 @@ const LANGS = {
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
-  const code = String(value || "").toLowerCase();
-  if (code.startsWith("en")) return "en";
-  return "nl";
+  const code = String(value || "").toLowerCase().replace('_','-');
+  const base = code.split('-')[0];
+  const available = (typeof LANGS !== 'undefined') ? LANGS : (window.GOODWE_TOU_I18N || {});
+  if (available[code]) return code;
+  if (available[base]) return base;
+  return "en";
 };
 
 const pad = (value) => String(value).padStart(2, "0");
@@ -296,7 +299,7 @@ class GoodweTouLogCard extends HTMLElement {
     this._result = "all";
     this._window = 0;
     this._error = "";
-    this._lang = "nl";
+    this._lang = "en";
     this._langOverride = null;
   }
 
@@ -344,11 +347,11 @@ class GoodweTouLogCard extends HTMLElement {
     if (attr) return resolveLangCode(attr);
     const locale = hass && hass.locale && hass.locale.language;
     if (locale) return resolveLangCode(locale);
-    return "nl";
+    return "en";
   }
 
   _t(key, ...args) {
-    const table = LANGS[this._lang] || LANGS.nl;
+    const table = LANGS[this._lang] || LANGS.en;
     const value = table[key];
     return typeof value === "function" ? value(...args) : value;
   }
@@ -432,7 +435,8 @@ class GoodweTouLogCard extends HTMLElement {
         <div class="head">
           <div class="title"></div><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
           <div class="head-actions">
-            <button class="dl-btn" id="dlpdf" type="button" title="${this._t("downloadPdf")}" aria-label="${this._t("downloadPdf")}"><ha-icon icon="mdi:download"></ha-icon></button>
+            <button class="dl-btn" id="invoiceBtn" type="button" title="Invoices" aria-label="Invoices" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Invoices</span></button>
+            <button class="dl-btn" id="dlpdf" type="button" title="PDF Downloaden" aria-label="PDF Downloaden" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">PDF downloaden</span></button>
             <div class="count" id="count"></div>
           </div>
         </div>
@@ -457,6 +461,15 @@ class GoodweTouLogCard extends HTMLElement {
           <label><input type="radio" name="dlrange" value="range"> ${this._t("range")}</label>
           <div class="range" id="dlrange"><input type="date" id="dlfrom"><span>–</span><input type="date" id="dlto"></div>
           <div class="actions"><button type="button" id="dlcancel">${this._t("cancel")}</button><button type="button" class="primary" id="dlgo">${this._t("download")}</button></div>
+        </div>
+        <div id="invoice-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
+          <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0">Invoices (approximation)</h3>
+              <div style="display:flex;gap:8px;align-items:center;"><select id="invoice-month"></select><button id="invoice-close" class="dl-btn" style="width:auto;padding:6px 10px">Close</button></div>
+            </div>
+            <div id="invoice-body">Loading...</div>
+          </div>
         </div>
       </ha-card>
     `;
@@ -518,6 +531,22 @@ class GoodweTouLogCard extends HTMLElement {
       this._windowBtns.push(button);
     }
 
+    root.querySelector('#invoiceBtn').addEventListener('click', () => this._showInvoice());
+    const invLabel = root.querySelector('#invoiceBtnLabel');
+    const dlLabel = root.querySelector('#dlpdfLabel');
+    const invTxt = (window.goodweTouText ? window.goodweTouText('invoices', this._hass, 'Invoices') : 'Invoices');
+    const dlTxt = (window.goodweTouText ? window.goodweTouText('download_pdf', this._hass, 'Download PDF') : (this._t('downloadPdf') || 'Download PDF'));
+    if (invLabel) invLabel.textContent = invTxt;
+    if (dlLabel) dlLabel.textContent = dlTxt;
+    const invBtn = root.querySelector('#invoiceBtn');
+    if (invBtn) { invBtn.title = invTxt; invBtn.setAttribute('aria-label', invTxt); }
+    const dlBtn = root.querySelector('#dlpdf');
+    if (dlBtn) { dlBtn.title = dlTxt; dlBtn.setAttribute('aria-label', dlTxt); }
+    const invModal = root.querySelector('#invoice-modal');
+    invModal.addEventListener('click', (e) => { if (e.target === invModal) invModal.style.display = 'none'; });
+    root.querySelector('#invoice-close').addEventListener('click', () => { invModal.style.display = 'none'; });
+    root.querySelector('#invoice-month').addEventListener('change', (e) => this._renderInvoice(e.target.value));
+
     this._built = true;
     this._render();
   }
@@ -565,6 +594,94 @@ class GoodweTouLogCard extends HTMLElement {
     }
     const result = await hass.callService(domain, service, data, undefined, true, true);
     return result && result.response !== undefined ? result.response : result;
+  }
+
+  async _showInvoice() {
+    const root = this.shadowRoot;
+    const modal = root.querySelector('#invoice-modal');
+    const title = modal.querySelector('h3');
+    if (title) title.textContent = (window.goodweTouText ? window.goodweTouText('invoices_approx', this._hass, 'Invoices (approximation)') : 'Invoices (approximation)');
+    modal.style.display = 'flex';
+    await this._renderInvoice();
+  }
+
+  async _renderInvoice(month) {
+    const root = this.shadowRoot;
+    const body = root.querySelector('#invoice-body');
+    const sel = root.querySelector('#invoice-month');
+    body.textContent = 'Loading...';
+    try {
+      const data = await this._callServiceWithResponse('goodwe_tou', 'get_invoice', month ? {month} : {});
+      const d = (data && data.response) ? data.response : (data || {});
+      const months = d.months || [];
+      const cur = d.month || month || (months[months.length-1] || '');
+      if (sel.options.length !== months.length) {
+        sel.innerHTML = months.map(m => `<option value="${m}" ${m===cur?'selected':''}>${m}</option>`).join('');
+      }
+      if (cur) sel.value = cur;
+
+      const nl = (window.goodweTouLang ? window.goodweTouLang(this._hass) : 'en') === 'nl';
+      const t = (k, n, e) => nl ? n : e;
+      const fmtE = (v) => { const n = Number(v); return Number.isFinite(n) ? `€ ${n.toFixed(2)}` : (v ?? ''); };
+      const fmtP = (v) => { const n = Number(v); return Number.isFinite(n) ? `${(n*100).toFixed(2).replace('.', ',')} ct/kWh` : (v ?? ''); };
+      const fmtK = (v) => { const n = Number(v); return Number.isFinite(n) ? `${n.toFixed(2).replace('.', ',')} kWh` : (v ?? ''); };
+
+      if (d.error) { body.innerHTML = `<p>${d.error}</p>`; return; }
+
+      const r = d.rates || {};
+      const days = d.days || 30;
+      let html = '';
+      html += `<div style="margin-bottom:10px;opacity:.8">${t('month','Maand','Month')}: <b>${cur||'-'}</b>${d.csv ? ` &nbsp;·&nbsp; ${d.csv}` : ''}</div>`;
+
+      const section = (title, rows, subtotal) => {
+        let h = `<div style="margin-top:14px"><div style="font-weight:700;margin-bottom:6px">${title}</div>`;
+        h += `<table style="width:100%;border-collapse:collapse">`;
+        for (const [label, amount, detail] of rows) {
+          h += `<tr>
+            <td style="padding:6px 4px;border-bottom:1px solid var(--divider-color,#ddd)">${label}${detail?`<div style="opacity:.75;font-size:12px">${detail}</div>`:''}</td>
+            <td style="padding:6px 4px;border-bottom:1px solid var(--divider-color,#ddd);text-align:right;white-space:nowrap">${amount}</td>
+          </tr>`;
+        }
+        h += `</table>`;
+        if (subtotal !== undefined) {
+          h += `<div style="display:flex;justify-content:space-between;padding:10px 4px 0;font-weight:700"><span>${t('subtotal','Subtotaal excl. btw','Subtotal excl. VAT')}</span><span>${fmtE(subtotal)}</span></div>`;
+        }
+        h += `</div>`;
+        return h;
+      };
+
+      // Variable costs
+      html += section(t('var','Variabele kosten','Variable costs'), [
+        [t('cons','Stroomverbruik','Electricity consumption'), fmtE((d.import_kwh||0) * (d.energy_import_excl_eur_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(d.energy_import_excl_eur_kwh)}`],
+        [t('inkoop','Inkoopvergoeding','Purchase fee'), fmtE((d.import_kwh||0) * (r.inkoop_per_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(r.inkoop_per_kwh)}`],
+        [t('tax','Energiebelasting','Energy tax'), fmtE((d.import_kwh||0) * (r.energy_tax_per_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(r.energy_tax_per_kwh)}`],
+      ], d.variable_excl_btw);
+
+      // Export
+      html += section(t('exp','Teruglevering (productie)','Feed-in (production)'), [
+        [t('prod','Productie','Production'), fmtE(- (d.export_kwh||0) * (d.energy_export_excl_eur_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(d.energy_export_excl_eur_kwh||0))}`],
+        [t('inkoop2','Inkoopvergoeding','Purchase fee'), fmtE(- (d.export_kwh||0) * (r.inkoop_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(r.inkoop_per_kwh||0))}`],
+        [t('sell','Verkoopvergoeding','Sales fee'), fmtE((d.export_kwh||0) * (r.sell_fee_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(r.sell_fee_per_kwh)}`],
+        [t('tax2','Energiebelasting','Energy tax'), fmtE(- (d.export_kwh||0) * (r.energy_tax_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(r.energy_tax_per_kwh||0))}`],
+      ], d.export_excl_btw);
+
+      // Fixed
+      html += section(t('fixed','Vaste kosten','Fixed costs'), [
+        [t('sys','Systeembeheerkosten','Grid management costs'), fmtE(days * (r.systembeheer_per_day||0)), `${days} ${t('days','dagen','days')} à ${fmtE(r.systembeheer_per_day)}/dag`],
+        [t('vast','Vaste leveringskosten','Fixed delivery costs'), fmtE(r.vaste_levering_per_month||0), `${t('permonth','per maand','per month')}`],
+        [t('verm','Vermindering energiebelasting','Energy tax reduction'), fmtE(days * (r.vermindering_eb_per_day||0)), `${days} ${t('days','dagen','days')} à ${fmtE(r.vermindering_eb_per_day)}/dag`],
+      ], d.fixed_excl_btw);
+
+      // Totals
+      html += `<div style="margin-top:16px;border-top:2px solid var(--divider-color,#ccc);padding-top:10px">`;
+      html += `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${t('btw','Btw','VAT')} (${r.vat_percent ?? 21}%)</span><span>${fmtE(d.btw)}</span></div>`;
+      html += `<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:1.2rem;font-weight:800"><span>${t('total','Totaal incl. btw','Total incl. VAT')}</span><span>${fmtE(d.total_incl_btw)}</span></div>`;
+      html += `</div>`;
+
+      body.innerHTML = html;
+    } catch (e) {
+      body.textContent = 'Error: ' + (e && e.message ? e.message : e);
+    }
   }
 
   _matches(entry) {

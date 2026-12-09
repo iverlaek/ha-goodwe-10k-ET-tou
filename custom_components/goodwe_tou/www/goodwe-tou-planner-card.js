@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "2.119.4";
+const CARD_VERSION = "3.0.48";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -75,12 +75,12 @@ const LANGS = {
     autoRecalc: "elke 15 min herberekenen",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
-    autoRecalcOffTitle: "automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes",
+    autoRecalcOffTitle: "Automatische herberekening staat uit; klik om elke 15 minuten opnieuw te berekenen",
     writeBlocked: "Alleen-lezen: schrijven naar de omvormer is geblokkeerd. Klik om lezen/schrijven in te schakelen.",
     writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
     read: "Lezen van omvormer",
     calc: "Optimale prijzen berekenen",
-    apply: "write to inverter",
+    apply: "Naar omvormer schrijven",
     applyOpt: "Schema toepassen",
     applying: "Schrijven naar omvormer...",
     validating: "Valideren op omvormer...",
@@ -145,7 +145,7 @@ const LANGS = {
     whyTimes: "Waarom deze tijden",
     windowPill: (n) => `Venster ${n}`,
     planPill: "Plan",
-    compareTitle: "Todays plan",
+    compareTitle: "Planning van vandaag",
     currentSchedule: "Uit omvormer / handmatig",
     optimizedSchedule: "Optimaal berekend",
     costEstimate: "Prijsindicatie",
@@ -157,14 +157,52 @@ const LANGS = {
     appliedOptimum: "Berekend optimum toegepast",
     costBasis: "Indicatie per kW batterijvermogen",
     haUnavailable: "Home Assistant is niet beschikbaar",
+    clickTimeline: "Klik op de tijdlijn om een start te kiezen, daarna + Schema toevoegen",
+    addScheme: "Schema toevoegen",
+    pastLocked: "Verleden venster is vergrendeld",
+    locked: "Vergrendeld",
+    currentMode: "Huidige modus",
+    autoModeShort: "Automatische modus",
+    switchToManual: "Schakel naar handmatig om te wijzigen",
+    today: "Vandaag",
+    tomorrow: "Morgen",
+    clickToChange: "klik om te wijzigen",
+    clickToDelete: "Klik om te verwijderen",
+    clickToActivate: "Klik om te activeren",
+    socAtMidnight: "SOC om middernacht",
+    socNow: "SOC nu",
+    priceLabel: "Prijs",
+    expectedLabel: "Verwacht",
+    expectedCosts: "Verwachte kosten",
+    estimatedCost: "Geschatte kosten",
+    used: "Verbruikt",
+    protectiveCharge: "Beschermingslading",
+    predictedCost: "Voorspelde kosten",
+    charging: "Laden",
+    discharging: "Ontladen",
+    holdCharge: "Vasthouden (1% ontladen)",
+    selfConsumptionMode: "Zelfverbruik",
+    monthlyFixed: "Vaste maandkosten",
+    total: "Totaal",
+    todayCostTitle: "Vandaag = elektriciteit (24u, import − export). Vaste maandkosten = netwerk + leverancier (maandbasis, niet per kWh). Totaal = elektriciteit vandaag + vaste maandkosten.",
+    tomorrowCostTitle: "Morgen = elektriciteit (24u, import − export). Vaste maandkosten = netwerk + leverancier (maandbasis, niet per kWh). Totaal = elektriciteit morgen + vaste maandkosten.",
+    copyTodayTomorrow: "Kopieer vandaag → morgen",
+    copyTomorrowToday: "Kopieer morgen → vandaag",
     actionFailed: "Actie mislukt",
+    electricityCosts: "Elektriciteitskosten",
+    expected: "Verwacht",
+    waitingPrices: "Wachten op prijzen",
+    fullDaySchedule: "Volledige dagplanning (incl. ECO)",
+    now: "Nu",
+    estSoc: "geschatte SOC",
+    wiggleRoom: "speelruimte over",
   },
   en: {
     title: "Charge planning",
     autoRecalc: "auto recalc every 15 min",
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
-    autoRecalcOffTitle: "automatic recalculation of optimal prices is stopped, click again to start recalculations every 15 minutes",
+    autoRecalcOffTitle: "Automatische herberekening staat uit; klik om elke 15 minuten opnieuw te berekenen",
     writeBlocked: "Read-only: writing to the inverter is blocked. Click to enable read/write.",
     writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
     read: "Read from inverter",
@@ -246,15 +284,56 @@ const LANGS = {
     appliedOptimum: "Applied the calculated optimum",
     costBasis: "Estimate per kW of battery power",
     haUnavailable: "Home Assistant is not available",
+    clickTimeline: "Click timeline to set start for new scheme, then + Add scheme",
+    addScheme: "Add scheme",
+    pastLocked: "Past window is locked",
+    locked: "Locked",
+    currentMode: "Current mode",
+    autoModeShort: "Automatic mode",
+    switchToManual: "Switch to manual to change",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    clickToChange: "click to change",
+    clickToDelete: "Click to delete",
+    clickToActivate: "Click to activate",
+    socAtMidnight: "SOC at midnight",
+    socNow: "SOC now",
+    priceLabel: "Price",
+    expectedLabel: "Expected",
+    expectedCosts: "Expected costs",
+    estimatedCost: "Estimated cost",
+    used: "Used",
+    protectiveCharge: "Protective charge",
+    predictedCost: "Predicted cost",
+    charging: "Charging",
+    discharging: "Discharging",
+    holdCharge: "Hold charge (1% discharge)",
+    selfConsumptionMode: "Self consumption mode",
+    monthlyFixed: "Monthly fixed",
+    total: "Total",
+    todayCostTitle: "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.",
+    tomorrowCostTitle: "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.",
+    copyTodayTomorrow: "Copy today → tomorrow",
+    copyTomorrowToday: "Copy tomorrow → today",
     actionFailed: "Action failed",
+    electricityCosts: "Electricity costs",
+    expected: "Expected",
+    waitingPrices: "Waiting for prices",
+    fullDaySchedule: "Full day schedule (incl. ECO)",
+    now: "Now",
+    estSoc: "est. SOC",
+    wiggleRoom: "wiggle room left",
   },
 };
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
-  const code = String(value || "").toLowerCase();
-  if (code.startsWith("en")) return "en";
-  return "nl";
+  const code = String(value || "").toLowerCase().replace('_','-');
+  const base = code.split('-')[0];
+  const available = (typeof LANGS !== 'undefined') ? LANGS : (window.GOODWE_TOU_I18N || {});
+  if (available[code]) return code;
+  if (available[base]) return base;
+  return "en";
 };
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -326,8 +405,8 @@ const STYLES = `
   .modebtn.manual.permanent { background: var(--error-color, #dc2626); border-color: var(--error-color, #dc2626); color: #fff; }
   .modebtn.manual.until_tomorrow { background: #f59e0b; border-color: #f59e0b; color: #111; }
   .rw-indicator { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
-  .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
-  .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
+  .rw-indicator.ro { background: #e53935; border-color: #e53935; color: #fff; }
+  .rw-indicator.rw { background: #43a047; border-color: #43a047; color: #fff; }
   .rw-indicator ha-icon { --mdc-icon-size: 20px; }
 
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -583,7 +662,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._optApplied = false;
     this._costCurrent = null;
     this._costOptimal = null;
-    this._lang = "nl";
+    this._lang = "en";
     this._langOverride = null;
     if (this._spreadCt === undefined) this._spreadCt = 20;
     if (this._batteryCostCt === undefined) this._batteryCostCt = 5;
@@ -704,22 +783,29 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   // -- language ----------------------------------------------------------
 
-  // Card `language:` override, else the language the integration speaks (on the
-  // activity sensor), else Home Assistant's own language, else Dutch.
+  // Card `language:` override, else logged-in HA user/UI language, else English.
   _resolveLang(hass) {
     if (this._langOverride) return resolveLangCode(this._langOverride);
-    const activity = this._state(this._entity("sensor", "activity_log"));
-    const attr = activity && activity.attributes && activity.attributes.language;
-    if (attr) return resolveLangCode(attr);
-    const locale = hass && hass.locale && hass.locale.language;
-    if (locale) return resolveLangCode(locale);
-    return "nl";
+    if (window.goodweTouLang) return window.goodweTouLang(hass);
+    const candidates = hass ? [hass.language, hass.locale && hass.locale.language, hass.user && hass.user.language, hass.selectedLanguage, document?.documentElement?.lang, navigator?.language] : [];
+    let userLang = candidates.find(v => v && String(v).toLowerCase().startsWith('nl')) || candidates.find(v => v);
+    if (userLang) return resolveLangCode(userLang);
+    return "en";
   }
 
   _t(key, ...args) {
-    const table = LANGS[this._lang] || LANGS.nl;
-    const value = table[key];
-    return typeof value === "function" ? value(...args) : value;
+    const ext = (window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[this._lang] || window.GOODWE_TOU_I18N.en)) || {};
+    const table = LANGS[this._lang] || LANGS.en;
+    const local = (key in ext ? ext[key] : undefined) ?? table[key];
+    if (local !== undefined) return typeof local === "function" ? local(...args) : local;
+    // Fallback to central translation file (goodwe-tou-texts.js).
+    const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key];
+    if (central && typeof central === 'object') {
+      const lang = (window.goodweTouLang ? window.goodweTouLang(this._hass) : (this._lang || 'en'));
+      if (central[lang]) return central[lang];
+      if (central.en) return central.en;
+    }
+    return key;
   }
 
   _dayLabel(index) {
@@ -832,6 +918,7 @@ class GoodweTouPlannerCard extends HTMLElement {
               <ha-icon id="grid_icon" icon="mdi:transmission-tower"></ha-icon>
               <span class="pwr-val" id="grid_val">- W</span>
             </div>
+            <button id="force_eco" class="modebtn" type="button" title="Force ECO mode" style="display:none">ECO</button>
             <div class="pwr-chip" id="daycost_chip" title="Expected electricity costs today (24h)">
               <span class="pwr-val" id="daycost_val">Today: -</span>
             </div>
@@ -840,13 +927,9 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="pwr-chip" id="tomorrow_cost_chip" title="Expected electricity costs tomorrow">
               <span class="pwr-val" id="tomorrow_cost_val">Tomorrow: -</span>
             </div>
-            <button id="see_invoice" class="modebtn" type="button" title="See invoice">Invoice</button>
-            <button id="see_history" class="modebtn" type="button" title="See planning history">History</button>
-            <a id="see_settings" class="modebtn" href="/goodwe-tou/instellingen/index.html" target="_blank" rel="noopener" title="Settings / Instellingen" style="text-decoration:none;display:inline-flex;align-items:center;">Instellingen</a>
             <button id="rw_indicator" class="rw-indicator" type="button" aria-label="Read/write status"></button>
             <button id="auto_recalc" class="modebtn toggle" type="button"></button>
             <button id="manual_mode" class="modebtn manual auto" type="button" title="Manual mode"></button>
-            <button id="force_eco" class="modebtn" type="button" title="Force ECO mode" style="display:none">ECO</button>
           </div>
         </div>
         <div class="plans">
@@ -874,8 +957,8 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="bandcap" id="bandcap-${key}"></div>
             <div class="daycost" id="daycost-${key}"></div>
             <div class="addrow">
-              <button class="addbtn" id="add-${key}" type="button">+ Add scheme</button>
-              ${key === "tomorrow" ? `<button class="addbtn copy-today" id="copy-today-${key}" type="button" style="display:none;margin-left:8px">Copy today → tomorrow</button><button class="addbtn copy-today" id="copy-tomorrow-today" type="button" style="display:none;margin-left:8px">Copy tomorrow → today</button>` : ""}
+              <button class="addbtn" id="add-${key}" type="button">+ ${escapeHtml(this._t("addScheme") || "Add scheme")}</button>
+              ${key === "tomorrow" ? `<button class="addbtn copy-today" id="copy-today-${key}" type="button" style="display:none;margin-left:8px">${this._t('copyTodayTomorrow') || 'Copy today → tomorrow'}</button><button class="addbtn copy-today" id="copy-tomorrow-today" type="button" style="display:none;margin-left:8px">${this._t('copyTomorrowToday') || 'Copy tomorrow → today'}</button>` : ""}
               <div class="addmenu" id="addmenu-${key}"></div>
             </div>
             <div class="rows" id="rows-${key}"></div>
@@ -907,7 +990,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="read" type="button">${this._t("read")}</button>
           <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
-          <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>more info about your planning decissions</button>
+          <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>${this._t('moreInfo') || 'More info about planning decisions'}</button>
           <button id="apply_opt" type="button">${this._t("applyOpt")}</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
@@ -919,7 +1002,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="error" id="error"></div>
         <div class="reason-modal" id="addSchemeModal">
           <div class="reason-modal-box">
-            <label>Add scheme at <span id="addSchemeTime"></span></label>
+            <label>${escapeHtml(this._t("addScheme") || "Add scheme")} <span id="addSchemeTime"></span></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
               <label><input type="radio" name="addSchemeMode" value="charge" checked> Charge</label>
               <label><input type="radio" name="addSchemeMode" value="discharge"> Discharge</label>
@@ -1043,11 +1126,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._showError(err)
       )
     );
-    root.querySelector("#force_eco").addEventListener("click", () =>
-      this._callService("switch", "turn_on", {
-        entity_id: this._entity("switch", "eco_mode"),
-      }).catch((err) => this._showError(err))
-    );
+    root.querySelector("#force_eco").addEventListener("click", () => this._forceEco());
     root.querySelector("#rw_indicator").addEventListener("click", () =>
       this._callService("switch", "toggle", {
         entity_id: this._entity("switch", "block_write"),
@@ -1125,10 +1204,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     const menu = plan.addMenu;
     if (!btn || !menu) return;
     menu.innerHTML = `
-      <button type="button" class="charge" data-mode="charge">Charging</button>
-      <button type="button" class="discharge" data-mode="discharge">Discharging</button>
-      <button type="button" class="hold" data-mode="pause">Hold charge (1% discharge)</button>
-      <button type="button" class="eco" data-mode="general">Self consumption mode</button>
+      <button type="button" class="charge" data-mode="charge">${this._t('charging') || 'Charging'}</button>
+      <button type="button" class="discharge" data-mode="discharge">${this._t('discharging') || 'Discharging'}</button>
+      <button type="button" class="hold" data-mode="pause">${this._t('holdCharge') || 'Hold charge (1% discharge)'}</button>
+      <button type="button" class="eco" data-mode="general">${this._t('selfConsumptionMode') || 'Self consumption mode'}</button>
     `;
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2240,9 +2319,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     const todayEl = root.querySelector("#daycost_val");
     const todayChip = root.querySelector("#daycost_chip");
     if (todayEl) todayEl.textContent = today.hasPrices
-      ? `Today: €${today.cost.toFixed(2)} | Monthly fixed: €${monthlyFixed.toFixed(2)} | Total: €${totalWithFixed.toFixed(2)}`
-      : "Today: Waiting for prices";
-    if (todayChip) todayChip.title = "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.";
+      ? `${this._t('today') || 'Today'}: €${today.cost.toFixed(2)} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${monthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${totalWithFixed.toFixed(2)}`
+      : `${this._t('today') || 'Today'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
+    if (todayChip) todayChip.title = this._t('todayCostTitle') || "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.";
 
     const tomorrow = this._dayCostSummary(tomorrowStart);
     const tomUseNext = addDays(todayStart,1).toISOString().slice(0,10) >= String(pr.switchoverDate || "9999-12-31");
@@ -2252,9 +2331,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     const tomEl = root.querySelector("#tomorrow_cost_val");
     const tomChip = root.querySelector("#tomorrow_cost_chip");
     if (tomEl) tomEl.textContent = tomorrow.hasPrices
-      ? `Tomorrow: €${tomorrow.cost.toFixed(2)} | Monthly fixed: €${tomMonthlyFixed.toFixed(2)} | Total: €${tomTotal.toFixed(2)}`
-      : "Tomorrow: Waiting for prices";
-    if (tomChip) tomChip.title = "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.";
+      ? `${this._t('tomorrow') || 'Tomorrow'}: €${tomorrow.cost.toFixed(2)} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${tomMonthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${tomTotal.toFixed(2)}`
+      : `${this._t('tomorrow') || 'Tomorrow'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
+    if (tomChip) tomChip.title = this._t('tomorrowCostTitle') || "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.";
   }
 
   _renderApplyButtons() {
@@ -2277,7 +2356,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     const remove = root && root.querySelector("#remove_schedule");
     if (remove) remove.disabled = blocked;
     const planState = this._state(this._entity("sensor", "plan"));
-    const manualMode = (planState && planState.attributes && planState.attributes.planner_manual_mode) || "auto";
+    const planAvail = planState && planState.state && !["unknown","unavailable"].includes(planState.state);
+    const manualMode = (planState && planState.attributes && planState.attributes.planner_manual_mode) || (planAvail ? "auto" : "unknown");
     const isManual = manualMode !== "auto";
     const forceEco = root && root.querySelector("#force_eco");
     if (forceEco) {
@@ -2386,9 +2466,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       ? Math.max(0, (soc - minSoc) / 100 * cap)
       : null;
     const pctText = soc === null ? "—" : `${Math.round(soc)}%`;
-    const label = root.id === "soc-tomorrow" ? "SOC at midnight" : "SOC now";
+    const label = root.id === "soc-tomorrow" ? (this._t("socAtMidnight") || "SOC at midnight") : (this._t("socNow") || "SOC now");
     root.querySelector(".pct").textContent =
-      usableKwh === null ? `${label} = ${pctText}` : `SOC = ${pctText}, ${usableKwh.toFixed(1)} kWh remaining in battery`;
+      usableKwh === null ? `${this._t("estSoc") || "est. SOC"} = ${pctText}` : `${this._t("estSoc") || "est. SOC"} = ${pctText}, ${usableKwh.toFixed(1)} kWh ${this._t("wiggleRoom") || "wiggle room left"}`;
     root.querySelector(".tail").style.width = soc === null ? "100%" : `${100 - soc}%`;
     root.querySelector(".mark").style.left = soc === null ? "-2px" : `calc(${soc}% - 1px)`;
     root.querySelector("ha-icon").setAttribute(
@@ -2414,14 +2494,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     const dayName = this._dayFull(this._day);
     const prefix = this._plan === "today" ? `${this._t("todayColumn")} ${dayName}` : `${this._t("tomorrowColumn")} ${dayName}`;
     if (!summary.hasPrices) {
-      el.textContent = `${prefix} Electricity costs: Waiting for prices`;
+      el.textContent = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
       el.title = "Waiting for price data.";
       return;
     }
     const pr = this._pricing();
     const fixed = (Number(pr.networkMonthly) || 0) + (Number(pr.supplierMonthly) || 0);
     const fixedNote = fixed > 0 ? ` (excl. fixed €${fixed.toFixed(2)}/mo)` : "";
-    const baseText = `${prefix} Electricity costs: ${fmt(x)} + ${fmt(y)} (Expected) = ${fmt(z)}${fixedNote}`;
+    const baseText = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${fmt(x)} + ${fmt(y)} (${this._t('expected') || 'Expected'}) = ${fmt(z)}${fixedNote}`;
     el.innerHTML = escapeHtml(baseText);
     const salder = pr.salderingActive ? `active (until ${pr.switchoverDate || pr.salderingEnd})` : `ended (${pr.switchoverDate || pr.salderingEnd})`;
     const ny = pr.nextYear || {};
@@ -2471,7 +2551,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const kw = Number(load[idx] || 0);
       cost += s.price * kw * 0.25;
     }
-    const label = this._plan === "tomorrow" ? "Predicted cost" : "Estimated cost";
+    const label = this._plan === "tomorrow" ? (this._t("predictedCost") || "Predicted cost") : (this._t("estimatedCost") || "Estimated cost");
     el.textContent = `${label}: €${cost.toFixed(2)}`;
   }
 
@@ -2925,7 +3005,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const p = kwh < 0 ? Number(s.exportPrice ?? s.price) : Number(s.price);
       cum += p * kwh;
     }
-    const energyLabel = historic ? "Used" : "Expected";
+    const energyLabel = historic ? (this._t("used") || "Used") : (this._t("expectedLabel") || "Expected");
     let progMode = (typeof this._slotModeFor === "function" && dayStart) ? String(this._slotModeFor(dayStart, slotIdx) || "") : "";
     if (!progMode || progMode === "off" || progMode === "auto") {
       for (const i of (this._activeDayIndices ? this._activeDayIndices() : [])) {
@@ -2944,7 +3024,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       `${pad(best.t.getHours())}:${pad(best.t.getMinutes())}\n` +
       `${this._t("price")}  ${slotPrice.toFixed(3)}${unit} × ${energyKwh.toFixed(2)} kWh = €${slotCost.toFixed(3)}` +
       `\n${energyLabel}  ${energyKwh.toFixed(2)} kWh` +
-      `\nExpected costs  €${cum.toFixed(2)}` +
+      `\n${this._t("expectedCosts") || "Expected costs"}  €${cum.toFixed(2)}` +
       (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +
       (mode ? `\n${mode}` : "");
     const isChargeDischarge = modeLower.includes("discharge") || modeLower.includes("charge");
@@ -2962,7 +3042,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _modeText(mode) {
-    if (mode === "protective_charge") return "Protective charge";
+    if (mode === "protective_charge") return this._t("protectiveCharge") || "Protective charge";
     if (mode === "extra_charge") return this._t("extraCharge");
     const key = MODES.includes(mode) ? mode : "pause";
     return this._t(key === "general" ? "selfConsumption" : key);
@@ -3072,11 +3152,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       const now = document.createElement("div");
       now.className = "now";
       now.style.left = `${(nowMin / DAY_MINUTES) * 100}%`;
-      now.title = "Now";
+      now.title = this._t("now") || "Now";
       host.appendChild(now);
     }
     this._bandcapEl.innerHTML =
-      `<span>${escapeHtml("Click timeline to set start for new scheme, then + Add scheme")} </span>` +
+      `<span>${escapeHtml(this._t("clickTimeline") || "Click timeline to set start for new scheme, then + Add scheme")} </span>` +
       `<span class="nowmode">${escapeHtml(this._t("nowPrefix") + this._nowModeText())}</span>`;
     // Repaint window bars into the single timeline row (band was rebuilt).
     if (this._rows) for (let i = 0; i < this._rows.length; i++) this._paintTrack(i);
@@ -3102,7 +3182,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.modeBtn.className = `mode ${seg.mode}`;
     r.modeBtn.disabled = !editable || seg.dynamic;
     const pctLabel = (seg.mode === "general" || seg.mode === "eco") ? "" : ` ${seg.pct || 100}%`;
-    r.modeBtn.title = pastLocked ? "Past window is locked" : (seg.dynamic ? this._t("dynamicTitle") : `${this._modeText(seg.mode)}${pctLabel} (click to change)`);
+    r.modeBtn.title = pastLocked ? (this._t("pastLocked") || "Past window is locked") : (seg.dynamic ? this._t("dynamicTitle") : `${this._modeText(seg.mode)}${pctLabel} (${this._t("clickToChange") || "click to change"})`);
 
     if (focused !== r.pctInput) {
       r.pctInput.value = String(seg.mode === "general" ? 0 : seg.pct);
@@ -3132,7 +3212,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.toggleBtn.classList.toggle("on", seg.enabled);
     r.toggleBtn.disabled = !!pastLocked;
     r.toggleBtn.style.display = seg.dynamic ? "none" : "";
-    r.toggleBtn.title = pastLocked ? "Past window is locked" : (seg.enabled ? "Click to delete" : "Click to activate");
+    r.toggleBtn.title = pastLocked ? (this._t("pastLocked") || "Past window is locked") : (seg.enabled ? (this._t("clickToDelete") || "Click to delete") : (this._t("clickToActivate") || "Click to activate"));
 
     // Estimated cost/gain for this window (profile-based).
     if (r.costEl) {
@@ -3352,7 +3432,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         const netCost = cost - exportRev;
         return `<li><span class="pill ${seg.mode==="discharge"?"discharge":seg.mode==="eco"?"pause":"charge"}">${fmtMin(seg.start)}-${fmtMin(seg.stop)}</span><span class="why">${escapeHtml(modeLabel)} ${pctLabel} · house ${houseKwh.toFixed(1)}kWh · solar ${solarKwh.toFixed(1)}kWh · import ${importKwh.toFixed(1)}kWh · export ${exportKwh.toFixed(1)}kWh · cost €${cost.toFixed(2)} · solar/export rev €${exportRev.toFixed(2)} · net €${netCost.toFixed(2)}</span></li>`;
       }).join("");
-      return `<h4 style="margin-top:10px">Full day schedule (incl. ECO)</h4><ul>${rows}</ul>`;
+      return `<h4 style="margin-top:10px">${this._t('fullDaySchedule') || 'Full day schedule (incl. ECO)'}</h4><ul>${rows}</ul>`;
     } catch (_e) {
       return "";
     }
@@ -3620,6 +3700,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderModes() {
+    const eco = this._state(this._entity("switch", "eco_mode"));
+    const ecoOn = !!eco && eco.state === "on";
     const btn = this.shadowRoot && this.shadowRoot.querySelector("#auto_recalc");
     if (btn) {
       const auto = this._state(this._entity("switch", "auto_herberekening"));
@@ -3629,25 +3711,53 @@ class GoodweTouPlannerCard extends HTMLElement {
         : '<ha-icon icon="mdi:close"></ha-icon>';
       btn.classList.toggle("on", autoOn);
       btn.classList.toggle("off", !autoOn);
-      btn.title = autoOn
-        ? this._t("autoRecalcTitle")
-        : this._t("autoRecalcOffTitle");
+      btn.title = autoOn ? (this._t("autoRecalcTitle") || "Auto recalculation is ON (every 15 min)") : (this._t("autoRecalcOffTitle") || "Auto recalculation is OFF");
+    }
+    const ecoBtn = this.shadowRoot && this.shadowRoot.querySelector("#force_eco");
+    if (ecoBtn && !ecoBtn.dataset.busy) {
+      const plan = this._state(this._entity("sensor", "plan"));
+      const attrs = (plan && plan.attributes) || {};
+      const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
+      const manualMode = (attrs.planner_manual_mode) || (planAvail2 ? "auto" : "auto");
+      const isManual = manualMode !== "auto";
+      const mode = String(attrs.current_mode || attrs.mode || (ecoOn ? "eco" : "idle")).toLowerCase();
+      let bg = "#43a047"; let fg = "#fff"; let label = "ECO";
+      if (isManual) {
+        if (mode === "charge" || mode === "laden") { bg = "#e53935"; fg = "#fff"; }
+        else if (mode === "discharge" || mode === "ontladen") { bg = "#43a047"; fg = "#fff"; }
+        else if (mode === "eco" || mode === "self_consumption" || ecoOn) { bg = "#1e88e5"; fg = "#fff"; }
+        else { bg = ""; fg = ""; }
+      }
+      ecoBtn.textContent = label;
+      ecoBtn.style.background = bg;
+      ecoBtn.style.color = fg;
+      ecoBtn.disabled = !isManual;
+      ecoBtn.style.opacity = isManual ? "1" : "0.65";
+      ecoBtn.style.cursor = isManual ? "pointer" : "not-allowed";
+      ecoBtn.title = isManual ? `${this._t("currentMode") || "Current mode"}: ${mode}` : (this._t("autoModeShort") || "Automatic mode") + " (" + (this._t("switchToManual") || "switch to manual to change") + ")";
     }
     const mbtn = this.shadowRoot && this.shadowRoot.querySelector("#manual_mode");
     const plan = this._state(this._entity("sensor", "plan"));
-    const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || "auto";
+    const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
+    const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || (planAvail2 ? "auto" : "unknown");
     if (mbtn) {
       mbtn.classList.remove("auto", "permanent", "until_tomorrow");
       mbtn.classList.add(mode);
       if (mode === "permanent") {
         mbtn.textContent = "M";
         mbtn.title = this._t("manualModePermanent");
+        mbtn.style.background = "";
+        mbtn.style.color = "";
       } else if (mode === "until_tomorrow") {
         mbtn.textContent = "M1";
         mbtn.title = this._t("manualModeUntilTomorrow");
+        mbtn.style.background = "";
+        mbtn.style.color = "";
       } else {
         mbtn.textContent = "A";
         mbtn.title = this._t("manualModeAuto");
+        mbtn.style.background = "#43a047";
+        mbtn.style.color = "#fff";
       }
     }
     const copyBtn = this.shadowRoot && this.shadowRoot.querySelector("#copy-today-tomorrow");
@@ -3978,7 +4088,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _ensureManualForTomorrowEdit() {
     const plan = this._state(this._entity("sensor", "plan"));
-    const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || "auto";
+    const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
+    const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || (planAvail2 ? "auto" : "unknown");
     if (mode === "permanent") return;
     this._callService("goodwe_tou", "set_planner_manual_mode", { mode: "permanent" }).catch((err) => this._showError(err));
   }
@@ -4008,6 +4119,36 @@ class GoodweTouPlannerCard extends HTMLElement {
     } catch (_err) {
       // Without CustomEvent the cost card simply follows the entities.
     }
+  }
+
+  async _forceEco() {
+    const btn = this.shadowRoot && this.shadowRoot.querySelector('#force_eco');
+    const entity = this._entity('switch', 'eco_mode');
+    const plan = this._state(this._entity("sensor", "plan"));
+    const attrs = (plan && plan.attributes) || {};
+    const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
+    const manualMode = (attrs.planner_manual_mode) || (planAvail2 ? "auto" : "auto");
+    if (manualMode === "auto") return;
+    if (btn) { btn.dataset.busy = '1'; btn.textContent = 'ECO'; btn.style.background = '#1e88e5'; btn.style.color = '#fff'; }
+    try {
+      await this._callService('switch', 'turn_on', { entity_id: entity });
+    } catch (err) {
+      if (btn) { btn.dataset.busy = ''; btn.textContent = 'X ECO'; btn.style.background = '#e53935'; btn.style.color = '#fff'; }
+      this._showError(err);
+      return;
+    }
+    for (let i = 0; i < 3; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const st = this._state(entity);
+      if (st && st.state === 'on') {
+        if (btn) { btn.dataset.busy = ''; btn.textContent = 'ECO'; btn.style.background = '#43a047'; btn.style.color = '#fff'; }
+        return;
+      }
+      if (i < 2) {
+        try { await this._callService('switch', 'turn_on', { entity_id: entity }); } catch (_) {}
+      }
+    }
+    if (btn) { btn.dataset.busy = ''; btn.textContent = 'X ECO'; btn.style.background = '#e53935'; btn.style.color = '#fff'; }
   }
 
   _calc() {

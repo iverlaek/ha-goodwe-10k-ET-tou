@@ -177,7 +177,8 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         plan = self.coordinator.data.get("plan") or {}
-        opts = {**self.coordinator.entry.data, **self.coordinator.entry.options}
+        entry = getattr(self.coordinator, 'config_entry', None) or getattr(self.coordinator, 'entry', None)
+        opts = {**entry.data, **entry.options} if entry else {}
         battery_count = int(float(opts.get(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT) or DEFAULT_BATTERY_COUNT))
         battery_capacity = float(opts.get(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH) or DEFAULT_BATTERY_CAPACITY_KWH)
         capacity_kwh = max(0.0, battery_count * battery_capacity)

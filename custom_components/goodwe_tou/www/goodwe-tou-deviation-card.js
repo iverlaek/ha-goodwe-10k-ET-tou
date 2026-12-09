@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "2.119.1";
+const CARD_VERSION = "3.0.48";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
@@ -127,9 +127,12 @@ const MIN_SAMPLES = 24;
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
-  const code = String(value || "").toLowerCase();
-  if (code.startsWith("en")) return "en";
-  return "nl";
+  const code = String(value || "").toLowerCase().replace('_','-');
+  const base = code.split('-')[0];
+  const available = (typeof LANGS !== 'undefined') ? LANGS : (window.GOODWE_TOU_I18N || {});
+  if (available[code]) return code;
+  if (available[base]) return base;
+  return "en";
 };
 
 const pad = (value) => String(value).padStart(2, "0");
@@ -239,7 +242,7 @@ class GoodweTouDeviationCard extends HTMLElement {
     this._signal = undefined;
     this._period = "all";
     this._error = "";
-    this._lang = "nl";
+    this._lang = "en";
     this._langOverride = null;
   }
 
@@ -288,11 +291,11 @@ class GoodweTouDeviationCard extends HTMLElement {
     if (attr) return resolveLangCode(attr);
     const locale = hass && hass.locale && hass.locale.language;
     if (locale) return resolveLangCode(locale);
-    return "nl";
+    return "en";
   }
 
   _t(key, ...args) {
-    const table = LANGS[this._lang] || LANGS.nl;
+    const table = LANGS[this._lang] || LANGS.en;
     const value = table[key];
     return typeof value === "function" ? value(...args) : value;
   }

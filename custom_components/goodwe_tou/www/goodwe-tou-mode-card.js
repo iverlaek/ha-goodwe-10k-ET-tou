@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "2.119.1";
+const CARD_VERSION = "3.0.48";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -46,6 +46,11 @@ const LANGS = {
     constantHours: "Duur",
     constantReturn: "Daarna",
     hourShort: "uur",
+    windows: "Tijdvensters",
+    tou: "TOU automatisch",
+    no_battery: "Zonder batterij",
+    general: "Zelfverbruik",
+    smart15: "Slim 15 min",
   },
   en: {
     title: "Operating mode",
@@ -56,12 +61,18 @@ const LANGS = {
     constantHours: "Duration",
     constantReturn: "Then",
     hourShort: "h",
+    windows: "Time windows",
+    tou: "TOU automatic",
+    no_battery: "No battery",
+    general: "Self consumption",
+    smart15: "Smart 15 min",
   },
 };
 
 const resolveLangCode = (value) => {
-  const code = String(value || "").slice(0, 2).toLowerCase();
-  return code === "en" ? "en" : "nl";
+  const code = String(value || "").toLowerCase().replace('_','-');
+  const base = code.split('-')[0];
+  return base === "nl" ? "nl" : "en";
 };
 
 const STYLES = `
@@ -134,7 +145,7 @@ class GoodweTouModeCard extends HTMLElement {
     try { this._renderRwIndicator(); } catch(e) {}
     this._config = {};
     this._built = false;
-    this._lang = "nl";
+    this._lang = "en";
     this._langOverride = null;
     this._title = null;
     this._prefix = PREFIX_DEFAULT;
@@ -185,11 +196,11 @@ class GoodweTouModeCard extends HTMLElement {
     if (attr) return resolveLangCode(attr);
     const locale = hass && hass.locale && hass.locale.language;
     if (locale) return resolveLangCode(locale);
-    return "nl";
+    return "en";
   }
 
   _t(key) {
-    const table = LANGS[this._lang] || LANGS.nl;
+    const table = LANGS[this._lang] || LANGS.en;
     return table[key] !== undefined ? table[key] : key;
   }
 
@@ -354,9 +365,10 @@ class GoodweTouModeCard extends HTMLElement {
         container.appendChild(button);
       });
     }
+    const optionLabels = {windows:this._t('windows')||'Windows', tou:this._t('tou')||'TOU', no_battery:this._t('no_battery')||'No battery', general:this._t('general')||'General', smart_15:this._t('smart15')||'Smart 15 min'};
     Array.from(container.children).forEach((button, index) => {
       const option = options[index];
-      button.textContent = option;
+      button.textContent = optionLabels[option] || option;
       button.classList.toggle("active", option === current);
     });
   }
@@ -376,7 +388,7 @@ class GoodweTouModeCard extends HTMLElement {
       const cell = container.children[index];
       const rank = order.indexOf(key);
       const colour = this._rankColour(rank);
-      cell.querySelector(".slabel").textContent = labels[key] || key;
+      cell.querySelector(".slabel").textContent = this._t(key) || labels[key] || key;
       const value = scenarios ? scenarios[key] : null;
       const valueEl = cell.querySelector(".svalue");
       valueEl.textContent = this._money(value);

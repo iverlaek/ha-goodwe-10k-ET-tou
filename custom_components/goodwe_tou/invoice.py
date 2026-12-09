@@ -305,6 +305,64 @@ def append_status_row(www_dir: Path, supplier: str | None, row: dict[str, Any], 
         writer.writerow({k: row.get(k, '') for k in STATUS_CSV_FIELDS})
     return path
 
+def compute_cost_series(
+    rows: list[dict[str, Any]],
+    start: dt.date,
+    end: dt.date,
+    *,
+    vat_percent: float = 21.0,
+    inkoop_per_kwh: float = 0.0205,
+    sell_fee_per_kwh: float = 0.0205,
+    energy_tax_per_kwh: float = 0.0916,
+    systembeheer_per_day: float = 1.0772,
+    vaste_levering_per_month: float = 4.95,
+    vermindering_eb_per_day: float = -1.4242,
+) -> dict[str, Any]:
+    # Use same per-row price basis as invoice: price is all-in EUR/kWh (incl VAT+fees in source), so derive energy component per slot.
+    vat = 1 + vat_percent / 100
+    sel = [r for r in rows if start <= r["dt"].date() <= end]
+    by_day: dict[str, dict[str, float]] = {}
+    for r in sel:
+        day = r["dt"].date().isoformat()
+        d = by_day.setdefault(day, {"import_kwh":0.0,"export_kwh":0.0,"import_cost":0.0,"export_value":0.0,"net":0.0})
+        imp = float(r.get("imp") or 0.0)
+        exp = float(r.get("exp") or 0.0)
+        price = float(r.get("price") or 0.0)
+        # same component split as invoice (per slot, not monthly-averaged rounded)
+        energy_excl = (price / vat) - inkoop_per_kwh - energy_tax_per_kwh
+        import_cost = imp * (energy_excl + inkoop_per_kwh + energy_tax_per_kwh)  # excl btw
+        export_value = exp * (energy_excl + inkoop_per_kwh + energy_tax_per_kwh) - exp * sell_fee_per_kwh
+        d["import_kwh"] += imp
+        d["export_kwh"] += exp
+        d["import_cost"] += import_cost
+        d["export_value"] += export_value
+        d["net"] += import_cost - export_value
+    days = sorted(by_day.keys())
+    # fixed costs spread per day in range (like invoice: daily fixed + monthly delivery)
+    total_days = max(1, (end - start).days + 1)
+    fixed_per_day = systembeheer_per_day + vermindering_eb_per_day + (vaste_levering_per_month / 30.0)
+    cum = 0.0; cum_imp=0.0; cum_exp=0.0
+    series = []
+    for day in days:
+        d = by_day[day]
+        day_total = d["net"] + fixed_per_day
+        cum += day_total
+        cum_imp += d["import_cost"] + fixed_per_day
+        cum_exp += -(d["export_value"])
+        series.append({
+            "day": day,
+            "import_kwh": round(d["import_kwh"],3),
+            "export_kwh": round(d["export_kwh"],3),
+            "import_cost": round(d["import_cost"],4),
+            "export_value": round(d["export_value"],4),
+            "fixed": round(fixed_per_day,4),
+            "net": round(day_total,4),
+            "cumActual": round(cum,4),
+            "cumActualImport": round(cum_imp,4),
+            "cumActualExport": round(cum_exp,4),
+        })
+    return {"start": start.isoformat(), "end": end.isoformat(), "series": series, "days": len(days), "total_incl_btw": round(cum * vat, 2), "subtotal_excl_btw": round(cum,2)}
+
 def list_plan_history_months(www_dir: Path, supplier: str | None) -> list[str]:
     base_dir = _supplier_dir(www_dir, supplier) if supplier else www_dir
     months = []

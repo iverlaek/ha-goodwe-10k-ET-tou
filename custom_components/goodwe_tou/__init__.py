@@ -90,6 +90,7 @@ SERVICE_STAGE_TOMORROW = "stage_tomorrow"
 SERVICE_FORECAST_SOC = "forecast_soc"
 SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_INVOICE = "get_invoice"
+SERVICE_GET_COST_SERIES = "get_cost_series"
 SERVICE_GET_PLAN_HISTORY = "get_plan_history"
 SERVICE_GET_PREREQUISITES = "get_prerequisites"
 SERVICE_SET_MIN_SOC = "set_min_soc"
@@ -109,14 +110,27 @@ SERVICE_SET_PLANNER_MANUAL_MODE = "set_planner_manual_mode"
 SERVICE_CLEAR_PLAN_SCHEMES = "clear_plan_schemes"
 
 _URL_PATH = "/goodwe_tou"
-_CARD_FILE = "goodwe-tou-card.js"
-_PLANNER_FILE = "goodwe-tou-planner-card.js"
-_LOG_FILE = "goodwe-tou-log-card.js"
-_POWER_FILE = "goodwe-tou-power-card.js"
-_PROFILE_FILE = "goodwe-tou-profile-card.js"
-_COST_FILE = "goodwe-tou-cost-card.js"
-_SOC_FILE = "goodwe-tou-soc-card.js"
+_CARD_FILES = [
+    "goodwe-tou-card.js",
+    "goodwe-tou-planner-card.js",
+    "goodwe-tou-log-card.js",
+    "goodwe-tou-power-card.js",
+    "goodwe-tou-profile-card.js",
+    "goodwe-tou-cost-card.js",
+    "goodwe-tou-soc-card.js",
+    "goodwe-tou-savings-card.js",
+    "goodwe-tou-deviation-card.js",
+    "goodwe-tou-mode-card.js",
+]
 _FRONTEND_KEY = "__frontend__"
+
+def _integration_version() -> str:
+    try:
+        import json as _json
+        manifest = _json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8"))
+        return str(manifest.get("version") or "0")
+    except Exception:
+        return "0"
 
 SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
     {
@@ -285,6 +299,13 @@ SERVICE_GET_PLAN_HISTORY_SCHEMA = vol.Schema(
     }
 )
 
+SERVICE_GET_COST_SERIES_SCHEMA = vol.Schema(
+    {
+        vol.Optional("start"): cv.string,
+        vol.Optional("end"): cv.string,
+    }
+)
+
 SERVICE_GET_PREREQUISITES_SCHEMA = vol.Schema({})
 
 SERVICE_SET_MIN_SOC_SCHEMA = vol.Schema({
@@ -324,7 +345,7 @@ def _coordinators(hass: HomeAssistant) -> list[GoodweTouCoordinator]:
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
-    """Serve and auto-load the bundled Lovelace card (once)."""
+    """Serve and auto-load the bundled Lovelace cards (once)."""
     store = hass.data.setdefault(DOMAIN, {})
     if store.get(_FRONTEND_KEY):
         return
@@ -336,6 +357,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         return
 
     try:
+        version = _integration_version()
         www_dir = Path(__file__).parent / "www"
         await http.async_register_static_paths(
             [StaticPathConfig(_URL_PATH, str(www_dir), cache_headers=False)]
@@ -348,21 +370,67 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
                 requires_auth = False
                 async def get(self, request):
                     from aiohttp import web
-                    raise web.HTTPFound("/goodwe_tou/instellingen/index.html")
+                    raise web.HTTPFound("/goodwe_tou/instellingen/configuration-settings.html")
             http.register_view(_InstellingenRedirect)
         except Exception:
             _LOGGER.debug("Could not register instellingen redirect")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_CARD_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_PLANNER_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_LOG_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_POWER_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_PROFILE_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_COST_FILE}")
-        add_extra_js_url(hass, f"{_URL_PATH}/{_SOC_FILE}")
+
+        for name in _CARD_FILES[:7]:
+            add_extra_js_url(hass, f"{_URL_PATH}/{name}")
     except Exception:
         _LOGGER.warning(
             "Could not register the GoodWe TOU Lovelace card", exc_info=True
         )
+
+
+async def _async_sync_dashboard(hass: HomeAssistant, version: str) -> None:
+    """Create/update the bundled GoodWe TOU dashboard from the packaged YAML."""
+    dash_path = Path(__file__).parent.parent.parent / "dashboards" / "goodwe_tou.yaml"
+    if not dash_path.exists():
+        # fallback: common HA config location
+        dash_path = Path(hass.config.path("dashboards/goodwe_tou.yaml"))
+    if not dash_path.exists():
+        return
+    import yaml
+    config = yaml.safe_load(dash_path.read_text(encoding="utf-8")) or {}
+    config = json.loads(json.dumps(config))
+    if "views" not in config:
+        return
+    lovelace = hass.data.get("lovelace")
+    if lovelace is None:
+        return
+    dashboards = lovelace.get("dashboards")
+    if dashboards is None:
+        return
+    if not getattr(dashboards, "loaded", True):
+        await dashboards.async_load()
+    existing = next((it for it in dashboards.async_items() if it.get("url_path") == "goodwe-tou"), None)
+    if not existing:
+        await dashboards.async_create_item({
+            "title": "GoodWe TOU",
+            "url_path": "goodwe-tou",
+            "icon": "mdi:battery-clock",
+            "require_admin": False,
+            "show_in_sidebar": True,
+            "mode": "storage",
+        })
+    # Save dashboard config via storage collection
+    dashboards_data = lovelace.get("dashboards")
+    panel = hass.data.get("lovelace", {}).get("dashboards", None)
+    # Use lovelace config save service-like storage write
+    from homeassistant.components.lovelace import _config_to_dict  # type: ignore
+    # Fallback to direct storage save
+    for key, val in (hass.data.get("lovelace") or {}).items():
+        if not isinstance(key, str):
+            continue
+        if getattr(val, "url_path", None) == "goodwe-tou" and hasattr(val, "async_save"):
+            await val.async_save(config)
+            return
+    # generic: store under .storage/lovelace.goodwe-tou
+    dash_store = Store(hass, 1, "lovelace.goodwe-tou")
+    data = await dash_store.async_load() or {}
+    data["config"] = config
+    await dash_store.async_save(data)
 
 
 def _recheck_minutes(entry: ConfigEntry) -> list[int]:
@@ -791,6 +859,22 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_GET_INVOICE,
             _handle_get_invoice,
             schema=SERVICE_GET_INVOICE_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_COST_SERIES):
+
+        async def _handle_get_cost_series(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await coordinators[0].async_get_cost_series(call.data.get("start"), call.data.get("end"))
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_COST_SERIES,
+            _handle_get_cost_series,
+            schema=SERVICE_GET_COST_SERIES_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 

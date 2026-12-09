@@ -1,466 +1,323 @@
 /*
  * goodwe-tou-savings-card
- *
- * Shows what the battery saves compared with the same house load bought from
- * the grid at Tibber's all-in price. Two rows: today and this month. Four
- * columns: actual net cost (P1 import minus export earnings), cost without a
- * battery (measured house load at the import price), export earnings and the
- * difference. The cost column is import only; savings still include export.
- * In 2026 Tibber pays the all-in price for exported kWh too, minus
- * a €0.0248/kWh sales fee; that fee is what the card deducts from export.
- *
- * All energy comes from Home Assistant recorder statistics, so the numbers
- * survive a browser reload and include the hours before the card was opened.
- *
- *   type: custom:goodwe-tou-savings-card
- *   title: Besparing                          # optional
- *   language: nl                              # optional
- *   import_entity: sensor.p1_meter_energy_import
- *   export_entity: sensor.p1_meter_energy_export
- *   usage_entity: sensor.house_consumption    # power in W
- *   price_entity: sensor.goodwe_time_of_use_stroomprijzen
- *   fallback_price_entity: sensor.akkerv5_electricity_price  # if prices empty
+ * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-
-const CARD_VERSION = "2.119.1";
+const CARD_VERSION = "3.0.48";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
-const USAGE_DEFAULT = "sensor.house_consumption";
 const PRICE_DEFAULT = "sensor.goodwe_time_of_use_stroomprijzen";
 const PRICE_FALLBACK_DEFAULT = "sensor.akkerv5_electricity_price";
-// 2026 saldering: export is paid the import price minus this Tibber fee.
-// shortcut: drops to 0 when net metering ends on 2027-01-01.
-const EXPORT_FEE = 0.0248;
+const EXPORT_FEE = 0.0; // dynamic: same import/export price
 const REFRESH_MS = 5 * 60_000;
 
 const LANGS = {
-  nl: {
-    title: "Besparing met batterij",
-    today: "Vandaag",
-    month: "Deze maand",
-    current: "Huidige kosten",
-    without: "Zonder batterij",
-    earned: "Verkocht",
-    saved: "Bespaard",
-    loading: "kosten laden…",
-    noData: "geen gegevens",
-    detail: "{use} verbruik · {imp} in · {exp} uit · teruglevering −{fee}/kWh",
-  },
-  en: {
-    title: "Battery savings",
-    today: "Today",
-    month: "This month",
-    current: "Current cost",
-    without: "Without battery",
-    earned: "Export earned",
-    saved: "Saved",
-    loading: "loading cost…",
-    noData: "no data",
-    detail: "{use} used · {imp} in · {exp} out · export −{fee}/kWh",
-  },
+  nl: { title:"Dynamische energiekosten", today:"Vandaag", selectedPeriod:"Geselecteerde periode", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"kosten laden…", noData:"geen gegevens",
+    detail:"{use} in · {imp} uit · dynamisch: zelfde in/uit prijs", fixedCosts:"Vaste kosten", netCost:"Netto",
+    graphTitle:"Cumulatieve dynamische energiekosten per dag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Maand", periodYear:"Jaar", periodNow:"Nu" },
+  en: { title:"Dynamic energy costs", today:"Today", selectedPeriod:"Selected period", dynamicActual:"Net dynamic", importCost:"Import", exportValue:"Export", loading:"loading cost…", noData:"no data",
+    detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net",
+    graphTitle:"Cumulative dynamic energy costs per day", graphDynamic:"Net dynamic", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Month", periodYear:"Year", periodNow:"Now" },
 };
 
-const pad = (value) => String(value).padStart(2, "0");
-const dateKey = (date) =>
-  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-const startOfDay = (date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
-const startOfMonth = (date) => new Date(date.getFullYear(), date.getMonth(), 1);
-const finite = (value) => {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
-
-// A price list may use "2026-11-29T00:00:00+01:00" or the space-separated
-// variant Home Assistant's Tibber sensor uses.
-const parseTime = (value) => new Date(String(value || "").replace(" ", "T"));
+const pad = (v) => String(v).padStart(2, "0");
+const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
+const finite = (v) => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+const parseTime = (v) => new Date(String(v || "").replace(" ", "T"));
 
 function priceMap(state, fallback) {
-  const bySlot = new Map();
-  const byDay = new Map();
-  const slotCounts = new Map();
-  const counts = new Map();
-  const rows = Array.isArray(state && state.attributes && state.attributes.prices)
-    ? state.attributes.prices
-    : [];
+  const bySlot = new Map(); const byDay = new Map(); const slotCounts = new Map(); const counts = new Map();
+  const rows = Array.isArray(state?.attributes?.prices) ? state.attributes.prices : [];
   for (const row of rows) {
-    const price = finite(row && row.price);
-    const at = parseTime(row && row.time);
+    const price = finite(row?.price); const at = parseTime(row?.time);
     if (price === null || Number.isNaN(at.getTime())) continue;
     const hour = `${dateKey(at)}|${at.getHours()}`;
-    bySlot.set(hour, (bySlot.get(hour) || 0) + price);
-    slotCounts.set(hour, (slotCounts.get(hour) || 0) + 1);
-    const key = dateKey(at);
-    byDay.set(key, (byDay.get(key) || 0) + price);
-    counts.set(key, (counts.get(key) || 0) + 1);
+    bySlot.set(hour, (bySlot.get(hour) || 0) + price); slotCounts.set(hour, (slotCounts.get(hour) || 0) + 1);
+    const key = dateKey(at); byDay.set(key, (byDay.get(key) || 0) + price); counts.set(key, (counts.get(key) || 0) + 1);
   }
-  for (const [hour, total] of bySlot)
-    bySlot.set(hour, total / slotCounts.get(hour));
-  for (const [key, total] of byDay) byDay.set(key, total / counts.get(key));
+  for (const [k,t] of bySlot) bySlot.set(k, t / slotCounts.get(k));
+  for (const [k,t] of byDay) byDay.set(k, t / counts.get(k));
   return { bySlot, byDay, fallback: fallback ?? 0 };
 }
 
-function meanByDay(rows) {
-  const result = new Map();
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const mean = finite(row && row.mean);
-    const at = new Date(Number(row && row.start));
-    if (mean === null || Number.isNaN(at.getTime())) continue;
-    result.set(dateKey(at), mean);
-  }
-  return result;
-}
-
-function priceFor(info, stats, row, period) {
+function priceFor(info, row, period) {
   const at = new Date(Number(row && row.start));
   if (Number.isNaN(at.getTime())) return info.fallback;
   const key = dateKey(at);
-  if (period === "hour") {
-    return info.bySlot.get(`${key}|${at.getHours()}`) ?? info.fallback;
-  }
-  return info.byDay.get(key) ?? stats.get(key) ?? info.fallback;
-}
-
-function rowHours(row, now) {
-  const start = Number(row && row.start);
-  const end = Number(row && row.end);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
-  return Math.max(0, (Math.min(end, now.getTime()) - start) / 3_600_000);
+  if (period === "hour") return info.bySlot.get(`${key}|${at.getHours()}`) ?? info.fallback;
+  return info.byDay.get(key) ?? info.fallback;
 }
 
 function computeSummary(result, period, now, config, importPrice, exportFee) {
-  const importStats = meanByDay(result && result[config.importEntity]);
-  let importCost = 0;
-  let baseline = 0;
-  let earned = 0;
-  let imported = 0;
-  let exported = 0;
-  let used = 0;
-  let found = false;
-
+  let importCost = 0, earned = 0, imported = 0, exported = 0, found = false;
+  const byDay = new Map();
+  function dayRow(row) {
+    const at = new Date(Number(row && row.start)); if (Number.isNaN(at.getTime())) return null;
+    const k = period === 'hour' ? `${dateKey(at)} ${pad(at.getHours())}:00` : (period === 'month' ? `${at.getFullYear()}-${pad(at.getMonth()+1)}` : dateKey(at));
+    if (!byDay.has(k)) byDay.set(k, {day:k, actual:0, actualImport:0, actualExport:0});
+    return byDay.get(k);
+  }
   for (const row of (result && result[config.importEntity]) || []) {
-    const kwh = finite(row && row.change);
-    if (kwh === null) continue;
-    imported += kwh;
-    importCost += kwh * priceFor(importPrice, importStats, row, period);
-    found = true;
+    const kwh = finite(row?.change); if (kwh === null || kwh < 0) continue;
+    imported += kwh; const c = kwh * priceFor(importPrice, row, period); importCost += c;
+    const dr = dayRow(row); if (dr) { dr.actual += c; dr.actualImport += c; } found = true;
   }
   for (const row of (result && result[config.exportEntity]) || []) {
-    const kwh = finite(row && row.change);
-    if (kwh === null) continue;
-    exported += kwh;
-    earned += kwh * (priceFor(importPrice, importStats, row, period) - exportFee);
-    found = true;
+    const kwh = finite(row?.change); if (kwh === null || kwh < 0) continue;
+    exported += kwh; const e = kwh * (priceFor(importPrice, row, period) - exportFee); earned += e;
+    const dr = dayRow(row); if (dr) { dr.actual -= e; dr.actualExport -= e; } found = true;
   }
-  for (const row of (result && result[config.usageEntity]) || []) {
-    const watts = finite(row && row.mean);
-    if (watts === null) continue;
-    const kwh = (watts * rowHours(row, now)) / 1000;
-    used += kwh;
-    baseline += kwh * priceFor(importPrice, importStats, row, period);
-    found = true;
-  }
-
-  const actual = importCost - earned;
   if (!found) return null;
-  return {
-    importCost,
-    baseline,
-    earned,
-    saved: baseline - actual,
-    imported,
-    exported,
-    used,
-  };
-}
-
-if (typeof globalThis !== "undefined") {
-  globalThis.__goodweSavings = {
-    computeSummary,
-    priceMap,
-    meanByDay,
-    dateKey,
-    startOfDay,
-    startOfMonth,
-  };
+  const daily = Array.from(byDay.values()).sort((a,b)=>a.day.localeCompare(b.day));
+  let ca=0,cai=0,cae=0; for (const d of daily){ ca+=d.actual; cai+=d.actualImport; cae+=d.actualExport; d.cumActual=ca; d.cumActualImport=cai; d.cumActualExport=cae; }
+  return { importCost, earned, actual: importCost-earned, imported, exported, daily };
 }
 
 const STYLES = `
-  :host { display: block; }
-  ha-card { padding: 12px 16px 14px; }
-  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
-  .version { font-size: .7rem; color: var(--secondary-text-color); }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  th, td { padding: 7px 6px; text-align: right; font-variant-numeric: tabular-nums; }
-  th:first-child, td:first-child { text-align: left; }
-  thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: var(--secondary-text-color); border-bottom: 1px solid var(--divider-color); }
-  tbody th { font-size: .88rem; font-weight: 600; color: var(--primary-text-color); }
-  tbody td { font-size: 1rem; color: var(--primary-text-color); }
-  tbody tr + tr th, tbody tr + tr td { border-top: 1px solid var(--divider-color); }
-  td.saved { font-weight: 700; }
-  td.saved.good { color: #16a34a; }
-  td.saved.bad { color: #dc2626; }
-  .detail { margin-top: 8px; font-size: .75rem; color: var(--secondary-text-color); }
+  :host{display:block} ha-card{padding:12px 16px 14px}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .title{font-size:1.05rem;font-weight:600;color:var(--primary-text-color)}
+  .version{font-size:.7rem;color:var(--secondary-text-color)}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  th,td{padding:7px 6px;text-align:right;font-variant-numeric:tabular-nums}
+  th:first-child,td:first-child{text-align:left}
+  thead th{font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:var(--secondary-text-color);border-bottom:1px solid var(--divider-color)}
+  tbody th{font-size:.88rem;font-weight:600;color:var(--primary-text-color)}
+  tbody td{font-size:1rem;color:var(--primary-text-color)}
+  tbody tr+tr th,tbody tr+tr td{border-top:1px solid var(--divider-color)}
+  .detail{margin-top:8px;font-size:.75rem;color:var(--secondary-text-color)}
+  .graph{margin-top:14px}
+  .graph-title{font-size:.85rem;font-weight:600;color:var(--primary-text-color);margin-bottom:6px}
+  .legend{display:flex;gap:10px 14px;flex-wrap:wrap;font-size:.75rem;color:var(--secondary-text-color);margin-top:6px}
+  .legend label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none}
+  .legend input{margin:0}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  svg.cost-chart{width:100%;height:220px;display:block}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .controls button,.controls input{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color,#fff);color:var(--primary-text-color)}
+  .controls button.active{background:var(--primary-color);color:#fff;border-color:var(--primary-color)}
+  .period-label{margin-left:auto;font-size:12px;color:var(--secondary-text-color)}
 `;
 
 class GoodweTouSavingsCard extends HTMLElement {
-  _rwIndicator() {
-    const root = this.shadowRoot;
-    if (!root) return null;
-    return root.querySelector('[data-rw-indicator]');
-  }
-  _rwEntity() {
-    const h = this._hass;
-    if (!h) return 'switch.goodwe_time_of_use_block_write';
-    if (h.states['switch.goodwe_time_of_use_block_write']) return 'switch.goodwe_time_of_use_block_write';
-    const k = Object.keys(h.states).find((x) => x.startsWith('switch.') && x.endsWith('_block_write'));
-    return k || 'switch.goodwe_time_of_use_block_write';
-  }
-  _renderRwIndicator() {
-    const btn = this._rwIndicator();
-    if (!btn || !this._hass) return;
-    const ent = this._rwEntity();
-    const st = this._hass.states[ent];
-    const blocked = !!st && st.state === 'on';
-    btn.className = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
-    btn.title = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
-    btn.setAttribute('aria-label', btn.title);
-    btn.innerHTML = `<ha-icon icon="${blocked ? 'mdi:alert' : 'mdi:check'}"></ha-icon>`;
-    if (!btn._rwBound) {
-      btn._rwBound = true;
-      btn.addEventListener('click', () => {
-        const e = this._rwEntity();
-        this._hass.callService('switch', 'toggle', { entity_id: e });
-      });
-    }
-  }
-
   constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this._hass = null;
-    try { this._renderRwIndicator(); } catch(e) {}
-    this._config = {};
-    this._built = false;
-    this._lang = "nl";
-    this._title = null;
-    this._importEntity = IMPORT_DEFAULT;
-    this._exportEntity = EXPORT_DEFAULT;
-    this._usageEntity = USAGE_DEFAULT;
-    this._priceEntity = PRICE_DEFAULT;
-    this._fallbackPriceEntity = PRICE_FALLBACK_DEFAULT;
-    this._today = null;
-    this._month = null;
-    this._lastRefresh = 0;
-    this._timer = null;
+    super(); this.attachShadow({mode:'open'});
+    this._hass=null; this._config={}; this._built=false; this._lang='en';
+    this._title=null; this._importEntity=IMPORT_DEFAULT; this._exportEntity=EXPORT_DEFAULT;
+    this._priceEntity=PRICE_DEFAULT; this._fallbackPriceEntity=PRICE_FALLBACK_DEFAULT;
+    this._today=null; this._periodData=null; this._daily=[]; this._lastRefresh=0; this._timer=null;
+    this._period='week'; this._refDate=new Date();
   }
-
   setConfig(config) {
-    this._config = config || {};
-    const code = String(this._config.language || "").toLowerCase();
-    this._lang = code.startsWith("en") ? "en" : "nl";
-    this._title = this._config.title || null;
-    this._importEntity = this._config.import_entity || IMPORT_DEFAULT;
-    this._exportEntity = this._config.export_entity || EXPORT_DEFAULT;
-    this._usageEntity = this._config.usage_entity || USAGE_DEFAULT;
-    this._priceEntity = this._config.price_entity || PRICE_DEFAULT;
-    this._fallbackPriceEntity =
-      this._config.fallback_price_entity || PRICE_FALLBACK_DEFAULT;
-    this._built = false;
-    if (this._hass) {
-      this._build();
-      this._refresh(true);
-    }
+    this._config=config||{}; const code=String(this._config.language||'').toLowerCase(); this._lang=code.startsWith('en')?'en':'nl';
+    this._title=this._config.title||null;
+    this._importEntity=this._config.import_entity||IMPORT_DEFAULT;
+    this._exportEntity=this._config.export_entity||EXPORT_DEFAULT;
+    this._priceEntity=this._config.price_entity||PRICE_DEFAULT;
+    this._fallbackPriceEntity=this._config.fallback_price_entity||PRICE_FALLBACK_DEFAULT;
+    this._built=false; if(this._hass){this._build(); this._refresh(true);}
   }
+  connectedCallback(){ this._build(); this._timer=setInterval(()=>this._refresh(), REFRESH_MS); }
+  disconnectedCallback(){ if(this._timer) clearInterval(this._timer); this._timer=null; }
+  set hass(hass){ this._hass=hass; if(!this._built) this._build(); this._refresh(); }
+  get hass(){ return this._hass; }
 
-  connectedCallback() {
-    this._build();
-    this._timer = setInterval(() => this._refresh(), REFRESH_MS);
-  }
-
-  disconnectedCallback() {
-    if (this._timer) clearInterval(this._timer);
-    this._timer = null;
-  }
-
-  set hass(hass) {
-    this._rwHass = arguments[0];
-    this._hass = hass;
-    if (!this._built) this._build();
-    this._refresh();
-  }
-
-  get hass() {
-    return this._hass;
-  }
-
-  _t(key, ...args) {
-    let text = LANGS[this._lang][key] || key;
-    args.forEach((value, index) => {
-      text = text.replace(`{${["use", "imp", "exp", "fee"][index]}}`, value);
-    });
+  _t(key,...args){
+    const lang=(window.goodweTouLang?window.goodweTouLang(this._hass):this._lang)||this._lang;
+    const central=window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS['savings_'+key];
+    let text=(central && (central[lang]||central.en)) || (LANGS[this._lang]&&LANGS[this._lang][key]) || key;
+    const names=["use","imp","exp","fee","fixed"]; args.forEach((v,i)=>{ if(names[i]) text=text.replaceAll(`{${names[i]}}`,v); });
     return text;
   }
+  _state(e){ return this._hass?.states?.[e]; }
+  _number(e){ const st=this._state(e); return st?finite(st.state):null; }
+  _euro(v){ if(v===null||v===undefined) return '—'; return new Intl.NumberFormat(this._lang==='nl'?'nl-NL':'en-GB',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(v); }
+  _kwh(v){ return `${Number(v||0).toFixed(1)} kWh`; }
 
-  _state(entity) {
-    return this._hass && this._hass.states ? this._hass.states[entity] : null;
-  }
-
-  _number(entity) {
-    const state = this._state(entity);
-    return state ? finite(state.state) : null;
-  }
-
-  _build() {
-    if (this._built || !this.shadowRoot) return;
+  _build(){
+    if(this._built||!this.shadowRoot) return;
     this.shadowRoot.innerHTML = `
-      <style>${STYLES}
-  .rw-indicator { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; background: transparent; flex: 0 0 auto; }
-  .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
-  .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
-  .rw-indicator ha-icon { --mdc-icon-size: 18px; }
-</style>
+      <style>${STYLES}</style>
       <ha-card>
-        <div class="head">
-          <span class="title"></span><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
-          <span class="version">${CARD_VERSION}</span>
+        <div class="head"><span class="title"></span><span class="version">${CARD_VERSION}</span></div>
+        <div class="controls">
+          <button data-period="week" class="active"></button>
+          <button data-period="month"></button>
+          <button data-period="year"></button>
+          <button data-period="now"></button>
+          <button data-nav="prev">◀</button>
+          <button data-nav="next">▶</button>
+          <input type="date" class="range-start" />
+          <input type="date" class="range-end" />
+          <span class="period-label"></span>
         </div>
         <table>
-          <thead><tr>
-            <th></th>
-            <th class="current"></th>
-            <th class="without"></th>
-            <th class="earned"></th>
-            <th class="saved"></th>
-          </tr></thead>
+          <thead><tr><th></th><th class="actual"></th><th class="imp"></th><th class="exp"></th></tr></thead>
           <tbody>
-            <tr class="today"><th></th><td class="actual">—</td><td class="baseline">—</td><td class="earned">—</td><td class="delta">—</td></tr>
-            <tr class="month"><th></th><td class="actual">—</td><td class="baseline">—</td><td class="earned">—</td><td class="delta">—</td></tr>
+            <tr class="period"><th></th><td class="actual">—</td><td class="imp">—</td><td class="exp">—</td></tr>
+            <tr class="today"><th></th><td class="actual">—</td><td class="imp">—</td><td class="exp">—</td></tr>
           </tbody>
         </table>
         <div class="detail"></div>
+        <div class="graph">
+          <div class="graph-title"></div>
+          <div style="position:relative">
+            <svg class="cost-chart" viewBox="0 0 600 220" preserveAspectRatio="none"></svg>
+            <div class="chart-tip" style="display:none;position:absolute;pointer-events:none;background:var(--card-background-color,#fff);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.2);white-space:nowrap;z-index:5"></div>
+          </div>
+          <div class="legend" id="cost-legend">
+            <label><input type="checkbox" data-series="import_cost" checked> <span class="dot" style="background:#ef5350"></span><span class="lg-imp"></span></label>
+            <label><input type="checkbox" data-series="fixed" checked> <span class="dot" style="background:#ffb74d"></span><span class="lg-fixed"></span></label>
+            <label><input type="checkbox" data-series="export_value" checked> <span class="dot" style="background:#66bb6a"></span><span class="lg-exp"></span></label>
+            <label><input type="checkbox" data-series="net" checked> <span class="dot" style="background:#1e88e5"></span><span class="lg-net"></span></label>
+          </div>
+        </div>
       </ha-card>`;
-    const root = this.shadowRoot;
-    root.querySelector(".title").textContent = this._title || this._t("title");
-    root.querySelector("th.current").textContent = this._t("current");
-    root.querySelector("th.without").textContent = this._t("without");
-    root.querySelector("th.earned").textContent = this._t("earned");
-    root.querySelector("th.saved").textContent = this._t("saved");
-    root.querySelector("tr.today th").textContent = this._t("today");
-    root.querySelector("tr.month th").textContent = this._t("month");
-    this._built = true;
+    const root=this.shadowRoot;
+    root.querySelector('.title').textContent=this._title||this._t('title');
+    root.querySelector('th.actual').textContent=this._t('dynamicActual');
+    root.querySelector('th.imp').textContent=this._t('importCost');
+    root.querySelector('th.exp').textContent=this._t('exportValue');
+    root.querySelector('tr.today th').textContent=this._t('today');
+    root.querySelector('tr.period th').textContent=this._t('selectedPeriod');
+    root.querySelector('.graph-title').textContent=this._t('graphTitle');
+    root.querySelector('.lg-imp').textContent=this._t('importCost');
+    root.querySelector('.lg-fixed').textContent=this._t('fixedCosts');
+    root.querySelector('.lg-exp').textContent=this._t('exportValue');
+    root.querySelector('.lg-net').textContent=this._t('netCost');
+    const labels={week:this._t('periodWeek'),month:this._t('periodMonth'),year:this._t('periodYear'),now:this._t('periodNow')};
+    root.querySelectorAll('[data-period]').forEach(btn=>{ btn.textContent=labels[btn.dataset.period]||btn.dataset.period; btn.addEventListener('click',()=>{ if(btn.dataset.period==='now'){ this._period='week'; this._refDate=new Date(); } else { this._period=btn.dataset.period; } root.querySelectorAll('[data-period]').forEach(b=>b.classList.toggle('active', (btn.dataset.period==='now' ? b.dataset.period==='week' : b.dataset.period===this._period))); this._syncRangeInputs(); this._refresh(true); }); });
+    root.querySelector('[data-nav="prev"]').addEventListener('click',()=>this._shiftPeriod(-1));
+    root.querySelector('[data-nav="next"]').addEventListener('click',()=>this._shiftPeriod(1));
+    const rs=root.querySelector('.range-start'); const re=root.querySelector('.range-end');
+    const onRange=()=>{ const a=rs.value?new Date(rs.value+'T00:00:00'):null; const b=re.value?new Date(re.value+'T23:59:59'):null; if(a&&b&&!isNaN(a)&&!isNaN(b)&&a<=b){ this._period='custom'; root.querySelectorAll('[data-period]').forEach(b=>b.classList.remove('active')); this._customStart=a; this._customEnd=b; this._refresh(true);} };
+    rs.addEventListener('change',onRange); re.addEventListener('change',onRange);
+    root.querySelectorAll('#cost-legend input[data-series]').forEach(cb=>cb.addEventListener('change',()=>this._renderGraph()));
+    this._syncRangeInputs(); this._built=true; this._render();
+  }
+
+  _periodRange(){
+    const ref=new Date(this._refDate); let start,end;
+    if(this._period==='day'){ start=startOfDay(ref); end=new Date(start); end.setDate(end.getDate()+1); }
+    else if(this._period==='week'){ const day=startOfDay(ref); const dow=(day.getDay()+6)%7; start=new Date(day); start.setDate(start.getDate()-dow); end=new Date(start); end.setDate(end.getDate()+7); }
+    else if(this._period==='year'){ start=new Date(ref.getFullYear(),0,1); end=new Date(ref.getFullYear()+1,0,1); }
+    else if(this._period==='custom' && this._customStart && this._customEnd){ start=new Date(this._customStart); end=new Date(this._customEnd); end.setHours(23,59,59,999); return {start,end}; }
+    else { start=startOfMonth(ref); end=new Date(ref.getFullYear(), ref.getMonth()+1, 1); }
+    const now=new Date(); if(start>now){ start=startOfMonth(now); end=new Date(now.getFullYear(), now.getMonth()+1, 1); }
+    if(end>now) end=now; return {start,end};
+  }
+  _shiftPeriod(dir){ const d=new Date(this._refDate); if(this._period==='day') d.setDate(d.getDate()+dir); else if(this._period==='week') d.setDate(d.getDate()+dir*7); else if(this._period==='year') d.setFullYear(d.getFullYear()+dir); else d.setMonth(d.getMonth()+dir); this._refDate=d; this._syncRangeInputs(); this._refresh(true); }
+  _syncRangeInputs(){ const root=this.shadowRoot; if(!root) return; const {start,end}=this._periodRange(); const rs=root.querySelector('.range-start'); const re=root.querySelector('.range-end'); if(rs) rs.value=dateKey(start); if(re) re.value=dateKey(end); const lbl=root.querySelector('.period-label'); if(lbl) lbl.textContent=`${dateKey(start)} → ${dateKey(end)}`; }
+
+  async _refresh(force=false){
+    if(!this._hass || typeof this._hass.callWS!=='function') return;
+    const now=new Date(); if(!force && now.getTime()-this._lastRefresh<60000) return; this._lastRefresh=now.getTime();
+    const {start,end}=this._periodRange();
+    const fmt=(d)=>dateKey(d);
+    const callSeries = async (s,e) => {
+      const resp = await this._hass.callWS({type:'call_service', domain:'goodwe_tou', service:'get_cost_series', target:{}, service_data:{start:fmt(s), end:fmt(e)}, return_response:true});
+      return (resp && resp.response) ? resp.response : resp;
+    };
+    try {
+      const [todayRes, rangeRes] = await Promise.all([
+        callSeries(startOfDay(now), now),
+        callSeries(start, end),
+      ]);
+      const toSummary = (r) => {
+        if (!r || !r.series) return null;
+        let importCost=0, earned=0, actual=0, imported=0, exported=0;
+        const daily = r.series.map(d => {
+          importCost += Number(d.import_cost||0);
+          earned += Number(d.export_value||0);
+          actual += Number(d.net||0);
+          imported += Number(d.import_kwh||0);
+          exported += Number(d.export_kwh||0);
+          return {...d, actual: Number(d.net||0), actualImport: Number(d.import_cost||0), actualExport: -Number(d.export_value||0)};
+        });
+        let ca=0,cai=0,cae=0; for(const d of daily){ ca+=d.actual; cai+=d.actualImport; cae+=d.actualExport; d.cumActual=+ca.toFixed(4); d.cumActualImport=+cai.toFixed(4); d.cumActualExport=+cae.toFixed(4); }
+        return {importCost, earned, actual, imported, exported, daily};
+      };
+      this._today = toSummary(todayRes);
+      this._periodData = toSummary(rangeRes);
+      this._daily = (this._periodData && this._periodData.daily) || [];
+    } catch(e) { this._today=null; this._periodData=null; this._daily=[]; }
     this._render();
   }
 
-  _refresh(force = false) {
-    if (!this._hass || typeof this._hass.callWS !== "function") return;
-    const now = new Date();
-    if (!force && now.getTime() - this._lastRefresh < 60_000) return;
-    this._lastRefresh = now.getTime();
-
-    const importPrice = priceMap(
-      this._state(this._priceEntity),
-      this._number(this._priceEntity) ?? this._number(this._fallbackPriceEntity)
-    );
-    const statisticIds = [
-      this._importEntity,
-      this._exportEntity,
-      this._usageEntity,
-      this._priceEntity,
-    ];
-    const config = {
-      importEntity: this._importEntity,
-      exportEntity: this._exportEntity,
-      usageEntity: this._usageEntity,
-    };
-
-    const query = (period, start) =>
-      this._hass.callWS({
-        type: "recorder/statistics_during_period",
-        start_time: start.toISOString(),
-        end_time: now.toISOString(),
-        statistic_ids: statisticIds,
-        period,
-        types: ["change", "mean"],
-      });
-
-    Promise.all([query("hour", startOfDay(now)), query("day", startOfMonth(now))])
-      .then(([hour, day]) => {
-        this._today = computeSummary(
-          hour,
-          "hour",
-          now,
-          config,
-          importPrice,
-          EXPORT_FEE
-        );
-        this._month = computeSummary(
-          day,
-          "day",
-          now,
-          config,
-          importPrice,
-          EXPORT_FEE
-        );
-      })
-      .catch(() => {
-        this._today = null;
-        this._month = null;
-      })
-      .finally(() => this._render());
-  }
-
-  _euro(value) {
-    if (value === null || value === undefined) return "—";
-    return new Intl.NumberFormat(this._lang === "nl" ? "nl-NL" : "en-GB", {
-      style: "currency",
-      currency: "EUR",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  }
-
-  _kwh(value) {
-    return `${Number(value || 0).toFixed(1)} kWh`;
-  }
-
-  _render() {
-    if (!this._built || !this.shadowRoot) return;
-    const root = this.shadowRoot;
-    const pending = !this._today && !this._month && !this._lastRefresh;
-    for (const [name, data] of [
-      ["today", this._today],
-      ["month", this._month],
-    ]) {
-      const row = root.querySelector(`tr.${name}`);
-      const cells = row.querySelectorAll("td");
-      if (!data) {
-        cells[0].textContent = pending ? this._t("loading") : this._t("noData");
-        for (let i = 1; i < cells.length; i++) cells[i].textContent = "—";
-        continue;
-      }
-      cells[0].textContent = this._euro(data.importCost);
-      cells[1].textContent = this._euro(data.baseline);
-      cells[2].textContent = this._euro(data.earned);
-      cells[3].textContent = this._euro(data.saved);
-      cells[3].classList.toggle("good", data.saved > 0.005);
-      cells[3].classList.toggle("bad", data.saved < -0.005);
+  _render(){
+    if(!this._built||!this.shadowRoot) return;
+    const root=this.shadowRoot; const pending=!this._today&&!this._periodData&&!this._lastRefresh;
+    for(const [name,data] of [["period",this._periodData],["today",this._today]]){
+      const row=root.querySelector(`tr.${name}`); const cells=row.querySelectorAll('td');
+      if(!data){ cells[0].textContent=pending?this._t('loading'):this._t('noData'); for(let i=1;i<cells.length;i++) cells[i].textContent='—'; continue; }
+      cells[0].textContent=this._euro(data.actual);
+      cells[1].textContent=this._euro(data.importCost);
+      cells[2].textContent=this._euro(-data.earned);
     }
-    const detail = this._today
-      ? this._t(
-          "detail",
-          this._kwh(this._today.used),
-          this._kwh(this._today.imported),
-          this._kwh(this._today.exported),
-          `€ ${EXPORT_FEE.toFixed(4)}`
-        )
-      : "";
-    root.querySelector(".detail").textContent = detail;
+    const d=this._periodData||this._today;
+    root.querySelector('.detail').textContent = d ? this._t('detail', this._kwh(d.imported), this._kwh(d.exported), `€ ${EXPORT_FEE.toFixed(4)}`) : '';
+    this._renderGraph();
+  }
+
+  _renderGraph(){
+    const svg=this.shadowRoot?.querySelector('.cost-chart'); if(!svg) return;
+    const data=this._daily||[]; if(!data.length){ const nd=this._t('noData'); svg.innerHTML=`<text x="300" y="110" text-anchor="middle" fill="var(--secondary-text-color)" font-size="12">${nd}</text>`; return; }
+    const W=600,H=220,padL=45,padR=10,padT=10,padB=28;
+    const enabled=new Set(); this.shadowRoot.querySelectorAll('#cost-legend input[data-series]').forEach(cb=>{ if(cb.checked) enabled.add(cb.dataset.series); });
+    // stacked bars: import_cost + fixed on positive side, export_value on negative side
+    const showImp=enabled.has('import_cost'), showFix=enabled.has('fixed'), showExp=enabled.has('export_value'), showNet=enabled.has('net');
+    let maxY=0, minY=0;
+    for(const d of data){
+      const pos=(showImp?Number(d.import_cost||0):0)+(showFix?Number(d.fixed||0):0);
+      const neg= showExp ? -Number(d.export_value||0) : 0;
+      const net=Number(d.actual||0);
+      if(pos>maxY) maxY=pos; if(neg<minY) minY=neg;
+      if(showNet){ if(net>maxY) maxY=net; if(net<minY) minY=net; }
+    }
+    if(maxY===0 && minY===0) maxY=1;
+    const rangeY=Math.max(1, maxY-minY);
+    const y=(v)=>H-padB-((v-minY)/rangeY)*(H-padT-padB);
+    const n=data.length; const band=(W-padL-padR)/Math.max(1,n); const barW=Math.max(2, Math.min(40, band*0.7));
+    const xCenter=(i)=>padL + i*band + band/2;
+
+    let grid='';
+    for(let g=0;g<=4;g++){ const gv=minY+rangeY*g/4; const gy=y(gv); grid+=`<line x1="${padL}" y1="${gy}" x2="${W-padR}" y2="${gy}" stroke="var(--divider-color,#555)" stroke-dasharray="3 3"/>`; grid+=`<text x="${padL-4}" y="${gy+4}" text-anchor="end" fill="var(--secondary-text-color)" font-size="10">€${gv.toFixed(0)}</text>`; }
+    if(minY<0 && maxY>0){ const zy=y(0); grid+=`<line x1="${padL}" y1="${zy}" x2="${W-padR}" y2="${zy}" stroke="var(--secondary-text-color,#888)" stroke-dasharray="2 2"/>`; }
+
+    let bars='';
+    for(let i=0;i<n;i++){
+      const d=data[i]; const xc=xCenter(i); const left=xc-barW/2;
+      let posBase=0;
+      if(showImp){ const v=Number(d.import_cost||0); const y0=y(posBase), y1=y(posBase+v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="#ef5350" opacity="0.9"><title>${d.day} import €${v.toFixed(2)}</title></rect>`; posBase+=v; }
+      if(showFix){ const v=Number(d.fixed||0); const y0=y(posBase), y1=y(posBase+v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="#ffb74d" opacity="0.9"><title>${d.day} fixed €${v.toFixed(2)}</title></rect>`; posBase+=v; }
+      if(showExp){ const v=-Number(d.export_value||0); const y0=y(0), y1=y(v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="#66bb6a" opacity="0.9"><title>${d.day} export €${(-v).toFixed(2)}</title></rect>`; }
+    }
+    // net line overlay
+    let netPath='';
+    if(showNet && n>0){ netPath = `<polyline fill="none" stroke="#1e88e5" stroke-width="2" points="${data.map((d,i)=>`${xCenter(i).toFixed(1)},${y(Number(d.actual||0)).toFixed(1)}`).join(' ')}" />`; }
+
+    let labels=''; for(let i=0;i<n;i+=Math.max(1,Math.ceil(n/8))){ const d=data[i].day; let lbl=d; if(d.includes(' ')) lbl=d.slice(11,16); else if(d.length===10) lbl=d.slice(5); else if(d.length===7) lbl=d.slice(2); labels+=`<text x="${xCenter(i).toFixed(1)}" y="${H-6}" text-anchor="middle" fill="var(--secondary-text-color)" font-size="10">${lbl}</text>`; }
+    // invisible hit areas
+    let hits=''; for(let i=0;i<n;i++){ const xc=xCenter(i); hits+=`<rect class="hit" data-i="${i}" x="${(xc-band/2).toFixed(1)}" y="${padT}" width="${band.toFixed(1)}" height="${(H-padT-padB).toFixed(1)}" fill="transparent"></rect>`; }
+    svg.innerHTML = grid + bars + netPath + labels + hits;
+    const tip = this.shadowRoot.querySelector('.chart-tip');
+    const showTip = (ev, idx) => {
+      const d=data[idx]; if(!d||!tip) return;
+      const imp=Number(d.import_cost||0), fix=Number(d.fixed||0), exp=Number(d.export_value||0), net=Number(d.actual||0);
+      tip.innerHTML = `<b>${d.day}</b><br>Import: €${imp.toFixed(2)}<br>${this._t('fixedCosts')}: €${fix.toFixed(2)}<br>Export: €${exp.toFixed(2)}<br>${this._t('netCost')}: €${net.toFixed(2)}`;
+      tip.style.display='block';
+      const r = svg.getBoundingClientRect();
+      const x = (ev.clientX - r.left); const y = (ev.clientY - r.top);
+      tip.style.left = Math.min(x+10, r.width-160) + 'px';
+      tip.style.top = Math.max(0, y-10) + 'px';
+    };
+    svg.querySelectorAll('.hit').forEach(el=>{
+      el.addEventListener('mousemove',(ev)=>showTip(ev, Number(el.dataset.i)));
+      el.addEventListener('mouseleave',()=>{ if(tip) tip.style.display='none'; });
+      el.addEventListener('mouseenter',(ev)=>showTip(ev, Number(el.dataset.i)));
+    });
   }
 }
 

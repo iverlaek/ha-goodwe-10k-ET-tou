@@ -38,6 +38,8 @@ from .calibration import (
     save_calibration,
 )
 from .const import (
+    CONF_SUPPLIER_NAME,
+    DEFAULT_SUPPLIER_NAME,
     BATTERY_COUPLED_SHARED,
     BATTERY_CHEMISTRY_LFP,
     CELL_VOLTAGE_REGISTERS,
@@ -627,6 +629,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         wins = list((self.data or {}).get("windows", {}).values())
         if not wins:
             return
+        if not isinstance(self._plan, dict):
+            self._plan = {}
         self._plan["windows"] = [window_to_dict(w) for w in wins]
         self._plan["summary"] = "Loaded from inverter on startup"
         self._plan["planned_at"] = dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds")
@@ -639,6 +643,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             stored = await self._plan_store.async_load()
         except Exception:  # pragma: no cover - corrupt/unreadable store
             _LOGGER.warning("Could not load the plan reasoning", exc_info=True)
+            return
+        if not isinstance(stored, dict):
+            # Fresh install: auto-recalc ON by default.
+            self.auto_replan_enabled = True
+            self.planner_manual_mode = "auto"
             return
         if isinstance(stored, dict):
             self._plan = stored
@@ -1597,8 +1606,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # GoodWe inverter sensors
             soc = self._state(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY))
             add("GoodWe inverter integration (HACS: mletenay/goodwe)", soc is not None, f"SOC entity: {self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)}", True, "tested with GoodWe integration")
-            batt = self._state('sensor.goodwe_battery_power')
-            add("Battery power sensor", batt is not None, "sensor.goodwe_battery_power", True, "")
+            batt_candidates = ['sensor.goodwe_battery_power', 'sensor.battery_power']
+            batt_found = next((e for e in batt_candidates if self._state(e) is not None), None)
+            add("Battery power sensor", batt_found is not None, batt_found or " / ".join(batt_candidates), True, "")
             pv = self._state(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY))
             add("PV/solar entity", pv is not None, str(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)), True, "")
 
@@ -1625,7 +1635,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             add("Solar forecast entity (Solcast/Forecast.Solar)", solcast is not None, str(self._option(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY)), False, "optional")
         except Exception as err:
             add("Prerequisite check error", False, str(err), False, "")
-        return {"checks": checks, "integration_version": "2.119.1", "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))}
+        try:
+            import json as _json
+            from pathlib import Path as _Path
+            ver = str((_json.loads((_Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")) or {}).get("version") or "unknown")
+        except Exception:
+            ver = "unknown"
+        return {"checks": checks, "integration_version": ver, "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))}
 
     async def async_get_prerequisites(self) -> dict[str, Any]:
         return self.prerequisites()
@@ -1720,6 +1736,39 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         inv["csv"] = csv_names[-1] if csv_names else None
         inv["csv_files"] = csv_names
         return inv
+    async def async_get_cost_series(self, start: str | None = None, end: str | None = None) -> dict[str, Any]:
+        """Daily cost series using the same calculation/rates as the invoice."""
+        from pathlib import Path
+        from .invoice import load_all_rows, compute_cost_series
+
+        www = Path(self.hass.config.path("www"))
+        supplier = str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or "")
+        rows, _csv_names = await self.hass.async_add_executor_job(load_all_rows, www, self.language, supplier)
+        if not rows:
+            return {"error": "csv_not_found"}
+        today = dt.datetime.now().date()
+        end_d = dt.date.fromisoformat(end) if end else today
+        start_d = dt.date.fromisoformat(start) if start else (end_d.replace(day=1))
+        vat_percent = float(self._option(CONF_VAT_PERCENT, DEFAULT_VAT_PERCENT) or 21)
+        inkoop = float(self._option(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH) or 0)
+        sell = float(self._option(CONF_SELL_FEE_PER_KWH, DEFAULT_SELL_FEE_PER_KWH) or 0)
+        tax = float(self._option(CONF_ENERGY_TAX_THIS_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH) or 0)
+        sw = self._pricing_switchover_date()
+        if sw and start_d >= sw:
+            tax = float(self._option(CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_NEXT_YEAR_PER_KWH) or tax)
+            inkoop = float(self._option(CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH, DEFAULT_IMPORT_FEE_NEXT_YEAR_PER_KWH) or inkoop)
+            sell = float(self._option(CONF_SELL_FEE_NEXT_YEAR_PER_KWH, DEFAULT_SELL_FEE_NEXT_YEAR_PER_KWH) or sell)
+        return compute_cost_series(
+            rows, start_d, end_d,
+            vat_percent=vat_percent if vat_percent else 21.0,
+            inkoop_per_kwh=inkoop if inkoop else 0.0205,
+            sell_fee_per_kwh=sell if sell else 0.0205,
+            energy_tax_per_kwh=tax if tax else 0.0916,
+            systembeheer_per_day=float(self._option(CONF_SYSTEMBEHEER_PER_DAY_EUR, DEFAULT_SYSTEMBEHEER_PER_DAY_EUR) or 1.0772),
+            vaste_levering_per_month=float(self._option(CONF_VASTE_LEVERING_PER_MONTH_EUR, DEFAULT_VASTE_LEVERING_PER_MONTH_EUR) or 4.95),
+            vermindering_eb_per_day=float(self._option(CONF_VERMINDERING_EB_PER_DAY_EUR, DEFAULT_VERMINDERING_EB_PER_DAY_EUR) or -1.4242),
+        )
+
     def profile_summary(self) -> dict[str, Any]:
         """The measured profile plus its totals, for the sensor and the card."""
         summary = dict(self._profile or {})
@@ -3163,9 +3212,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def setting_value(self, key: str) -> float | str:
         """Current value of an editable setting, in the entity's unit."""
-        stored = self._option(key, self.SETTING_DEFAULTS[key])
+        default = self.SETTING_DEFAULTS.get(key)
+        stored = self._option(key, default)
         if isinstance(stored, str):
             return stored
+        if stored is None:
+            return 0.0
         scale = self.SETTING_SCALE.get(key, 1.0)
         return float(stored) / scale
 
