@@ -15,9 +15,10 @@
           "charge_calibration_window": "Test window HH:MM-HH:MM",
           "charge_calibration_power_entity": "Battery power sensor used by the test",
           "charge_control_kw_per_percent": "Assumed kW per 1% window power",
-          "charge_control_cap_percent": "Inverter power cap (%)",
+          "charge_control_cap_percent": "Usable charge/discharge power (%) (70% on 10 kW = 7 kW)",
           "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)",
-          "p1_power_entity": "P1 meter power sensor (grid import/export, W)"
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
+          "inverter_rated_kw": "Inverter rated power (kW @100%)"
         }
       }
     },
@@ -156,6 +157,12 @@
     "number": {
       "fixed_price_kwh": {
         "name": "Price chart color threshold (€/kWh)"
+      },
+      "inverter_rated_kw": {
+        "name": "Inverter rated power (kW @100%)"
+      },
+      "charge_control_cap_percent": {
+        "name": "Usable charge/discharge power (%)"
       }
     }
   }

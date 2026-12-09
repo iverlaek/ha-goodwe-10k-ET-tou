@@ -15,9 +15,10 @@
           "charge_calibration_window": "Testvenster UU:MM-UU:MM",
           "charge_calibration_power_entity": "Batterijvermogenssensor voor de test",
           "charge_control_kw_per_percent": "Aangenomen kW per 1% venstervermogen",
-          "charge_control_cap_percent": "Vermogenslimiet omvormer (%)",
+          "charge_control_cap_percent": "Bruikbaar vermogen laden/ontladen (%) (70% op 10 kW = 7 kW)",
           "grid_limit_kw": "Aansluitlimiet (kW, 3x25A = 17,25)",
-          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)"
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
+          "inverter_rated_kw": "Omvormer nominaal vermogen (kW @100%)"
         }
       }
     },
@@ -156,6 +157,12 @@
     "number": {
       "fixed_price_kwh": {
         "name": "Kleurgrens prijsgrafiek (€/kWh)"
+      },
+      "inverter_rated_kw": {
+        "name": "Omvormer nominaal vermogen (kW @100%)"
+      },
+      "charge_control_cap_percent": {
+        "name": "Bruikbaar vermogen laden/ontladen (%)"
       }
     }
   }

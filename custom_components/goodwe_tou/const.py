@@ -52,6 +52,7 @@ CONF_MAX_CHARGE_POWER: Final = "max_charge_power"
 CONF_INVERTER_COUNT: Final = "inverter_count"
 CONF_INVERTER_CHARGE_KW: Final = "inverter_charge_kw"
 CONF_INVERTER_DISCHARGE_KW: Final = "inverter_discharge_kw"
+CONF_INVERTER_RATED_KW: Final = "inverter_rated_kw"
 CONF_BATTERY_COUNT: Final = "battery_count"
 CONF_BATTERY_CAPACITY_KWH: Final = "battery_capacity_kwh"
 CONF_BATTERY_CHARGE_KW: Final = "battery_charge_kw"
@@ -233,9 +234,12 @@ DEFAULT_PV_FACTOR: Final = 0.5
 DEFAULT_RTE: Final = 0.95
 #: Dynamic charging cap used by the planner's cost estimate.
 DEFAULT_MAX_CHARGE_KW: Final = 7.0
+#: Inverter rated AC power (kW) at 100%. Actual usable power is capped by
+#: DEFAULT_CALIBRATION_CAP_PERCENT (GoodWe caps ~70% on 10kW = 7kW).
 DEFAULT_INVERTER_COUNT: Final = 1
 DEFAULT_INVERTER_CHARGE_KW: Final = 7.0
 DEFAULT_INVERTER_DISCHARGE_KW: Final = 7.0
+DEFAULT_INVERTER_RATED_KW: Final = 10.0
 DEFAULT_BATTERY_COUNT: Final = 3
 DEFAULT_BATTERY_CAPACITY_KWH: Final = 10.0
 DEFAULT_BATTERY_CHARGE_KW: Final = 7.0

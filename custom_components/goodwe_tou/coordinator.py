@@ -71,6 +71,7 @@ from .const import (
     CONF_INVERTER_CHARGE_KW,
     CONF_INVERTER_COUNT,
     CONF_INVERTER_DISCHARGE_KW,
+    CONF_INVERTER_RATED_KW,
     CONF_INVERTER_SERIAL,
     CONF_INVERTER_TYPE,
     CONF_KW_PER_PERCENT,
@@ -174,6 +175,7 @@ from .const import (
     DEFAULT_INVERTER_CHARGE_KW,
     DEFAULT_INVERTER_COUNT,
     DEFAULT_INVERTER_DISCHARGE_KW,
+    DEFAULT_INVERTER_RATED_KW,
     DEFAULT_INVERTER_SERIAL,
     DEFAULT_INVERTER_TYPE,
     DEFAULT_KW_PER_PERCENT,
@@ -2641,9 +2643,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             import_now = float(p1_import.state) if p1_import and p1_import.state not in ("unknown","unavailable") else None
             export_now = float(p1_export.state) if p1_export and p1_export.state not in ("unknown","unavailable") else None
 
-            max_charge = float(self._option(CONF_MAX_CHARGE_POWER, 7.0) or 7.0)
-            charge_kw = float(self._option(CONF_CHARGE_KW, 0) or 0) or max_charge
-            discharge_kw = float(self._option(CONF_DISCHARGE_KW, 0) or 0) or max_charge
+            charge_kw, discharge_kw = self._power_settings({})
 
             def slot_house_kwh(idx):
                 try:
@@ -3296,16 +3296,29 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if legacy is not None and CONF_INVERTER_CHARGE_KW not in self.config_entry.options:
             inv_charge = inv_discharge = max(0.0, float(legacy))
 
+        # Coupled batteries share one connection => combined battery power limited to one battery string.
+        # Separate phases/connections => each battery/phase can contribute its own power.
+        coupled = str(setting(CONF_BATTERY_COUPLED, DEFAULT_BATTERY_COUPLED))
+        # shared/coupled on one connection => one battery string limit; separate phases/connections => sum.
+        battery_factor = battery_count if coupled in ("separate", "split", "separate_phases") else 1
+
+        # Inverter rated power capped by configured usable % (GoodWe: 10kW * 70% = 7kW).
+        rated = max(0.0, float(setting(CONF_INVERTER_RATED_KW, DEFAULT_INVERTER_RATED_KW)))
+        cap_percent = max(1.0, min(100.0, float(setting(CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT))))
+        inverter_cap_kw = rated * cap_percent / 100.0 if rated > 0 else curve_value(self.charge_curve, 100)
+
         grid = self._grid_limit()
         charge = min(
             inv_charge * inverter_count,
-            bat_charge * battery_count,
+            bat_charge * battery_factor,
+            inverter_cap_kw * inverter_count,
             curve_value(self.charge_curve, 100),
             grid,
         )
         discharge = min(
             inv_discharge * inverter_count,
-            bat_discharge * battery_count,
+            bat_discharge * battery_factor,
+            inverter_cap_kw * inverter_count,
             curve_value(self.discharge_curve, 100),
             grid,
         )
