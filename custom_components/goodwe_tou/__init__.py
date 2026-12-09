@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -383,7 +384,108 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         )
 
 
-async def _async_sync_dashboard(hass: HomeAssistant, version: str) -> None:
+def _dashboard_texts(lang: str) -> dict[str, str]:
+    nl = {
+        "dashboard_title": "GoodWe TOU (tijd-van-gebruik) (Day Ahead)",
+        "tab_planning": "TOU-planning (Day Ahead)",
+        "tab_diagnostics": "GoodWe TOU diagnostiek (Day Ahead)",
+        "tab_status": "TOU-status (Day Ahead)",
+        "tab_settings": "Instellingen",
+        "tab_weather": "Weer & radar",
+        "heading_planning": "Planning met day-ahead stroomprijzen (Day Ahead)",
+        "savings": "Besparing met batterij",
+        "costs": "Elektriciteitskosten",
+        "planner": "Laadplanning (Day Ahead)",
+        "log": "Logboek",
+        "profile": "Verbruiksprofiel",
+        "power": "GoodWe vermogen",
+        "soc": "Batterij SOC",
+        "main_card": "GoodWe tijd-van-gebruik (Day Ahead)",
+    }
+    en = {
+        "dashboard_title": "GoodWe TOU (Day Ahead)",
+        "tab_planning": "TOU planning (Day Ahead)",
+        "tab_diagnostics": "GoodWe TOU diagnostics (Day Ahead)",
+        "tab_status": "TOU status (Day Ahead)",
+        "tab_settings": "Settings",
+        "tab_weather": "Weather & radar",
+        "heading_planning": "Planning using day-ahead electricity prices (Day Ahead)",
+        "savings": "Battery savings",
+        "costs": "Electricity costs",
+        "planner": "Charge planning (Day Ahead)",
+        "log": "Log",
+        "profile": "Consumption profile",
+        "power": "GoodWe power",
+        "soc": "Battery SOC",
+        "main_card": "GoodWe Time-of-Use optimisation (Day Ahead)",
+    }
+    return nl if str(lang or "").lower().startswith("nl") else en
+
+
+def _localize_dashboard_config(config: dict[str, Any], lang: str) -> dict[str, Any]:
+    t = _dashboard_texts(lang)
+    config = dict(config)
+    # dashboard title
+    config["title"] = t["dashboard_title"]
+    views = config.get("views") or []
+    # Map known view paths/titles.
+    for v in views:
+        if not isinstance(v, dict):
+            continue
+        path = str(v.get("path") or "")
+        title = str(v.get("title") or "")
+        if path == "tou" or title.lower() in {"tou planning:", "tou planning", "tou-planning"}:
+            v["title"] = t["tab_planning"]
+        elif path == "goodwe-tou-diagnostics" or "diagnostics" in title.lower():
+            v["title"] = t["tab_diagnostics"]
+        elif title.lower() in {"tou status", "tou-status"} or path == "status":
+            v["title"] = t["tab_status"]
+        elif path == "instellingen" or title.lower() == "instellingen":
+            v["title"] = t["tab_settings"]
+        elif path == "weer-radar":
+            v["title"] = t["tab_weather"]
+
+        def walk(x: Any) -> None:
+            if isinstance(x, dict):
+                # heading card
+                if x.get("type") == "heading" and isinstance(x.get("heading"), str):
+                    h = x["heading"]
+                    if "planning" in h.lower() and ("day ahead" in h.lower() or "day-ahead" in h.lower() or "stroomprijzen" in h.lower()):
+                        x["heading"] = t["heading_planning"]
+                # card titles
+                if isinstance(x.get("title"), str):
+                    title = x["title"]
+                    tt = str(x.get("type") or "")
+                    if tt == "custom:goodwe-tou-savings-card":
+                        x["title"] = t["savings"]
+                    elif tt == "custom:goodwe-tou-cost-card":
+                        x["title"] = t["costs"]
+                    elif tt == "custom:goodwe-tou-planner-card":
+                        x["title"] = t["planner"]
+                    elif tt == "custom:goodwe-tou-log-card":
+                        x["title"] = t["log"]
+                    elif tt == "custom:goodwe-tou-profile-card":
+                        x["title"] = t["profile"]
+                    elif tt == "custom:goodwe-tou-power-card":
+                        x["title"] = t["power"]
+                    elif tt == "custom:goodwe-tou-card":
+                        x["title"] = t["main_card"]
+                    elif tt == "history-graph" and ("soc" in title.lower() or "batterij" in title.lower()):
+                        x["title"] = t["soc"]
+                    elif "planning using day ahead" in title.lower():
+                        x["title"] = t["heading_planning"]
+                for v2 in x.values():
+                    walk(v2)
+            elif isinstance(x, list):
+                for v2 in x:
+                    walk(v2)
+
+        walk(v.get("sections", []))
+        walk(v.get("cards", []))
+    return config
+
+
+async def _async_sync_dashboard(hass: HomeAssistant, coordinator: GoodweTouCoordinator) -> None:
     """Create/update the bundled GoodWe TOU dashboard from the packaged YAML."""
     dash_path = Path(__file__).parent.parent.parent / "dashboards" / "goodwe_tou.yaml"
     if not dash_path.exists():
@@ -396,6 +498,7 @@ async def _async_sync_dashboard(hass: HomeAssistant, version: str) -> None:
     config = json.loads(json.dumps(config))
     if "views" not in config:
         return
+    config = _localize_dashboard_config(config, coordinator.language)
     lovelace = hass.data.get("lovelace")
     if lovelace is None:
         return
@@ -405,15 +508,22 @@ async def _async_sync_dashboard(hass: HomeAssistant, version: str) -> None:
     if not getattr(dashboards, "loaded", True):
         await dashboards.async_load()
     existing = next((it for it in dashboards.async_items() if it.get("url_path") == "goodwe-tou"), None)
+    title = str(config.get("title") or "GoodWe TOU")
     if not existing:
         await dashboards.async_create_item({
-            "title": "GoodWe TOU",
+            "title": title,
             "url_path": "goodwe-tou",
             "icon": "mdi:battery-clock",
             "require_admin": False,
             "show_in_sidebar": True,
             "mode": "storage",
         })
+    else:
+        try:
+            if existing.get("title") != title:
+                await dashboards.async_update_item(existing["id"], {**existing, "title": title})
+        except Exception:
+            pass
     # Save dashboard config via storage collection
     dashboards_data = lovelace.get("dashboards")
     panel = hass.data.get("lovelace", {}).get("dashboards", None)
@@ -525,6 +635,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(coordinator.price_coordinator.async_add_listener(_on_price_update))
 
     await _async_register_frontend(hass)
+    try:
+        await _async_sync_dashboard(hass, coordinator)
+    except Exception:
+        _LOGGER.warning("Could not sync GoodWe TOU dashboard", exc_info=True)
     _async_register_services(hass)
 
     try:
