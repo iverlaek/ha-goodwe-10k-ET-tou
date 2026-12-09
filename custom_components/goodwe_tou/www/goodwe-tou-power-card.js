@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "3.0.63";
+const CARD_VERSION = "3.0.64";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -138,7 +138,7 @@ class GoodweTouPowerCard extends HTMLElement {
     const wantTitle = blocked
       ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
       : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
-    const wantIcon = blocked ? 'mdi:alert' : 'mdi:check';
+    const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
     if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
       btn.className = wantClass;
       btn.title = wantTitle;

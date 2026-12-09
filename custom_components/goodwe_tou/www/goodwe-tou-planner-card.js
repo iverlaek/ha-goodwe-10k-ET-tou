@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.63";
+const CARD_VERSION = "3.0.64";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2376,7 +2376,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (indicator) {
       const wantClass = `rw-indicator ${blocked ? "ro" : "rw"}`;
       const wantTitle = blocked ? this._t("writeBlocked") : this._t("writeAllowed");
-      const wantIcon = blocked ? "mdi:alert" : "mdi:check";
+      const wantIcon = blocked ? "mdi:lock" : "mdi:lock-open-variant";
       if (indicator.className !== wantClass || indicator.title !== wantTitle || indicator.dataset.icon !== wantIcon) {
         indicator.className = wantClass;
         indicator.title = wantTitle;
