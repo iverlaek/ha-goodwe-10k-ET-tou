@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.76";
+const CARD_VERSION = "3.0.77";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -254,50 +254,10 @@ const STYLES = `
 `;
 
 class GoodweTouLogCard extends HTMLElement {
-  _rwIndicator() {
-    const root = this.shadowRoot;
-    if (!root) return null;
-    return root.querySelector('[data-rw-indicator]');
-  }
-  _rwEntity() {
-    const h = this._hass;
-    if (!h) return 'switch.goodwe_time_of_use_block_write';
-    if (h.states['switch.goodwe_time_of_use_block_write']) return 'switch.goodwe_time_of_use_block_write';
-    const k = Object.keys(h.states).find((x) => x.startsWith('switch.') && x.endsWith('_block_write'));
-    return k || 'switch.goodwe_time_of_use_block_write';
-  }
-  _renderRwIndicator() {
-    const btn = this._rwIndicator();
-    if (!btn || !this._hass) return;
-    const ent = this._rwEntity();
-    const st = this._hass.states[ent];
-    const blocked = !!st && st.state === 'on';
-    const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
-    const wantTitle = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
-    const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
-    if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
-      btn.className = wantClass;
-      btn.title = wantTitle;
-      btn.setAttribute('aria-label', wantTitle);
-      btn.dataset.icon = wantIcon;
-      btn.innerHTML = `<ha-icon icon="${wantIcon}"></ha-icon>`;
-    }
-    if (!btn._rwBound) {
-      btn._rwBound = true;
-      btn.addEventListener('click', () => {
-        const e = this._rwEntity();
-        this._hass.callService('switch', 'toggle', { entity_id: e });
-      });
-    }
-  }
-
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._hass = null;
-    try { this._renderRwIndicator(); } catch(e) {}
     this._config = {};
     this._built = false;
     this._entries = [];
@@ -322,7 +282,6 @@ class GoodweTouLogCard extends HTMLElement {
   }
 
   set hass(hass) {
-    this._rwHass = arguments[0];
     this._hass = hass;
     const lang = this._resolveLang(hass);
     if (lang !== this._lang) {
@@ -331,7 +290,6 @@ class GoodweTouLogCard extends HTMLElement {
     }
     if (!this._built) this._build();
     if (!this._built) return;
-    try { this._renderRwIndicator(); } catch(_) {}
     this._refreshIfChanged();
   }
 
@@ -418,10 +376,6 @@ class GoodweTouLogCard extends HTMLElement {
     const root = this.shadowRoot;
     root.innerHTML = `
       <style>${STYLES}
-  .rw-indicator { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; background: transparent; flex: 0 0 auto; }
-  .rw-indicator.ro { background: rgba(220,38,38,.12); border-color: var(--error-color,#dc2626); color: var(--error-color,#dc2626); }
-  .rw-indicator.rw { background: rgba(22,163,74,.12); border-color: var(--success-color,#16a34a); color: var(--success-color,#16a34a); }
-  .rw-indicator ha-icon { --mdc-icon-size: 18px; }
   .head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
   .dl-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--secondary-text-color); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
   .dl-btn:hover { color: var(--primary-color); border-color: var(--primary-color); background: var(--secondary-background-color); }
@@ -440,7 +394,7 @@ class GoodweTouLogCard extends HTMLElement {
 </style>
       <ha-card>
         <div class="head">
-          <div class="title"></div><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button>
+          <div class="title"></div>
           <div class="head-actions">
             <button class="dl-btn" id="decisionBtn" type="button" title="Beslissingen" aria-label="Beslissingen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Beslissingen</span></button>
             <button class="dl-btn" id="invoiceBtn" type="button" title="Facturen" aria-label="Facturen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Facturen</span></button>

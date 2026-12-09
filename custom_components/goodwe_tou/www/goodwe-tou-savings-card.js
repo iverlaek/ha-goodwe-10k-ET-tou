@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "3.0.76";
+const CARD_VERSION = "3.0.77";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
