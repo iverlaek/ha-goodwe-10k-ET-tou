@@ -1,4 +1,4 @@
-const CARD_VERSION = "3.0.48";
+const CARD_VERSION = "3.0.62";
 
 class GoodweTouWeatherSummaryCard extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._render(); }

@@ -203,7 +203,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "power_kw": float(opts.get("power_kw", 7.0) or 7.0),
             "charge_kw": float(opts.get("charge_kw", 0) or 0),
             "discharge_kw": float(opts.get("discharge_kw", 0) or 0),
-            "max_charge_power": float(opts.get("max_charge_power", 7.0) or 7.0),
+            "max_charge_power": float(opts.get("inverter_rated_kw", 10.0) or 10.0) * float(opts.get("charge_control_cap_percent", 70) or 70) / 100.0,
             "capacity_kwh": capacity_kwh,
             "min_soc": float(opts.get("min_soc", 20) or 20),
             "target_soc": float(opts.get("target_soc", 100) or 100),

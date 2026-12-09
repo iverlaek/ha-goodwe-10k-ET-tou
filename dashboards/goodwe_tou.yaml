@@ -274,6 +274,11 @@ views:
           Kleurgrens prijsgrafiek (€/kWh): wijzigt de kleur van prijsbalken in de planning.
           Onder deze grens = blauw/oranje (goedkoop), boven = oranje/rood (duur). Standaard 0,50.
 
+      - type: markdown
+        content: >-
+          Max. terugleverduur op vol vermogen (uur/dag): beperkt hoeveel uur per dag de batterij
+          op vol vermogen mag terugleveren. 1,0 uur × 7 kW = max 7 kWh per dag (boven min. SOC).
+
       - type: entities
         title: Status
         show_header_toggle: false

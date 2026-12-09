@@ -235,9 +235,6 @@ SERVICE_SETTINGS_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=1)
         ),
         vol.Optional(CONF_RTE): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1)),
-        vol.Optional(CONF_MAX_CHARGE_POWER): vol.All(
-            vol.Coerce(float), vol.Range(min=0, max=10)
-        ),
     }
 )
 

@@ -163,6 +163,9 @@
       },
       "charge_control_cap_percent": {
         "name": "Bruikbaar vermogen laden/ontladen (%)"
+      },
+      "export_hours": {
+        "name": "Max. terugleverduur op vol vermogen (uur/dag)"
       }
     }
   }

@@ -163,6 +163,9 @@
       },
       "charge_control_cap_percent": {
         "name": "Usable charge/discharge power (%)"
+      },
+      "export_hours": {
+        "name": "Max export duration at full power (hours/day)"
       }
     }
   }
