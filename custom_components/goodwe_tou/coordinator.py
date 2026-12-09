@@ -3694,17 +3694,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 .get(chosen, {})
                 .get("accuracy")
             )
-            plan.notes.append(
-                self._t(
-                    "plan.trust_chosen_accuracy"
-                    if accuracy is not None
-                    else "plan.trust_chosen",
-                    source=chosen,
-                    accuracy=accuracy,
-                )
+            note = self._t(
+                "plan.trust_chosen_accuracy"
+                if accuracy is not None
+                else "plan.trust_chosen",
+                source=chosen,
+                accuracy=accuracy,
             )
         else:
-            plan.notes.append(self._t("plan.trust_none"))
+            note = self._t("plan.trust_none")
+        note += self._profile_temp_note()
+        plan.notes.append(note)
         availability = self.price_availability()
         plan.notes.append(
             self._t(
@@ -4022,14 +4022,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if windows:
             await self.async_stage_tomorrow(windows, reason=reason)
 
-    def _log_profile_temp_bin_days(self) -> None:
-        """Log the days that form the selected temperature bin (midnight)."""
+    def _selected_profile_temp_bin(self) -> dict[str, Any] | None:
+        """Selected temp bin used for profile estimate (temp, bin, dates, kwh)."""
         summary = self.profile_summary()
         temp_bins = summary.get("temp_bins") or {}
         bin_dates = summary.get("temp_bin_dates") or {}
         if not temp_bins:
-            return
-        # selected temp: today's forecast or current weather temp
+            return None
         temp = None
         weather = self.hass.states.get("weather.forecast_home")
         if weather:
@@ -4053,11 +4052,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if temp is None:
                 temp = weather.attributes.get("temperature")
         if temp is None:
-            return
+            return None
         try:
             tr = round(float(temp))
         except (TypeError, ValueError):
-            return
+            return None
         keys = []
         for k in temp_bins.keys():
             try:
@@ -4065,10 +4064,53 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except (TypeError, ValueError):
                 pass
         if not keys:
-            return
+            return None
         best = min(keys, key=lambda k: abs(k - tr))
         bkey = str(best)
         dates = bin_dates.get(bkey) or []
+        vals = temp_bins.get(bkey) or []
+        try:
+            day_kwh = sum(float(v) for v in vals) * 0.25
+        except (TypeError, ValueError):
+            day_kwh = None
+        return {"temp": float(temp), "bin": best, "bin_c": float(summary.get("bin_c", TEMP_BIN_C) or 2.0), "dates": dates, "day_kwh": day_kwh}
+
+    def _profile_temp_note(self) -> str:
+        """Human note: which temp/date range was used for consumption estimate."""
+        info = self._selected_profile_temp_bin()
+        if not info:
+            return ""
+        lang = self.language
+        b = int(info["bin"])
+        c = float(info.get("bin_c") or 2.0)
+        lo = b - c / 2.0
+        hi = b + c / 2.0
+        dates = info.get("dates") or []
+        n = len(dates)
+        shown = ", ".join(dates[-3:]) if dates else ("geen" if lang == "nl" else "none")
+        kwh = info.get("day_kwh")
+        kwh_txt = f", gem. {kwh:.1f} kWh/dag" if isinstance(kwh, (int, float)) else (f", avg {kwh:.1f} kWh/day" if isinstance(kwh, (int, float)) else "")
+        # rebuild with language-specific labels
+        if lang == "nl":
+            kwh_txt = f", gem. huisverbruik {kwh:.1f} kWh/dag" if isinstance(kwh, (int, float)) else ""
+            more = f" (+{n-3} meer)" if n > 3 else ""
+            return f" Verbruiksschatting: temp {info['temp']:.1f}°C → bin {lo:.0f}..{hi:.0f}°C; {n} dag(en) ({shown}{more}){kwh_txt}."
+        kwh_txt = f", avg house use {kwh:.1f} kWh/day" if isinstance(kwh, (int, float)) else ""
+        more = f" (+{n-3} more)" if n > 3 else ""
+        return f" Consumption estimate: temp {info['temp']:.1f}°C → bin {lo:.0f}..{hi:.0f}°C; {n} day(s) ({shown}{more}){kwh_txt}."
+
+    def _log_profile_temp_bin_days(self) -> None:
+        """Log the days that form the selected temperature bin (midnight)."""
+        summary = self.profile_summary()
+        temp_bins = summary.get("temp_bins") or {}
+        if not temp_bins:
+            return
+        info = self._selected_profile_temp_bin()
+        if not info:
+            return
+        best = int(info["bin"])
+        bkey = str(best)
+        dates = info.get("dates") or []
         # entities used
         load_entity = summary.get("load_entity") or self._option(CONF_LOAD_ENTITY, "")
         temp_entities = ",".join(self._profile_temp_entities()) or "weather.forecast_home"
