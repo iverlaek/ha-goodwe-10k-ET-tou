@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.70";
+const CARD_VERSION = "3.0.74";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -490,9 +490,9 @@ class GoodweTouLogCard extends HTMLElement {
                 <button id="decision-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("close") || "Sluiten"}</button>
               </div>
             </div>
-            <div id="decision-body">Laden...</div>
-            <hr style="border:none;border-top:1px solid var(--divider-color);margin:14px 0">
             <div id="disk-body"></div>
+            <hr style="border:none;border-top:1px solid var(--divider-color);margin:14px 0">
+            <div id="decision-body">Laden...</div>
           </div>
         </div>
       </ha-card>
@@ -628,6 +628,7 @@ class GoodweTouLogCard extends HTMLElement {
     const today = new Date().toISOString().slice(0,10);
     if (!to.value) to.value = today;
     if (!from.value) from.value = today;
+    this._decLimit = 10;
     modal.style.display = 'flex';
     await this._renderDecisions(from.value, to.value);
     await this._renderDisk();
@@ -640,34 +641,58 @@ class GoodweTouLogCard extends HTMLElement {
     try {
       const from = fromDay || toDay || new Date().toISOString().slice(0,10);
       const to = toDay || fromDay || from;
-      const [decRes, actRes] = await Promise.all([
-        this._callServiceWithResponse('goodwe_tou', 'get_decisions', {}),
-        this._callServiceWithResponse('goodwe_tou', 'get_activity', { limit: 2000 })
-      ]);
+      const decRes = await this._callServiceWithResponse('goodwe_tou', 'get_decisions', {});
       const inRange = (ts) => { const d = String(ts||'').slice(0,10); return d && d >= from && d <= to; };
-      const entries = ((decRes && decRes.entries) || []).filter(e => inRange(e.time)).slice(0, 8);
-      const acts = ((actRes && actRes.entries) || []).filter(e => inRange(e.time) && (e.action === 'auto_replan' || e.action === 'calculate_cheapest_hours' || e.action === 'set_windows' || e.action === 'set_slot_schedule')).slice(0, 8);
+      const all = ((decRes && decRes.entries) || []).filter(e => inRange(e.time)).slice(0, 100); // hard cap
+      const limit = Math.min(100, Math.max(10, Number(this._decLimit || 10)));
+      const entries = all.slice(0, limit);
       const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      const lines = (v) => String(v ?? '').split(/\.(?=\s+[A-ZÀ-ÖØ-Þ(])|\.(?=\s*$)/).map(s => s.trim()).filter(Boolean);
+      const fmt = (v) => String(v ?? '').trim();
+      const sentHtml = (v) => {
+        const parts = fmt(v).split(/(?<=\.)\s+(?=[A-ZÀ-ÖØ-Þ(0-9])/).map(s => s.trim()).filter(Boolean);
+        if (!parts.length) return '';
+        return parts.map(p => `<div style="margin:2px 0">${esc(p)}</div>`).join('');
+      };
       const reasonHtml = (r) => {
         const reason = r.reason || {};
-        const notes = (reason.notes||[]).flatMap(lines).filter(Boolean).map(n=>`<div style="margin:2px 0">${esc(n)}.</div>`).join('');
-        const rows = (reason.reasons||[]).filter(x => (x.reason||x.label||x.mode)).map(x=>{
-          const txt = lines(x.reason||'').map(t=>`${esc(t)}.`).join('<br>');
-          return `<li><b>${esc(x.label||x.mode||'')}</b>${txt ? `: ${txt}` : ''}</li>`;
-        }).join('');
-        return `${notes}${rows?`<ul style="margin:6px 0 0 18px;padding:0">${rows}</ul>`:''}`;
+        const notes = (reason.notes||[]).map(sentHtml).filter(Boolean).join('');
+        const rows = (reason.reasons||[]).map(x => {
+          const bodyTxt = sentHtml(x.reason || '');
+          const label = fmt(x.label || x.mode || '');
+          if (!bodyTxt && !label) return '';
+          return `<li style="margin:6px 0;line-height:1.45">${label ? `<div><b>${esc(label)}</b></div>` : ''}${bodyTxt ? `<div style="color:var(--secondary-text-color)">${bodyTxt}</div>` : ''}</li>`;
+        }).filter(Boolean).join('');
+        return `${notes ? `<div style="margin-bottom:8px">${notes}</div>` : ''}${rows?`<ul style="margin:4px 0 0 18px;padding:0">${rows}</ul>`:''}`;
       };
       const decisions = entries.length ? entries.map((r,i)=>`
         <details ${i===0?'open':''} style="margin:8px 0;padding:8px;border:1px solid var(--divider-color);border-radius:8px">
           <summary style="cursor:pointer;font-weight:600">${esc(String(r.time||'').replace('T',' ').slice(0,19))} — ${esc(r.summary||'')}</summary>
           <div style="margin-top:8px">${reasonHtml(r) || '-'}</div>
         </details>`).join('') : `<div>${esc(window.goodweTouText ? window.goodweTouText('no_decisions_for_day', this._hass, 'Geen beslissingen opgeslagen voor deze dag.') : 'Geen beslissingen opgeslagen voor deze dag.')}</div>`;
-      const actHtml = acts.length ? `<div style="margin-top:8px"><b>Log (${acts.length})</b><ul style="margin:6px 0 0 18px;padding:0">${acts.map(a=>{
-        const msg = lines(a.reason||a.error||'').join('. ');
-        return `<li>${esc(String(a.time||'').replace('T',' ').slice(0,19))} — ${esc(a.action||'')}${msg?`: ${esc(msg)}.`:''}</li>`;
-      }).join('')}</ul></div>` : '';
-      body.innerHTML = decisions + actHtml;
+
+      const atCap = limit >= 100 && all.length >= 100;
+      const pager = all.length > 10 ? `
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px 0">
+          <span style="color:var(--secondary-text-color);font-size:.85rem">${entries.length}/${Math.min(all.length,100)}</span>
+          ${limit > 10 ? `<button id="dec-less" class="dl-btn" style="width:auto;padding:4px 10px">-10</button>` : ''}
+          ${(all.length > entries.length && limit < 100) ? `<button id="dec-more" class="dl-btn" style="width:auto;padding:4px 10px">${esc(window.goodweTouText?window.goodweTouText('more',this._hass,'More'):'More')} +10</button>` : ''}
+          ${atCap ? `<span style="color:var(--secondary-text-color);font-size:.85rem">${esc(window.goodweTouText?window.goodweTouText('more_log_files',this._hass,'More: check log files on disk'):'More: check log files on disk')}</span>` : ''}
+        </div>` : '';
+
+      const moreBottom = atCap
+        ? `<div style="margin-top:8px;color:var(--secondary-text-color)">${esc(window.goodweTouText?window.goodweTouText('more_log_files',this._hass,'More: check log files on disk'):'More: check log files on disk')}</div>`
+        : (all.length > entries.length
+          ? `<button id="more-decisions" class="dl-btn" style="width:auto;padding:6px 10px;margin-top:8px">${esc(window.goodweTouText?window.goodweTouText('more',this._hass,'More'):'More')} +10</button>`
+          : '');
+
+      body.innerHTML = pager + decisions + moreBottom;
+      const rerender = async (newLimit) => { this._decLimit = Math.min(100, Math.max(10, newLimit)); await this._renderDecisions(from, to); };
+      const moreDecBtn = body.querySelector('#more-decisions');
+      if (moreDecBtn) moreDecBtn.addEventListener('click', () => rerender(limit + 10));
+      const topMore = body.querySelector('#dec-more');
+      if (topMore) topMore.addEventListener('click', () => rerender(limit + 10));
+      const topLess = body.querySelector('#dec-less');
+      if (topLess) topLess.addEventListener('click', () => rerender(limit - 10));
     } catch (e) {
       body.textContent = String(e && e.message || e);
     }

@@ -107,6 +107,8 @@ window.GOODWE_TOU_TEXTS = {
   history: { original: "History", nl: "Geschiedenis", en: "History" },
   invoice: { original: "Invoice", nl: "Factuur", en: "Invoice" },
   close: { original: "Close", nl: "Sluiten", en: "Close" },
+  more: { original: "More", nl: "Meer", en: "More" },
+  more_log_files: { original: "More: check log files on disk", nl: "Meer: bekijk logbestanden op schijf", en: "More: check log files on disk" },
   loading: { original: "Loading...", nl: "Laden...", en: "Loading..." },
   error: { original: "Error", nl: "Fout", en: "Error" },
   save: { original: "Save", nl: "Opslaan", en: "Save" },
