@@ -339,6 +339,12 @@ class GoodweTouOptionsFlow(OptionsFlow):
             return self._options[key]
         return options.get(key, data.get(key, fallback))
 
+    def _first_existing(self, *candidates: str) -> str | None:
+        for eid in candidates:
+            if eid and self.hass.states.get(eid) is not None:
+                return eid
+        return None
+
     def _save(self, user_input: dict[str, Any]) -> ConfigFlowResult:
         self._options.update(user_input)
         merged = dict(self.config_entry.options)
@@ -353,15 +359,18 @@ class GoodweTouOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self._save(user_input)
         d = self._d
+        weather_default = d(CONF_WEATHER_ENTITY, "weather.home")
+        if self.hass.states.get(str(weather_default)) is None:
+            weather_default = self._first_existing(str(weather_default), "weather.home", "weather.openweathermap", "weather.forecast_home") or weather_default
         schema = vol.Schema({
             vol.Optional(CONF_LANGUAGE, default=resolve_language(d(CONF_LANGUAGE, DEFAULT_LANGUAGE))): _language_selector(),
             vol.Optional(CONF_SCAN_INTERVAL, default=d(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): vol.All(int, vol.Range(min=0, max=3600)),
-            vol.Optional(CONF_SOC_ENTITY, default=d(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)): str,
-            vol.Optional(CONF_PV_ENTITY, default=d(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)): str,
-            vol.Optional(CONF_PV_POWER_ENTITY, default=d(CONF_PV_POWER_ENTITY, "sensor.goodwe_pv_power")): str,
-            vol.Optional(CONF_LOAD_ENTITY, default=d(CONF_LOAD_ENTITY, "sensor.p1_meter_active_power")): str,
-            vol.Optional(CONF_P1_POWER_ENTITY, default=d(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)): str,
-            vol.Optional(CONF_WEATHER_ENTITY, default=d(CONF_WEATHER_ENTITY, "weather.home")): str,
+            vol.Optional(CONF_SOC_ENTITY, default=d(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_PV_ENTITY, default=d(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_PV_POWER_ENTITY, default=d(CONF_PV_POWER_ENTITY, "sensor.goodwe_pv_power")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_LOAD_ENTITY, default=d(CONF_LOAD_ENTITY, "sensor.p1_meter_active_power")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_P1_POWER_ENTITY, default=d(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_WEATHER_ENTITY, default=weather_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
             vol.Optional(CONF_INVERTER_COUNT, default=d(CONF_INVERTER_COUNT, DEFAULT_INVERTER_COUNT)): vol.All(int, vol.Range(min=1, max=8)),
             vol.Optional(CONF_INVERTER_RATED_KW, default=d(CONF_INVERTER_RATED_KW, DEFAULT_INVERTER_RATED_KW)): vol.All(vol.Coerce(float), vol.Range(min=1, max=100)),
             vol.Optional(CONF_CALIBRATION_CAP_PERCENT, default=d(CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT)): vol.All(int, vol.Range(min=1, max=100)),
@@ -429,11 +438,15 @@ class GoodweTouOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self._save(user_input)
         d = self._d
+        price_default = str(d(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY))
+        if self.hass.states.get(price_default) is None:
+            price_default = self._first_existing(price_default, "sensor.average_electricity_price", "sensor.akkerv5_electricity_price") or price_default
+        export_price_default = str(d(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY))
         schema = vol.Schema({
             vol.Optional(CONF_SUPPLIER_NAME, default=d(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME)): str,
             vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=PRICE_SOURCE_ENTSOE, label="ENTSO-e / price entity"), selector.SelectOptionDict(value=PRICE_SOURCE_TIBBER, label="Tibber"), selector.SelectOptionDict(value=PRICE_SOURCE_ENERPRICE, label="EnerPrice (nl_day_ahead_prices)")], mode=selector.SelectSelectorMode.DROPDOWN)),
-            vol.Optional(CONF_PRICE_ENTITY, default=d(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY)): str,
-            vol.Optional(CONF_EXPORT_PRICE_ENTITY, default=d(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY)): str,
+            vol.Optional(CONF_PRICE_ENTITY, default=price_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_EXPORT_PRICE_ENTITY, default=export_price_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
             vol.Optional(CONF_IMPORT_FEE_PER_KWH, default=d(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH)): vol.Coerce(float),
             vol.Optional(CONF_EXPORT_FEE_PER_KWH, default=d(CONF_EXPORT_FEE_PER_KWH, DEFAULT_EXPORT_FEE_PER_KWH)): vol.Coerce(float),
             vol.Optional(CONF_SELL_FEE_PER_KWH, default=d(CONF_SELL_FEE_PER_KWH, DEFAULT_SELL_FEE_PER_KWH)): vol.Coerce(float),
