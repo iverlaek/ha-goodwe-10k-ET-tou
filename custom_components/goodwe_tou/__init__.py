@@ -191,6 +191,10 @@ SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
         vol.Optional(CONF_MIN_CELL_VOLTAGE): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=4000)
         ),
+        vol.Optional("scope"): vol.In(["today", "tomorrow", "both"]),
+        vol.Optional("price_reference_date"): cv.string,
+        vol.Optional("temperature_reference_date"): cv.string,
+        vol.Optional("weather_reference_date"): cv.string,
     }
 )
 

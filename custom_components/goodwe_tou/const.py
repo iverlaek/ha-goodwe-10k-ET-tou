@@ -39,6 +39,8 @@ CONF_DISCHARGE_KW: Final = "discharge_kw"
 CONF_STANDBY_KW: Final = "standby_kw"
 CONF_EXPORT_HOURS: Final = "export_hours"
 CONF_EXPORT_MIN_SPREAD: Final = "export_min_spread"
+CONF_LOW_SPREAD_BUFFER_ENABLED: Final = "low_spread_buffer_enabled"
+CONF_LOW_SPREAD_BUFFER_THRESHOLD: Final = "low_spread_buffer_threshold"
 CONF_HIGH_PRICE_THRESHOLD: Final = "high_price_threshold"
 CONF_EXPORT_LIMIT: Final = "export_limit"
 CONF_TARGET_SOC: Final = "target_soc"
@@ -162,8 +164,9 @@ DEFAULT_PRICE_SOURCE: Final = "entsoe"
 PRICE_SOURCE_ENTITY: Final = "entity"  # legacy alias
 PRICE_SOURCE_ENTSOE: Final = "entsoe"
 PRICE_SOURCE_TIBBER: Final = "tibber"
+PRICE_SOURCE_ENERPRICE: Final = "enerprice"
 #: Options allowed for the price source.
-PRICE_SOURCES: Final = (PRICE_SOURCE_ENTSOE, PRICE_SOURCE_TIBBER)
+PRICE_SOURCES: Final = (PRICE_SOURCE_ENTSOE, PRICE_SOURCE_TIBBER, PRICE_SOURCE_ENERPRICE)
 DEFAULT_SOC_ENTITY: Final = "sensor.battery_state_of_charge"
 DEFAULT_PV_ENTITY: Final = "sensor.energy_production_today_remaining"
 #: Nominal battery capacity. The optimizer subtracts min_soc itself, so a
@@ -188,6 +191,8 @@ DEFAULT_BATTERY_COST_PER_KWH: Final = 0.05
 #: purchase price before the battery is allowed to export in the expensive
 #: hours.
 DEFAULT_EXPORT_MIN_SPREAD: Final = 0.20
+DEFAULT_LOW_SPREAD_BUFFER_ENABLED: Final = True
+DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD: Final = 0.05
 DEFAULT_HIGH_PRICE_THRESHOLD: Final = 0.30
 
 #: Fixed (vast) electricity contract price (€/kWh) used for chart coloring.

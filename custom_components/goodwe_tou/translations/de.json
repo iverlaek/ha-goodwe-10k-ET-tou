@@ -1,0 +1,174 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Goodwe Time-of-Use optimiser",
+        "description": "Connect to the GoodWe Wi-Fi/LAN dongle that talks to the inverter.",
+        "data": {
+          "host": "Host",
+          "port": "UDP port",
+          "comm_addr": "Modbus address",
+          "language": "Language",
+          "inverter_type": "Inverter type (for the calibration file, e.g. ET 10K)",
+          "inverter_serial": "Inverter serial number (for the calibration file)",
+          "charge_calibration_mode": "Laden control test",
+          "charge_calibration_window": "Test window HH:MM-HH:MM",
+          "charge_calibration_power_entity": "Batterie power sensor used by the test",
+          "charge_control_kw_per_percent": "Assumed kW per 1% window power",
+          "charge_control_cap_percent": "Usable laden/disladen power (%) (70% on 10 kW = 7 kW)",
+          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)",
+          "p1_power_entity": "P1 meter power sensor (grid Import/Export, W)",
+          "inverter_rated_kw": "Inverter rated power (kW @100%)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the inverter. Check the host, port and that the dongle is online.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This inverter is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "menu_options": {
+          "general": "Allgemein",
+          "taxes": "Taxes (same for all suppliers)",
+          "supplier": "Supplier Preiss & fees"
+        }
+      },
+      "general": {
+        "title": "Allgemein",
+        "data": {
+          "language": "Language",
+          "scan_interval": "Poll interval (seconds, 0 to disable)",
+          "soc_entity": "Batterie state of laden Entität",
+          "pv_entity": "Remaining PV forecast Entität",
+          "pv_power_entity": "PV power Entität (forecast-error tracking)",
+          "load_entity": "House consumption Entität (actual use)",
+          "p1_power_entity": "P1 meter power sensor (grid Import/Export, W)",
+          "weather_entity": "Wetter-Entität (Außentemperatur, humidity, wind)",
+          "inverter_count": "Number of inverters",
+          "inverter_charge_kw": "Max laden power per inverter (kW)",
+          "inverter_discharge_kw": "Max disladen power per inverter (kW)",
+          "battery_count": "Number of batteries",
+          "battery_capacity_kwh": "Kapazität per Batterie (kWh)",
+          "battery_charge_kw": "Max laden power per Batterie (kW)",
+          "battery_discharge_kw": "Max disladen power per Batterie (kW)",
+          "battery_chemistry": "Batterie chemistry",
+          "battery_coupled": "Batterie coupling",
+          "battery_phases": "Number of phases",
+          "capacity_kwh": "Batterie capacity (kWh, legacy)",
+          "power_kw": "Laden/disladen power (kW, legacy)",
+          "charge_kw": "Max laden power (kW, legacy)",
+          "discharge_kw": "Max disladen power (kW, legacy)",
+          "standby_kw": "House standby consumption (kW)",
+          "export_hours": "Max Export duration at full power (Stunden)",
+          "export_min_spread": "Minimum Export spread over the purchase Preis (€/kWh)",
+          "low_spread_buffer_enabled": "Batterie an Tagen mit geringer Preisspanne voll halten (Netzausfall-Puffer)",
+          "low_spread_buffer_threshold": "Schwelle geringe Preisspanne (€/kWh, 0 = aus bei Gleichheit)",
+          "high_price_threshold": "High Preis threshold (€/kWh)",
+          "export_limit": "Grid Export limit (W)",
+          "target_soc": "Target state of laden (%)",
+          "min_soc": "Minimum state of laden (%)",
+          "pv_factor": "PV credit factor (0-1)",
+          "rte": "Batterie round-trip efficiency (0.1-1)",
+          "charge_windows": "Number of laden windows (0-4)",
+          "discharge_windows": "Number of disladen windows (0-4)",
+          "window_power": "Leistung of planned windows (%)",
+          "manual_window": "Fenster for the manual laden/disladen buttons (1-4)",
+          "recheck_minutes": "Re-check interval (Minuten)",
+          "log_size": "Activity log size (entries)",
+          "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
+          "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
+          "profile_days": "Profile window (days)",
+          "profile_load_entity": "House consumption sensor (load profile)",
+          "profile_grid_entity": "Grid power sensor (Import/Export profile)",
+          "profile_grid_invert": "Invert the grid sign (positive = Import)",
+          "profile_temp_entity": "Außentemperatur sensor (profile binning)",
+          "profile_temp_fallback": "Fallback Außentemperatur sensor"
+        }
+      },
+      "taxes": {
+        "title": "Taxes (same for all suppliers)",
+        "data": {
+          "energy_tax_this_year_per_kwh": "Energie tax current (€/kWh, Import)",
+          "energy_tax_next_year_per_kwh": "Energie tax new (€/kWh, Import, from switchover)",
+          "vat_percent": "VAT on energy tax (%)",
+          "net_exporter": "Net Exporter (annual surplus: no energy tax+VAT refund on Exported surplus, 2026 rule)",
+          "saldering_end_date": "Saldering end date (legacy, use switchover date)",
+          "pricing_switchover_date": "Switchover date: use new Preiss/taxes from this date (YYYY-MM-DD)",
+          "post_saldering_export_adjustment_per_kwh": "Post-saldering Export adjustment (€/kWh, when no Export Entität)",
+          "vermindering_eb_per_day_eur": "Energie tax reduction (€/day, excl. VAT, usually negative)",
+          "zonneplan_method": "Zonneplan method 2027 (correct double energy tax for Batterie grid round-trip)"
+        }
+      },
+      "supplier": {
+        "title": "Supplier Preiss & fees",
+        "data": {
+          "supplier_name": "Supplier name (e.g. Tibber)",
+          "price_source": "Preis source for the planner (ENTSO-e/Preis Entität, Tibber, or EnerPreis)",
+          "price_entity": "Preis Entität (quarter-hourly forecast)",
+          "export_price_entity": "Export Preis Entität (optional, quarter-hourly)",
+          "import_fee_per_kwh": "Import fee/surladen (€/kWh, added to Import Preis)",
+          "export_fee_per_kwh": "Export surladen (€/kWh, added to Export Preis)",
+          "sell_fee_per_kwh": "Sell fee (€/kWh, subtracted from Export Preis)",
+          "network_monthly_eur": "Network fixed cost (€/month, reporting)",
+          "supplier_monthly_eur": "Supplier fixed cost (€/month, reporting)",
+          "systembeheer_per_day_eur": "System management cost (€/day, excl. VAT)",
+          "vaste_levering_per_month_eur": "Fixed delivery cost (€/month, excl. VAT)",
+          "import_fee_next_year_per_kwh": "New Import fee/surladen (€/kWh, from switchover)",
+          "export_fee_next_year_per_kwh": "New Export surladen (€/kWh, from switchover)",
+          "sell_fee_next_year_per_kwh": "New sell fee (€/kWh, from switchover)",
+          "network_monthly_next_year_eur": "New network fixed cost (€/month, from switchover)",
+          "supplier_monthly_next_year_eur": "New supplier fixed cost (€/month, from switchover)",
+          "tariff_profile_file": "Tariff profile file (YAML)"
+        }
+      }
+    }
+  },
+  "services": {
+    "set_cheapest_hours": {
+      "name": "Set cheapest Stunden",
+      "description": "Plan the four Time-of-Use windows from the Preis forecast: laden fully in the cheapest Stunden and disladen in the most expensive ones (capped so the Batterie is not drained too early)."
+    },
+    "calculate_cheapest_hours": {
+      "name": "Calculate cheapest Stunden",
+      "description": "Work out the cheapest charging and most expensive discharging Stunden from the Preis forecast and return the plan with the reasoning behind every window, without writing to the inverter."
+    },
+    "set_windows": {
+      "name": "Set windows",
+      "description": "Write an explicit list of Time-of-Use windows to the inverter (start, stop, signed power and days)."
+    },
+    "forecast_soc": {
+      "name": "Prognose state of laden",
+      "description": "Project the Batterie state of laden from now until the end of tomorrow, following the Time-of-Use windows that are currently on the inverter. Returns a list of time/soc points."
+    },
+    "get_activity": {
+      "name": "Get activity log",
+      "description": "Return the log of modifications sent to the inverter, newest first, optionally filtered by window and result."
+    },
+    "run_charge_calibration": {
+      "name": "Run laden control test",
+      "description": "Sweep the window power from 0 to 100%, measure the inverter response, save the curve for this inverter type and serial, and use it for planning."
+    }
+  },
+  "entity": {
+    "number": {
+      "fixed_price_kwh": {
+        "name": "Preis chart color threshold (€/kWh)"
+      },
+      "inverter_rated_kw": {
+        "name": "Inverter rated power (kW @100%)"
+      },
+      "charge_control_cap_percent": {
+        "name": "Usable laden/disladen power (%)"
+      },
+      "export_hours": {
+        "name": "Max Export duration at full power (Stunden/day)"
+      }
+    }
+  }
+}

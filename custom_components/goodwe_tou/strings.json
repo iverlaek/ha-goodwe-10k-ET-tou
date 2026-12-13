@@ -67,6 +67,8 @@
           "standby_kw": "House standby consumption (kW)",
           "export_hours": "Max export duration at full power (hours)",
           "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
+          "low_spread_buffer_enabled": "Keep battery full on low-spread days (grid-outage buffer)",
+          "low_spread_buffer_threshold": "Low-spread threshold (€/kWh, 0 disables when equal)",
           "high_price_threshold": "High price threshold (€/kWh)",
           "export_limit": "Grid export limit (W)",
           "target_soc": "Target state of charge (%)",
@@ -107,7 +109,7 @@
         "title": "Supplier prices & fees",
         "data": {
           "supplier_name": "Supplier name (e.g. Tibber)",
-          "price_source": "Price source for the planner (ENTSO-e or Tibber)",
+          "price_source": "Price source for the planner (ENTSO-e/price entity, Tibber, or EnerPrice)",
           "price_entity": "Price entity (quarter-hourly forecast)",
           "export_price_entity": "Export price entity (optional, quarter-hourly)",
           "import_fee_per_kwh": "Import fee/surcharge (€/kWh, added to import price)",

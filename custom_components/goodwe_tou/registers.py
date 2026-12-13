@@ -36,7 +36,7 @@ class TouWindow:
     @property
     def signed_power(self) -> int:
         """Signed percentage: negative charges, positive discharges, 0 idles."""
-        if self.mode == "charge":
+        if self.mode in ("charge", "compensate"):
             return -abs(self.power)
         if self.mode == "discharge":
             return abs(self.power)
@@ -86,7 +86,7 @@ def decode_time(register: int) -> dt.time:
 def encode_power(mode: str, power: int) -> int:
     """Signed power register: negative charges, positive discharges, 0 idles."""
     power = max(0, min(100, int(power)))
-    if mode == "charge":
+    if mode in ("charge", "compensate"):
         return -power
     if mode == "discharge":
         return power

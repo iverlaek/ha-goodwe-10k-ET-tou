@@ -67,6 +67,8 @@
           "standby_kw": "Standby-verbruik van het huis (kW)",
           "export_hours": "Max. terugleverduur op vol vermogen (uur)",
           "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
+          "low_spread_buffer_enabled": "Batterij vol houden op dagen met weinig prijsverschil (buffer bij netuitval)",
+          "low_spread_buffer_threshold": "Drempel klein prijsverschil (€/kWh, 0 = uit bij gelijk aan minimum)",
           "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
           "export_limit": "Terugleverlimiet (W)",
           "target_soc": "Doel-laadstatus (%)",
@@ -107,7 +109,7 @@
         "title": "Leverancier prijzen & kosten",
         "data": {
           "supplier_name": "Leverancier naam (bijv. Tibber)",
-          "price_source": "Prijsbron voor de planner (ENTSO-e of Tibber)",
+          "price_source": "Prijsbron voor de planner (ENTSO-e/prijssensor, Tibber of EnerPrice)",
           "price_entity": "Prijsentiteit (kwartierverwachting)",
           "export_price_entity": "Exportprijs-entiteit (optioneel, per kwartier)",
           "import_fee_per_kwh": "Inkoopopslag (€/kWh, opgeteld bij importprijs)",

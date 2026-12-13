@@ -1651,6 +1651,294 @@ def build_plan(
     )
 
 
+
+def build_slot_match_plan(
+    prices: Sequence[PriceSlot],
+    now: dt.datetime,
+    *,
+    soc: float,
+    capacity_kwh: float = DEFAULT_CAPACITY_KWH,
+    charge_power_kw: float = DEFAULT_CHARGE_KW,
+    discharge_power_kw: float = DEFAULT_DISCHARGE_KW,
+    target_soc: float = DEFAULT_TARGET_SOC,
+    min_soc: float = DEFAULT_MIN_SOC,
+    load_profile: Sequence[float] | Mapping[str, Any] | None = None,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
+    standby_kw: float = DEFAULT_STANDBY_KW,
+    rte: float = DEFAULT_RTE,
+    battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
+    export_min_spread: float = DEFAULT_EXPORT_MIN_SPREAD,
+    max_windows: int = 8,
+    charge_windows: int = 2,
+    discharge_windows: int = 2,
+    power_percent: int = 100,
+    pv_credit_kwh: float = 0.0,
+    export_hours: float | None = None,
+    high_price_threshold: float = 0.30,
+    low_spread_buffer_enabled: bool = True,
+    low_spread_buffer_threshold: float = 0.05,
+    slot_minutes: int = SLOT_MINUTES,
+    lang: str = DEFAULT_LANGUAGE,
+    end: dt.datetime | None = None,
+) -> Plan:
+    """Draft greedy slot matcher (pure). Units kWh/15min.
+
+    Goal: avoid grid import at expensive times. Charge in cheapest slots just
+    enough to cover load in expensive/deficit slots, respecting SOC.
+    """
+    if not prices:
+        return Plan(notes=[translate(lang, "plan.no_prices")], lang=lang)
+    future = [slot for slot in prices if slot.time >= now and (end is None or slot.time < end)]
+    if not future:
+        return Plan(notes=[translate(lang, "plan.no_future_prices")], lang=lang)
+
+    slot_hours = slot_minutes / 60.0
+    max_charge = max(0.0, float(charge_power_kw)) * slot_hours
+    max_discharge = max(0.0, float(discharge_power_kw)) * slot_hours
+    cap = max(0.0, float(capacity_kwh))
+    soc = min(100.0, max(0.0, float(soc)))
+    min_soc = min(100.0, max(0.0, float(min_soc)))
+    target_soc = min(100.0, max(min_soc, float(target_soc)))
+    rte = min(1.0, max(0.01, float(rte)))
+    soc_kwh = cap * soc / 100.0
+    min_kwh = cap * min_soc / 100.0
+    target_kwh = cap * target_soc / 100.0
+
+    temp_profile = load_profile if isinstance(load_profile, Mapping) else None
+    profile = None if temp_profile is not None else ([max(0.0, float(v)) for v in load_profile] if load_profile else None)
+
+    def _load_kwh_for_slot(t: dt.datetime) -> float:
+        resolved = _resolve_profile(temp_profile, t) if temp_profile is not None else profile
+        end_t = t + dt.timedelta(minutes=slot_minutes)
+        if resolved is not None:
+            return max(0.0, _profile_load_kwh(resolved, t, end_t, slot_minutes=slot_minutes, fallback_kw=standby_kw))
+        return max(0.0, float(standby_kw)) * slot_hours
+
+    loads = []
+    for slot in future:
+        load = _load_kwh_for_slot(slot.time)
+        pv = float(pv_profile.get(slot.time, 0.0) or 0.0) if pv_profile else 0.0
+        loads.append(max(0.0, load - pv))
+
+    buy = [float(slot.price) + max(0.0, float(battery_cost_per_kwh)) for slot in future]
+    sell = [float(slot.export_price if slot.export_price is not None else slot.price) for slot in future]
+
+    actions = ["off"] * len(future)
+    powers = [0] * len(future)
+    comp: list[str] = []
+    charge_kwh_by_slot = [0.0] * len(future)
+
+    spread = (max(buy) - min(buy)) if buy else 0.0
+    low_spread = bool(low_spread_buffer_enabled) and spread <= float(low_spread_buffer_threshold)
+    if low_spread:
+        # Low price spread: keep battery full as grid-outage buffer; no arbitrage.
+        buffer_target_soc = max(float(target_soc), 80.0)
+        buffer_target_kwh = cap * min(100.0, buffer_target_soc) / 100.0
+        need_kwh = max(0.0, buffer_target_kwh - soc_kwh)
+        median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
+        cheap_slots = [i for i in range(len(future)) if buy[i] <= median_buy]
+        order = sorted(cheap_slots, key=lambda i: buy[i]) or sorted(range(len(future)), key=lambda i: buy[i])
+        for ci in order:
+            if need_kwh <= 0.001:
+                break
+            room = max(0.0, max_charge - loads[ci])
+            take = min(need_kwh, room * rte)
+            if take <= 0.001:
+                continue
+            charge_kwh_by_slot[ci] += take / rte
+            need_kwh -= take
+        for i in range(len(future)):
+            if charge_kwh_by_slot[i] > 0.001:
+                actions[i] = "compensate"
+                powers[i] = 100 if charge_power_kw > 0 else 0
+        slot_schedule = [{"time": sl.time.isoformat(), "mode": actions[i], "power": int(powers[i])} for i, sl in enumerate(future)]
+        windows: list[TouWindow] = []
+        reasons: list[PlanReason] = []
+        i = 0
+        while i < len(future):
+            mode = actions[i]; power = powers[i]
+            j = i
+            while j + 1 < len(future) and actions[j+1] == mode and powers[j+1] == power and future[j+1].time == future[j].time + dt.timedelta(minutes=slot_minutes) and future[j+1].time.date() == future[i].time.date():
+                j += 1
+            if mode != "off" and power > 0:
+                start_t = future[i].time
+                stop_t = future[j].time + dt.timedelta(minutes=slot_minutes)
+                stop_time = stop_t.time().replace(tzinfo=None)
+                if stop_time == dt.time(0,0):
+                    stop_time = dt.time(23,59)
+                windows.append(TouWindow(start=start_t.time().replace(tzinfo=None), stop=stop_time, mode=mode, power=max(1,min(100,int(power))), days=mask_to_days(day_bit(start_t))))
+                reasons.append(PlanReason(len(windows), mode, f"compensation charge 100% {start_t.strftime('%H:%M')}-{stop_time.strftime('%H:%M')} | low spread {spread:.3f}€/kWh: keep battery full"))
+            i = j + 1
+        notes = [f"Low spread ({spread:.3f}€/kWh <= {float(low_spread_buffer_threshold):.3f}): keep battery >=80% as buffer; no arbitrage."]
+        return Plan(windows=windows, reasons=reasons, notes=notes, lang=lang, export_min_spread=export_min_spread, slot_schedule=slot_schedule)
+
+    # Deficits: cover house load in expensive slots so battery/grid avoids high buy price.
+    # Use median price as split: protect above-median slots; always respect min_soc.
+    median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
+    protect_price = min(median_buy, float(high_price_threshold) + max(0.0, float(battery_cost_per_kwh)))
+    protect_price = median_buy  # protect expensive half
+    sim_soc = soc_kwh
+    deficits: list[tuple[int, float]] = []
+    for i in range(len(future)):
+        can_discharge = max(0.0, min(max_discharge, sim_soc - min_kwh))
+        # in cheap slots, don't spend battery; keep it for expensive slots
+        if buy[i] <= protect_price and sim_soc <= target_kwh:
+            served = 0.0
+        else:
+            served = min(loads[i], can_discharge)
+        sim_soc -= served
+        unmet = max(0.0, loads[i] - served) if buy[i] > protect_price else 0.0
+        # also deficit if below min_soc hard
+        hard_unmet = max(0.0, loads[i] - min(loads[i], can_discharge))
+        need = max(unmet, hard_unmet if sim_soc < min_kwh else 0.0)
+        if need > 0.001:
+            deficits.append((i, need))
+
+    deliverable = [max(0.0, max_charge - loads[i]) * rte for i in range(len(future))]
+    deficits_sorted = sorted(deficits, key=lambda x: (buy[x[0]], loads[x[0]]), reverse=True)
+    cheap = sorted(range(len(future)), key=lambda i: buy[i])
+    planned_charge_delivered = 0.0
+
+    for di, req_kwh in deficits_sorted:
+        req = req_kwh
+        for pass_after in (False, True):
+            for ci in cheap:
+                if req <= 0.001:
+                    break
+                if ci == di or deliverable[ci] <= 0.001:
+                    continue
+                is_after = future[ci].time > future[di].time
+                if (not pass_after and is_after) or (pass_after and not is_after):
+                    continue
+                headroom = max(0.0, target_kwh - (soc_kwh + planned_charge_delivered))
+                take = min(req, deliverable[ci], headroom)
+                if take <= 0.001:
+                    continue
+                charge_kwh_by_slot[ci] += take / rte
+                deliverable[ci] -= take
+                planned_charge_delivered += take
+                req -= take
+                comp.append(f"{future[ci].time.strftime('%H:%M')}->{future[di].time.strftime('%H:%M')} {take:.2f}kWh")
+
+    # Precharge: before expensive block, fill buffer in earliest cheap slots (not just absolute cheapest).
+    median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
+    cheap_threshold = min(median_buy, (min(buy) + 0.30 * ((max(buy)-min(buy)) if buy else 0.0)))
+    cheap_block = [i for i in range(len(future)) if buy[i] <= cheap_threshold]
+    buffer_target_kwh = cap * min(100.0, max(float(target_soc), 80.0)) / 100.0
+    need_buf = max(0.0, buffer_target_kwh - (soc_kwh + planned_charge_delivered))
+    precharge_order = cheap_block if cheap_block else cheap
+    for ci in precharge_order:
+        if need_buf <= 0.001:
+            break
+        if deliverable[ci] <= 0.001:
+            continue
+        take = min(need_buf, deliverable[ci], max(0.0, buffer_target_kwh - (soc_kwh + planned_charge_delivered)))
+        if take <= 0.001:
+            continue
+        charge_kwh_by_slot[ci] += take / rte
+        deliverable[ci] -= take
+        planned_charge_delivered += take
+        need_buf -= take
+        comp.append(f"{future[ci].time.strftime('%H:%M')}->buffer {take:.2f}kWh")
+
+    # Repair pass: keep SOC above min through horizon (add cheap charge before dips).
+    def _simulate_end_soc():
+        soc_sim = soc_kwh
+        for k in range(len(future)):
+            # charge
+            if charge_kwh_by_slot[k] > 0.001:
+                soc_sim = min(cap, soc_sim + charge_kwh_by_slot[k] * rte)
+            # serve load from battery in expensive slots / always when available
+            can = max(0.0, min(max_discharge, soc_sim - min_kwh))
+            soc_sim -= min(loads[k], can)
+        return soc_sim
+
+    for _ in range(30):
+        soc_sim = soc_kwh
+        deficit_at = None
+        for k in range(len(future)):
+            if charge_kwh_by_slot[k] > 0.001:
+                soc_sim = min(cap, soc_sim + charge_kwh_by_slot[k] * rte)
+            can = max(0.0, min(max_discharge, soc_sim - min_kwh))
+            served = min(loads[k], can)
+            soc_sim -= served
+            if soc_sim < min_kwh + 0.01:
+                deficit_at = k
+                break
+        if deficit_at is None:
+            break
+        # add cheapest slot before deficit_at
+        best = None
+        for ci in cheap:
+            if ci > deficit_at or deliverable[ci] <= 0.001 or charge_kwh_by_slot[ci] > 0.001:
+                continue
+            best = ci
+            break
+        if best is None:
+            break
+        take = min(deliverable[best], max_charge)
+        charge_kwh_by_slot[best] += take / rte
+        deliverable[best] -= take
+        planned_charge_delivered += take
+        comp.append(f"{future[best].time.strftime('%H:%M')}->buffer {take:.2f}kWh")
+
+    for i in range(len(future)):
+        if charge_kwh_by_slot[i] > 0.001:
+            actions[i] = "compensate"
+            powers[i] = 100 if charge_power_kw > 0 else 0
+
+    # No forced discharge/export in draft: let ECO/self-consumption cover expensive hours.
+    # (Discharge mode can export; avoid draining battery.)
+    min_buy = min(buy) if buy else 0.0
+    _export_disabled = True
+    if not _export_disabled:
+        for i in sorted(range(len(future)), key=lambda x: sell[x], reverse=True):
+            if actions[i] == "charge":
+                continue
+            if sell[i] < (min_buy + float(export_min_spread)):
+                continue
+            room = max(0.0, max_discharge - loads[i])
+            if room <= 0:
+                continue
+            actions[i] = "discharge"
+            powers[i] = 100 if discharge_power_kw > 0 else 0
+
+    slot_schedule = [{"time": sl.time.isoformat(), "mode": actions[i], "power": int(powers[i])} for i, sl in enumerate(future)]
+    windows: list[TouWindow] = []
+    reasons: list[PlanReason] = []
+    i = 0
+    while i < len(future):
+        mode = actions[i]; power = powers[i]
+        j = i
+        while j + 1 < len(future) and actions[j+1] == mode and powers[j+1] == power and future[j+1].time == future[j].time + dt.timedelta(minutes=slot_minutes) and future[j+1].time.date() == future[i].time.date():
+            j += 1
+        if mode != "off" and power > 0:
+            start_t = future[i].time
+            stop_t = future[j].time + dt.timedelta(minutes=slot_minutes)
+            stop_time = stop_t.time().replace(tzinfo=None)
+            if stop_time == dt.time(0, 0):
+                stop_time = dt.time(23, 59)
+            win_comps = []
+            for c in comp:
+                try:
+                    c_start = c.split('->',1)[0]
+                    hh,mm = c_start.split(':')
+                    ct = start_t.replace(hour=int(hh), minute=int(mm), second=0, microsecond=0)
+                    if start_t <= ct <= future[j].time:
+                        win_comps.append(c)
+                except Exception:
+                    pass
+            extra = (" | comp: " + ", ".join(win_comps[:6])) if (mode == 'charge' and win_comps) else ""
+            windows.append(TouWindow(start=start_t.time().replace(tzinfo=None), stop=stop_time, mode=mode, power=max(1,min(100,int(power))), days=mask_to_days(day_bit(start_t))))
+            label = 'compensate' if mode == 'compensate' else mode
+            reasons.append(PlanReason(len(windows), mode, f"{('compensation charge' if mode=='compensate' else ('compensation discharge' if mode=='discharge' else label))} {power}% {start_t.strftime('%H:%M')}-{stop_time.strftime('%H:%M')}{extra}"))
+        i = j + 1
+
+    notes = [f"Slot-match draft: {sum(1 for a in actions if a in ('charge','compensate'))} compensation-charge slots, {sum(1 for a in actions if a=='discharge')} discharge slots. deficits={len(deficits)}"]
+    if comp:
+        notes.append("Compensation: " + ", ".join(comp[:30]))
+    return Plan(windows=windows, reasons=reasons, notes=notes, lang=lang, export_min_spread=export_min_spread, slot_schedule=slot_schedule)
+
 def plan_windows(
     prices: Sequence[PriceSlot],
     now: dt.datetime,

@@ -219,6 +219,7 @@ from .const import (
     MAX_PROFILE_DAYS,
     MIN_PROFILE_DAYS,
     PRICE_SOURCE_TIBBER,
+    PRICE_SOURCE_ENERPRICE,
     WINDOWS,
     WORK_MODE_REGISTER,
 )
@@ -251,6 +252,7 @@ from .optimizer import (
     Plan,
     PlanReason,
     build_plan,
+    build_slot_match_plan,
     forecast_soc,
     horizon_end,
     plan_registers,
@@ -2767,7 +2769,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             now = dt.datetime.now(dt.UTC).astimezone()
             today = now.date()
             # prices
-            price_entity = self._option(CONF_PRICE_ENTITY, "sensor.average_electricity_price")
+            price_entity = self._resolve_price_entity(str(self._option(CONF_PRICE_ENTITY, "sensor.average_electricity_price")))
             st = self.hass.states.get(str(price_entity))
             prices = (st.attributes.get("prices") if st else None) or []
             slots = []
@@ -3476,7 +3478,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _state(self, entity_id: str) -> State | None:
         return self.hass.states.get(entity_id) if entity_id else None
 
+    def _resolve_price_entity(self, entity_id: str) -> str:
+        if self._state(entity_id) is not None:
+            return entity_id
+        for st in self.hass.states.async_all("sensor"):
+            attrs = st.attributes or {}
+            if attrs.get("prices") or attrs.get("raw_today") or attrs.get("prices_today"):
+                eid = str(st.entity_id)
+                if "price" in eid or "tibber" in eid or "enerprice" in eid or "nordpool" in eid:
+                    return eid
+        return entity_id
+
     def _price_slots(self, entity_id: str) -> list:
+        entity_id = self._resolve_price_entity(entity_id)
         state = self._state(entity_id)
         if state is None:
             raise HomeAssistantError(
@@ -3500,6 +3514,25 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._t("error.price_entity_no_forecast", entity=entity_id)
             )
         return self._apply_export_prices(slots)
+
+    def _with_tomorrow_estimate(self, slots: list) -> list:
+        """If tomorrow prices are missing, clone today's prices as estimate."""
+        if not slots:
+            return slots
+        now = dt.datetime.now(dt.UTC).astimezone()
+        today = now.date()
+        tomorrow = today + dt.timedelta(days=1)
+        has_tomorrow = any(getattr(s.time, "date", lambda: None)() == tomorrow for s in slots)
+        if has_tomorrow:
+            return slots
+        today_slots = [s for s in slots if getattr(s.time, "date", lambda: None)() == today]
+        if not today_slots:
+            return slots
+        est = list(slots)
+        for s in today_slots:
+            t = s.time + dt.timedelta(days=1)
+            est.append(type(s)(time=t, price=s.price, export_price=getattr(s, "export_price", None)))
+        return est
 
     def _pricing_switchover_date(self) -> dt.date | None:
         raw = str(self._option(CONF_PRICING_SWITCHOVER_DATE, "") or "").strip() or str(
@@ -3623,6 +3656,78 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(self._t("error.tibber_no_values"))
         return self._apply_export_prices(slots)
 
+    def _apply_reference_price_slots(self, slots: list, ref_slots: list) -> list:
+        """Replace today/tomorrow price slots with reference-day slots shifted to those days."""
+        if not ref_slots:
+            return slots
+        from .optimizer import PriceSlot
+        now = dt.datetime.now(dt.UTC).astimezone()
+        tomorrow = (now + dt.timedelta(days=1)).date()
+        today = now.date()
+        ref_day = ref_slots[0].time.astimezone(now.tzinfo).date()
+        out = [s for s in slots if s.time.astimezone(now.tzinfo).date() not in (today, tomorrow)]
+        for target_day in (today, tomorrow):
+            for s in ref_slots:
+                t = s.time.astimezone(now.tzinfo)
+                shifted = t if ref_day == target_day else t.replace(year=target_day.year, month=target_day.month, day=target_day.day)
+                out.append(PriceSlot(shifted, float(s.price), float(s.export_price if s.export_price is not None else s.price)))
+        out.sort(key=lambda x: x.time)
+        return out
+
+    def _price_slots_for_reference_date(self, entity_id: str, date_str: str) -> list:
+        """Build price slots from recorder history for a reference date."""
+        try:
+            day = dt.date.fromisoformat(str(date_str)[:10])
+        except Exception:
+            return []
+        start = dt.datetime.combine(day, dt.time.min).astimezone()
+        end = start + dt.timedelta(days=1)
+
+        def _load(ent):
+            try:
+                from homeassistant.components.recorder.history import state_changes_during_period
+                states = state_changes_during_period(self.hass, start, end, ent, no_attributes=True).get(ent.lower(), [])
+            except Exception:
+                return []
+            raw = []
+            for st in states:
+                try:
+                    v = float(st.state)
+                except Exception:
+                    continue
+                when = st.last_changed
+                if when is None:
+                    continue
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=dt.UTC)
+                when = when.astimezone()
+                when = when.replace(minute=(when.minute // 15) * 15, second=0, microsecond=0)
+                raw.append({"time": when.isoformat(), "price": v})
+            if not raw:
+                return []
+            dedup = {}
+            for r in raw:
+                dedup[r["time"]] = r
+            raw = list(dedup.values())
+            from .optimizer import slots_from_prices
+            return slots_from_prices(raw)
+
+        candidates = [entity_id]
+        for st in self.hass.states.async_all("sensor"):
+            eid = st.entity_id
+            if eid in candidates:
+                continue
+            if "price" in eid or "nordpool" in eid or "tibber" in eid or "entsoe" in eid:
+                candidates.append(eid)
+        best = []
+        for ent in candidates:
+            slots = _load(ent)
+            if len(slots) > len(best):
+                best = slots
+            if len(best) >= 80:
+                return best
+        return best
+
     def _price_slots_for(self, overrides: Mapping[str, Any]) -> list:
         """The forecast slots for the configured price source.
 
@@ -3637,11 +3742,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         if source == PRICE_SOURCE_TIBBER:
             try:
-                return self._tibber_slots()
+                slots = self._tibber_slots()
             except HomeAssistantError:
                 # Tibber missing/empty still leaves the ENTSO-e price entity usable.
-                return self._price_slots(entity)
-        return self._price_slots(entity)
+                slots = self._price_slots(entity)
+        else:
+            slots = self._price_slots(entity)
+        slots = self._with_tomorrow_estimate(slots)
+        ref_slots = overrides.get("_price_slots_override")
+        if ref_slots:
+            slots = self._apply_reference_price_slots(slots, list(ref_slots))
+        return slots
 
     async def _async_refresh_tibber_prices(self) -> None:
         """Fetch prices on demand if the Tibber coordinator is still empty.
@@ -3769,9 +3880,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hour=0, minute=0, second=0, microsecond=0
         )
         limit = horizon_end(now)
+        scope = str((overrides or {}).get("scope") or "all").lower()
+        plan_start = now
+        if scope == "tomorrow":
+            plan_start = tomorrow_start
+        elif scope == "today":
+            limit = min(limit, tomorrow_start - dt.timedelta(microseconds=1))
 
         def build(window_slots, moment, current_soc, end):
-            return build_plan(
+            return build_slot_match_plan(
                 window_slots,
                 moment,
                 soc=current_soc,
@@ -3780,18 +3897,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 discharge_power_kw=discharge_kw,
                 target_soc=target_soc,
                 min_soc=min_soc,
-                pv_credit_kwh=pv_credit_kwh,
+                load_profile=load_profile,
                 pv_profile=pv_profile,
                 standby_kw=standby_kw,
-                load_profile=load_profile,
-                export_hours=None if export_hours is None else float(export_hours),
-                export_min_spread=export_min_spread,
-                high_price_threshold=float(setting("high_price_threshold", 0.30)),
                 rte=rte,
                 battery_cost_per_kwh=battery_cost_per_kwh,
+                export_min_spread=export_min_spread,
+                pv_credit_kwh=pv_credit_kwh,
+                export_hours=None if export_hours is None else float(export_hours),
+                high_price_threshold=float(setting("high_price_threshold", 0.30)),
+                low_spread_buffer_enabled=bool(setting("low_spread_buffer_enabled", True)),
+                low_spread_buffer_threshold=float(setting("low_spread_buffer_threshold", 0.05)),
                 charge_windows=charge_windows,
                 discharge_windows=discharge_windows,
                 power_percent=window_power,
+                slot_minutes=15,
                 lang=self.language,
                 end=end,
             )
@@ -4194,7 +4314,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if weather:
             try:
                 fc = weather.attributes.get("forecast") or []
-                today = dt.datetime.now(dt.UTC).astimezone().date()
+                now = dt.datetime.now(dt.UTC).astimezone()
+                today = now.date()
+                tomorrow = today + dt.timedelta(days=1)
+                by_day = {}
                 for f in fc:
                     dtv = f.get("datetime")
                     if dtv is None:
@@ -4204,8 +4327,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     except ValueError:
                         continue
                     fd = fd.astimezone().date() if fd.tzinfo else fd.date()
-                    if fd == today:
-                        temp = f.get("temperature")
+                    if fd in (today, tomorrow) and f.get("temperature") is not None:
+                        by_day.setdefault(fd, []).append(float(f["temperature"]))
+                # For planning/reporting prefer tomorrow forecast (the period being optimized), then today.
+                for day in (tomorrow, today):
+                    vals = by_day.get(day) or []
+                    if vals:
+                        temp = sum(vals) / len(vals)
                         break
             except Exception:
                 pass
@@ -4302,6 +4430,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         user can review and adjust the plan before applying it.
         """
         await self._async_refresh_tibber_prices()
+        overrides = dict(overrides or {})
+        ref = overrides.get("price_reference_date")
+        if ref:
+            entity = overrides.get(CONF_PRICE_ENTITY) or self._option(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY)
+            entity = self._resolve_price_entity(entity)
+            ref_slots = await self.hass.async_add_executor_job(self._price_slots_for_reference_date, entity, str(ref))
+            if ref_slots:
+                overrides["_price_slots_override"] = ref_slots
         plan = self._plan_cheapest_hours(overrides)
         try:
             await self._async_save_plan_history(plan, overrides)
@@ -4795,12 +4931,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Auto-replan skipped: %s", err)
             return None
 
-        # ABC 15-min execution: A=prev, B=current, C=next, D=off. Always send.
-        if has_schedule:
-            abc = self._abc_windows_from_schedule(now)
-            if abc is not None:
-                plan.windows = abc[:4]
-
+        # Keep full plan for UI; rolling selects next windows for inverter.
         target = self._rolling_windows_for_inverter(plan.windows, now)
         if not has_schedule and self._same_windows(current, target):
             self._remember_plan(plan)

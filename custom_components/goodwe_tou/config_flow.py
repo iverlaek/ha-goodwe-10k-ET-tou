@@ -41,6 +41,8 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_MIN_SPREAD,
+    CONF_LOW_SPREAD_BUFFER_ENABLED,
+    CONF_LOW_SPREAD_BUFFER_THRESHOLD,
     CONF_HIGH_PRICE_THRESHOLD,
     CONF_GRID_LIMIT_KW,
     CONF_HOST,
@@ -128,6 +130,8 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
+    DEFAULT_LOW_SPREAD_BUFFER_ENABLED,
+    DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD,
     DEFAULT_HIGH_PRICE_THRESHOLD,
     DEFAULT_GRID_LIMIT_KW,
     DEFAULT_HOST,
@@ -204,6 +208,7 @@ from .const import (
     PRICE_SOURCE_ENTITY,
     PRICE_SOURCE_ENTSOE,
     PRICE_SOURCE_TIBBER,
+    PRICE_SOURCE_ENERPRICE,
     RECHECK_CHOICES,
     WORK_MODE_REGISTER,
 )
@@ -376,6 +381,8 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_STANDBY_KW, default=d(CONF_STANDBY_KW, DEFAULT_STANDBY_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=50)),
             vol.Optional(CONF_EXPORT_HOURS, default=d(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
             vol.Optional(CONF_EXPORT_MIN_SPREAD, default=d(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_LOW_SPREAD_BUFFER_ENABLED, default=d(CONF_LOW_SPREAD_BUFFER_ENABLED, DEFAULT_LOW_SPREAD_BUFFER_ENABLED)): bool,
+            vol.Optional(CONF_LOW_SPREAD_BUFFER_THRESHOLD, default=d(CONF_LOW_SPREAD_BUFFER_THRESHOLD, DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
             vol.Optional(CONF_HIGH_PRICE_THRESHOLD, default=d(CONF_HIGH_PRICE_THRESHOLD, DEFAULT_HIGH_PRICE_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
             vol.Optional(CONF_EXPORT_LIMIT, default=d(CONF_EXPORT_LIMIT, DEFAULT_EXPORT_LIMIT)): vol.All(int, vol.Range(min=0, max=50000)),
             vol.Optional(CONF_TARGET_SOC, default=d(CONF_TARGET_SOC, DEFAULT_TARGET_SOC)): vol.All(int, vol.Range(min=0, max=100)),
@@ -424,7 +431,7 @@ class GoodweTouOptionsFlow(OptionsFlow):
         d = self._d
         schema = vol.Schema({
             vol.Optional(CONF_SUPPLIER_NAME, default=d(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME)): str,
-            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=PRICE_SOURCE_ENTSOE, label="ENTSO-e / price entity"), selector.SelectOptionDict(value=PRICE_SOURCE_TIBBER, label="Tibber")], mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=PRICE_SOURCE_ENTSOE, label="ENTSO-e / price entity"), selector.SelectOptionDict(value=PRICE_SOURCE_TIBBER, label="Tibber"), selector.SelectOptionDict(value=PRICE_SOURCE_ENERPRICE, label="EnerPrice (nl_day_ahead_prices)")], mode=selector.SelectSelectorMode.DROPDOWN)),
             vol.Optional(CONF_PRICE_ENTITY, default=d(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY)): str,
             vol.Optional(CONF_EXPORT_PRICE_ENTITY, default=d(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY)): str,
             vol.Optional(CONF_IMPORT_FEE_PER_KWH, default=d(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH)): vol.Coerce(float),

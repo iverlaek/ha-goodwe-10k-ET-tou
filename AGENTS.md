@@ -8,3 +8,7 @@
 - When touching tax/pricing calculations again: wire automatic periodic CSV export (15-min rows) into coordinator using supplier dir `/config/www/<Supplier>/verbruiksgegevens_YYYY-MM.csv`; currently only naming/lookup/helpers exist, no periodic writer. Confirm P1 field mapping before enabling.
 - 2027 Zonneplan-methode is modeled as simple on/off price adjustment (`zonneplan_method`); real correction is supplier settlement based on battery-in/out vs smart meter volumes. Revisit if we get real per-slot battery/grid-origin data.
 - Invoice CSV format: keep `#` metadata header + semicolon column header; loader skips `#` lines.
+
+## Versies / HA update (les)
+- Houd `custom_components/goodwe_tou/manifest.json` versie gelijk aan de GitHub release/tag die je uitrolt. Bij release: bump manifest versie, commit, tag (`vX.Y.Z`) en push — dan klopt HA/HACS update-check (lokaal = github = geïnstalleerde addon).
+- Na handmatige deploy op HA: manifest op HA moet dezelfde versie bevatten als de bedoelde release; anders meldt HA “update beschikbaar/ouder”.
