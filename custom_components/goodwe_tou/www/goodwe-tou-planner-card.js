@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.89";
+const CARD_VERSION = "3.0.90";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -3242,7 +3242,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       (s) => s.entity_id?.startsWith("sensor.") && s.entity_id?.endsWith("_plan") && s.attributes?.fixed_price !== undefined
     );
     const fixedPriceRaw = Number(_planState?.attributes?.fixed_price);
-    const colorThreshold = (Number.isFinite(fixedPriceRaw) ? fixedPriceRaw : 0.50); // EUR/kWh: below = blue/orange, above = orange/red
+    const colorThreshold = (Number.isFinite(fixedPriceRaw) && fixedPriceRaw > 0 ? fixedPriceRaw : 0.50); // EUR/kWh: below = blue/orange, above = orange/red
     for (const slot of visible) {
       const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
       const bar = document.createElement("div");
