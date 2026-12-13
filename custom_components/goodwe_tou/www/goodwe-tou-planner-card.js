@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.88";
+const CARD_VERSION = "3.0.89";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2366,6 +2366,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     let estimatedPrices = false;
     // Tomorrow: if no prices yet, use today's prices as estimate.
     const todayStart = startOfDay(now);
+    const isTomorrow = dayStart.toDateString() === addDays(todayStart, 1).toDateString();
+    const isToday = dayStart.toDateString() === todayStart.toDateString();
     if (isTomorrow && Array.isArray(this._manualTomorrowPriceSlots) && this._manualTomorrowPriceSlots.length) {
       slots = this._manualTomorrowPriceSlots.map((s) => { const t = new Date(dayStart); t.setHours(s.t.getHours(), s.t.getMinutes(), 0, 0); return { ...s, t }; });
       estimatedPrices = true;
@@ -2385,13 +2387,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     let loadArr = (prof?.attributes?.load) || [];
     let impArr = (prof?.attributes?.import) || loadArr;
     let expArr = (prof?.attributes?.export) || [];
-    const isTomorrow = dayStart.toDateString() === addDays(startOfDay(now), 1).toDateString();
     if (isTomorrow && Array.isArray(this._manualTomorrowLoadKw) && this._manualTomorrowLoadKw.length === 96) {
       loadArr = this._manualTomorrowLoadKw.map(v => Math.max(0, Number(v)||0) * 0.25); // kWh per 15 min
       impArr = loadArr;
       expArr = Array(96).fill(0);
     }
-    const isToday = dayStart.toDateString() === startOfDay(now).toDateString();
     const planKey = isToday ? "today" : "tomorrow";
     const segs = (this._plans && this._plans[planKey] && this._plans[planKey].segs) || this._segs || [];
     const dayKey = isToday ? this._todayIdx : (this._todayIdx + 1) % 7;
