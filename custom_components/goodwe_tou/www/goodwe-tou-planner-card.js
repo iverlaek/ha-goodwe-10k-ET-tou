@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.91";
+const CARD_VERSION = "3.0.131";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -123,6 +123,7 @@ const LANGS = {
     todayColumn: "Vandaag",
     tomorrowColumn: "Morgen",
     predicted: "voorspelde prijzen",
+    tomorrowPricesEstimated: "Nog geen actuele morgenprijzen bekend; uitgegaan wordt van ongeveer dezelfde prijzen als vandaag.",
     hint: "sleep een balk om de tijd te wijzigen; vensters mogen elkaar niet overlappen.",
     charge: "laden",
     discharge: "ontladen",
@@ -259,6 +260,7 @@ const LANGS = {
     todayColumn: "Today",
     tomorrowColumn: "Tomorrow",
     predicted: "predicted prices",
+    tomorrowPricesEstimated: "No actual tomorrow prices known yet; assuming prices will be about the same as today.",
     hint: "drag a bar to change the time; windows may not overlap.",
     charge: "charge",
     discharge: "discharge",
@@ -1028,28 +1030,29 @@ class GoodweTouPlannerCard extends HTMLElement {
                 <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input id="tomorrow_same_date" type="checkbox"> Allemaal dezelfde datum</label>
               </div>
               <div style="display:grid;grid-template-columns:170px 130px 28px auto;gap:8px;align-items:center;max-width:760px">
-                <label style="font-size:12px">Prijzen datum</label>
-                <input id="tomorrow_price_date" type="text" placeholder="dd/mm/yyyy" inputmode="numeric" style="padding:4px;width:130px">
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="Prijzen datum"><ha-icon icon="mdi:currency-eur" style="--mdc-icon-size:18px"></ha-icon><span>Prijzen</span></label>
+                <input id="tomorrow_price_date" type="text" placeholder="dd/mm/yyyy" readonly style="padding:4px;width:130px;background:transparent">
                 <input id="tomorrow_price_date_picker" type="date" title="Kies datum" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
-                <button class="addbtn" id="tomorrow_apply_price" type="button" style="justify-self:start">${this._t("applyBtn") || "Toepassen"}</button>
+                <button class="addbtn" id="tomorrow_apply_price" type="button" style="display:none">${this._t("applyBtn") || "Toepassen"}</button>
               </div>
               <div style="display:grid;grid-template-columns:170px 130px 28px auto auto;gap:8px;align-items:center;max-width:940px">
-                <label style="font-size:12px">Verbruik/temp datum</label>
-                <input id="tomorrow_temp_date" type="text" placeholder="dd/mm/yyyy" inputmode="numeric" style="padding:4px;width:130px">
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="Verbruik/temperatuur datum"><ha-icon icon="mdi:transmission-tower" style="--mdc-icon-size:18px"></ha-icon><span>Verbruik/temp</span></label>
+                <input id="tomorrow_temp_date" type="text" placeholder="dd/mm/yyyy" readonly style="padding:4px;width:130px;background:transparent">
                 <input id="tomorrow_temp_date_picker" type="date" title="Kies datum" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
-                <button class="addbtn" id="tomorrow_apply_usage" type="button" style="justify-self:start">${this._t("applyBtn") || "Toepassen"}</button>
+                <input id="tomorrow_temp_target" type="number" step="0.1" placeholder="Doel °C" style="padding:4px;width:90px" title="Gewenste temperatuur (°C) om een vergelijkbare dag te zoeken">
                 <button class="addbtn" id="tomorrow_load_same_temp" type="button" style="justify-self:start">Laad willekeurige dag met gelijke temp</button>
+                <button class="addbtn" id="tomorrow_apply_usage" type="button" style="display:none">${this._t("applyBtn") || "Toepassen"}</button>
               </div>
               <div style="display:grid;grid-template-columns:170px 130px 28px auto;gap:8px;align-items:center;max-width:760px">
-                <label style="font-size:12px">Weer/PV datum</label>
-                <input id="tomorrow_weather_date" type="text" placeholder="dd/mm/yyyy" inputmode="numeric" style="padding:4px;width:130px">
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="PV-opbrengst datum"><ha-icon icon="mdi:solar-power" style="--mdc-icon-size:18px"></ha-icon><span>PV-opbrengst</span></label>
+                <input id="tomorrow_weather_date" type="text" placeholder="dd/mm/yyyy" readonly style="padding:4px;width:130px;background:transparent">
                 <input id="tomorrow_weather_date_picker" type="date" title="Kies datum" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
-                <button class="addbtn" id="tomorrow_apply_weather" type="button" style="justify-self:start">${this._t("applyBtn") || "Toepassen"}</button>
+                <button class="addbtn" id="tomorrow_apply_weather" type="button" style="display:none">${this._t("applyBtn") || "Toepassen"}</button>
               </div>
 
               <div style="font-size:12px;font-weight:600;opacity:.8;margin-top:8px;border-top:1px solid var(--divider-color,#444);padding-top:8px">Actueel / verwacht</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <button class="addbtn" id="tomorrow_optimize_shown" type="button">Optimaliseer met getoond schema</button>
+                <button class="addbtn" id="tomorrow_optimize_shown" type="button" style="display:none">Optimaliseer met getoond schema</button>
                 <button class="addbtn" id="tomorrow_optimize" type="button">Optimaliseer met actuele/verwachte waarden (reset)</button>
               </div>
               <div class="apply-status" id="applyStatusTomorrow" role="status" aria-live="polite"></div>
@@ -1058,8 +1061,8 @@ class GoodweTouPlannerCard extends HTMLElement {
             ${key === "today" ? `
         <div class="actions">
           <button id="read" type="button">${this._t("read")}</button>
-          <button id="calc" type="button">${this._t("calc")}</button>
-          <button id="apply" type="button">${this._t("apply")}</button>
+          <button id="calc" type="button" style="display:none">${this._t("calc")}</button>
+          <button id="apply" type="button" style="display:none">${this._t("apply")}</button>
           <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>${this._t('moreInfo') || 'More info about planning decisions'}</button>
           <button id="apply_opt" type="button">${this._t("showScheme") || this._t("applyOpt")}</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
@@ -1079,11 +1082,12 @@ class GoodweTouPlannerCard extends HTMLElement {
               <div class="cost" id="currentCost"></div>
             </div>
             <div class="col">
-              <h5>${this._t("optimizedSchedule")}</h5>
+              <h5 id="optSchedTitle">${this._t("optimizedSchedule")}</h5>
               <div class="sched" id="optSched"></div>
               <div class="cost" id="optCost"></div>
             </div>
           </div>
+          <div class="basis" id="calcBasisDates"></div>
           <div class="basis">${this._t("costBasis")}</div>
           <label class="reason" id="reasonRow" title="${escapeHtml(this._t("reasonTitle"))}">
             ${this._t("reason")}
@@ -1204,7 +1208,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._copyTomorrowToToday()
     );
 
-    const showStatus = (msg, ok=true) => { this._setApplyStatus(msg); const targets = [this.shadowRoot?.querySelector('#applyStatusTomorrow'), this.shadowRoot?.querySelector('#applyStatus')].filter(Boolean); for (const st of targets) { st.style.display='block'; st.style.padding='8px'; st.style.background= ok ? '#2a6f3a' : '#8a3a2a'; st.style.color='#fff'; st.style.borderRadius='6px'; st.textContent = msg; } };
+    const showStatus = (msg, ok=true) => { this._setApplyStatus(msg); const targets = [this.shadowRoot?.querySelector('#applyStatusTomorrow'), this.shadowRoot?.querySelector('#applyStatus')].filter(Boolean); for (const st of targets) { st.style.display='block'; st.style.padding='8px'; st.style.background= ok ? 'var(--secondary-background-color, rgba(128,128,128,0.15))' : '#8a3a2a'; st.style.color= ok ? 'var(--primary-text-color)' : '#fff'; st.style.borderRadius='6px'; st.textContent = msg; } };
     const userLocale = () => (this._hass?.locale?.language || this._hass?.language || 'nl-NL');
     const fmtDateInput = (iso) => { if(!iso) return ''; const d=new Date(iso+'T00:00:00'); if(Number.isNaN(d.getTime())) return iso; return new Intl.DateTimeFormat(userLocale(), {day:'2-digit',month:'2-digit',year:'numeric'}).format(d); };
     const parseDateInput = (v) => {
@@ -1216,8 +1220,24 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     const markBtn = (id, on) => { const b=root.querySelector(`#${id}`); if(!b) return; b.style.background = on ? '#2a6f3a' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#2a6f3a' : ''; };
     const setBtnAvailable = (id, ok, msg='Geen data beschikbaar voor deze datum') => { const b=root.querySelector(`#${id}`); if(!b) return; b.disabled=!ok; b.style.opacity = ok ? '' : '0.5'; b.style.cursor = ok ? '' : 'not-allowed'; b.title = ok ? '' : msg; if(!ok){ b.style.background=''; b.style.color=''; b.style.borderColor=''; } };
+    const _tomorrowPriceSlotsFromState = (entityId) => {
+      const st = this._state ? this._state(entityId) : null;
+      const attrs = (st && st.attributes) || {};
+      const raw = attrs.raw_tomorrow || attrs.tomorrow || attrs.prices_tomorrow || [];
+      const out = [];
+      for (const r of (Array.isArray(raw) ? raw : [])) {
+        const t = new Date(r.start || r.time || r.from || r.datetime || 0);
+        const v = Number(r.value ?? r.price ?? r.rate);
+        if (Number.isNaN(t.getTime()) || !Number.isFinite(v)) continue;
+        const q = new Date(t); q.setMinutes(Math.floor(q.getMinutes()/15)*15,0,0); q.setMilliseconds(0);
+        out.push({t:q, price:v, exportPrice:v});
+      }
+      return out;
+    };
     const hasHistoryData = async (entityId, isoDate) => {
       try {
+        const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
+        if (isoDate === tomorrowIso && _tomorrowPriceSlotsFromState(entityId).length > 0) return true;
         const start = new Date(isoDate+'T00:00:00');
         const end = new Date(isoDate+'T23:59:59');
         const url = `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(entityId)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
@@ -1229,8 +1249,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       const start = new Date(isoDate+'T00:00:00');
       const end = new Date(isoDate+'T23:59:59');
       const url = `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(entityId)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response=1&no_attributes=1`;
-      const res = await this._hass.callApi('GET', url);
-      const rows = Array.isArray(res) && Array.isArray(res[0]) ? res[0] : [];
+      let rows = [];
+      try {
+        const res = await this._hass.callApi('GET', url);
+        rows = Array.isArray(res) && Array.isArray(res[0]) ? res[0] : [];
+      } catch (_e) { rows = []; }
       const byQuarter = new Map();
       for (const r of rows) {
         const t = new Date(r.last_changed || r.last_updated || r.lu || r.lc || 0);
@@ -1241,6 +1264,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
       // Fill to full day (today may be partial)
       let slots = [...byQuarter.values()].sort((a,b)=>a.t-b.t).map(x=>({t:x.t, price:x.price, exportPrice:x.price}));
+      if (!slots.length) {
+        const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
+        if (isoDate === tomorrowIso) slots = _tomorrowPriceSlotsFromState(entityId);
+      }
       if (slots.length) {
         const full = [];
         let last = slots[0].price;
@@ -1262,18 +1289,35 @@ class GoodweTouPlannerCard extends HTMLElement {
     };
 
     try {
-      // defaults: use today when prices/data for today are available
+      // defaults: when tomorrow prices are known, show tomorrow date for price/weather.
       const todayIso = new Date().toISOString().slice(0,10);
-      const defaultIso = todayIso;
+      const tomorrowIsoStr = addDays(new Date(), 1).toISOString().slice(0,10);
+      const planState = this._state(this._entity("sensor", "plan"));
+      const priceState = this._state(this._priceEntity || 'sensor.average_electricity_price');
+      const hasList = (o, k) => !!(o && Array.isArray(o[k]) && o[k].length > 0);
+      const anyTomorrow = Object.values((this._hass && this._hass.states) || {}).some((s) => {
+        const a = s && s.attributes; if (!a) return false;
+        if (hasList(a, 'raw_tomorrow')) return true;
+        if (hasList(a, 'tomorrow') && a.tomorrow.length >= 12) return true;
+        return false;
+      });
+      const hasTomorrowPrices = anyTomorrow
+        || hasList(planState && planState.attributes, 'prices_tomorrow')
+        || hasList(priceState && priceState.attributes, 'raw_tomorrow')
+        || hasList(priceState && priceState.attributes, 'tomorrow')
+        || (this._priceSlots || []).some((s) => s && s.t && startOfDay(s.t).getTime() === startOfDay(addDays(new Date(), 1)).getTime());
+      const priceDefaultIso = hasTomorrowPrices ? tomorrowIsoStr : todayIso;
+      const weatherDefaultIso = tomorrowIsoStr;
+      const usageDefaultIso = todayIso; // consumption stays on today
       const priceEl = root.querySelector("#tomorrow_price_date");
       const tempEl = root.querySelector("#tomorrow_temp_date");
       const weatherEl = root.querySelector("#tomorrow_weather_date");
       const pricePick = root.querySelector("#tomorrow_price_date_picker");
       const tempPick = root.querySelector("#tomorrow_temp_date_picker");
       const weatherPick = root.querySelector("#tomorrow_weather_date_picker");
-      if (priceEl && !priceEl.value) { const d = this._tomorrowPriceDate || defaultIso; priceEl.value = fmtDateInput(d); if(pricePick) pricePick.value=d; }
-      if (tempEl && !tempEl.value) { const d = this._tomorrowTempDate || defaultIso; tempEl.value = fmtDateInput(d); if(tempPick) tempPick.value=d; }
-      if (weatherEl && !weatherEl.value) { const d = this._tomorrowWeatherDate || defaultIso; weatherEl.value = fmtDateInput(d); if(weatherPick) weatherPick.value=d; }
+      if (priceEl && !priceEl.value) { const d = this._tomorrowPriceDate || priceDefaultIso; priceEl.value = fmtDateInput(d); if(pricePick) pricePick.value=d; }
+      if (tempEl && !tempEl.value) { const d = this._tomorrowTempDate || usageDefaultIso; tempEl.value = fmtDateInput(d); if(tempPick) tempPick.value=d; }
+      if (weatherEl && !weatherEl.value) { const d = this._tomorrowWeatherDate || weatherDefaultIso; weatherEl.value = fmtDateInput(d); if(weatherPick) weatherPick.value=d; }
       // default: colorless / not pending
       ['tomorrow_apply_price','tomorrow_apply_usage','tomorrow_apply_weather','tomorrow_optimize','tomorrow_optimize_manual'].forEach(id=>{ markBtn(id,false); setBtnAvailable(id,true); });
     } catch (_e) { console.warn('tomorrow defaults failed', _e); }
@@ -1293,9 +1337,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         markBtn(aid,true); setBtnAvailable(aid,true);
       }
     };
-    const wireDatePicker = (textId, pickerId, applyId, entityForCheck) => {
+    const wireDatePicker = (textId, pickerId, applyId, entityForCheck, maxDateIso=null) => {
       const t=root.querySelector(`#${textId}`); const p=root.querySelector(`#${pickerId}`);
-      if (p) { const today=new Date().toISOString().slice(0,10); p.max=today; p.min='2024-01-01'; }
+      if (p) { const today=new Date().toISOString().slice(0,10); p.max=maxDateIso || today; p.min='2024-01-01'; }
       const onChanged = async () => {
         try {
           const iso = parseDateInput(t?.value || '');
@@ -1304,19 +1348,26 @@ class GoodweTouPlannerCard extends HTMLElement {
           markBtn(applyId, true);
           syncSameDate(textId);
           if (entityForCheck) {
-            const ok = await hasHistoryData(entityForCheck, iso);
-            setBtnAvailable(applyId, ok, 'Geen data beschikbaar voor deze datum');
-            if (!ok) { markBtn(applyId,false); showStatus('Geen data beschikbaar voor deze datum', false); }
+            const todayIso = new Date().toISOString().slice(0,10);
+            if (iso > todayIso) {
+              setBtnAvailable(applyId, true);
+            } else {
+              const ok = await hasHistoryData(entityForCheck, iso);
+              setBtnAvailable(applyId, ok, 'Geen data beschikbaar voor deze datum');
+              if (!ok) { markBtn(applyId,false); showStatus('Geen data beschikbaar voor deze datum', false); }
+            }
           }
         } catch (e) { console.warn('date check failed', e); setBtnAvailable(applyId, true); markBtn(applyId, true); }
       };
+      const triggerApply = async () => { await onChanged(); const b=root.querySelector('#'+applyId); if(b && !b.disabled) b.click(); };
       if (t) t.addEventListener("input", () => { markBtn(applyId, true); setBtnAvailable(applyId, true); });
-      if (t) t.addEventListener("change", onChanged);
-      if (p) p.addEventListener("change", async () => { if(t && p.value){ t.value = fmtDateInput(p.value); await onChanged(); const b=root.querySelector('#'+applyId); if(b && !b.disabled) b.click(); } });
+      if (t) t.addEventListener("change", triggerApply);
+      if (p) p.addEventListener("change", async () => { if(t && p.value){ t.value = fmtDateInput(p.value); } await triggerApply(); });
     };
-    wireDatePicker('tomorrow_price_date','tomorrow_price_date_picker','tomorrow_apply_price', this._priceEntity || 'sensor.average_electricity_price');
+    const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
+    wireDatePicker('tomorrow_price_date','tomorrow_price_date_picker','tomorrow_apply_price', this._priceEntity || 'sensor.average_electricity_price', tomorrowIso);
     wireDatePicker('tomorrow_temp_date','tomorrow_temp_date_picker','tomorrow_apply_usage', `sensor.${this._prefix}_verbruiksprofiel`);
-    wireDatePicker('tomorrow_weather_date','tomorrow_weather_date_picker','tomorrow_apply_weather', 'weather.forecast_home');
+    wireDatePicker('tomorrow_weather_date','tomorrow_weather_date_picker','tomorrow_apply_weather', this._pvPowerEntity(), tomorrowIso);
 
     root.querySelector("#tomorrow_apply_price")?.addEventListener("click", async () => {
       const raw = root.querySelector("#tomorrow_price_date")?.value || '';
@@ -1338,6 +1389,8 @@ class GoodweTouPlannerCard extends HTMLElement {
           showStatus('Prijzen toegepast: auto (vandaagprijzen als morgen ontbreekt)');
         }
         markApplied('tomorrow_apply_price');
+        this._ensureManualForTomorrowEdit();
+        this._calc('tomorrow');
       } catch (e) { this._showError(e); }
     });
     root.querySelector("#tomorrow_apply_usage")?.addEventListener("click", async () => {
@@ -1357,9 +1410,45 @@ class GoodweTouPlannerCard extends HTMLElement {
           useIso = best.day; copiedFrom = best;
         }
         if (useIso) {
-          const loadEntity = this._config?.load_entity || this._config?.consumption_entity || `sensor.${this._prefix}_house_consumption`;
+          const loadEntity = (() => {
+            const cfg = this._config?.load_entity || this._config?.consumption_entity;
+            if (cfg && this._state(cfg)) return cfg;
+            const pref = `sensor.${this._prefix}_house_consumption`;
+            if (this._state(pref)) return pref;
+            for (const id of ['sensor.house_consumption', 'sensor.home_consumption', 'sensor.p1_meter_active_power']) {
+              if (this._state(id)) return id;
+            }
+            return cfg || pref;
+          })();
           const loadDay = async (dayIso) => {
-            const rows = await this._hass.callApi('GET', `history/period/${new Date(dayIso+'T00:00:00').toISOString()}?filter_entity_id=${encodeURIComponent(loadEntity)}&end_time=${encodeURIComponent(new Date(dayIso+'T23:59:59').toISOString())}&minimal_response&no_attributes`);
+            const start = new Date(dayIso+'T00:00:00');
+            const end = new Date(dayIso+'T23:59:59');
+            // Prefer long-term hourly statistics; split each hour into 4x15-min slots.
+            try {
+              const stat = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: start.toISOString(), end_time: end.toISOString(), statistic_ids: [loadEntity], period: 'hour', types: ['mean','change'] });
+              const rows = (stat && stat[loadEntity]) || [];
+              if (rows.length) {
+                const st = this._state(loadEntity);
+                const unit = String((st && st.attributes && st.attributes.unit_of_measurement) || '').toLowerCase();
+                const isWh = unit === 'w' || unit === 'wh';
+                const buckets = Array(96).fill(null);
+                for (const r of rows) {
+                  const ts = typeof r.start === 'number' ? (r.start > 1e12 ? r.start : r.start * 1000) : r.start;
+                  const t = new Date(ts);
+                  if (Number.isNaN(t.getTime())) continue;
+                  const hour = t.getHours();
+                  let kw = null;
+                  if (Number.isFinite(Number(r.mean))) { kw = Number(r.mean); if (isWh) kw = kw / 1000; }
+                  else if (Number.isFinite(Number(r.change))) { kw = Number(r.change); if (isWh) kw = kw / 1000; } // kWh per hour == kW
+                  if (!Number.isFinite(kw)) continue;
+                  kw = Math.max(0, kw);
+                  for (let q = 0; q < 4; q++) { const idx = hour * 4 + q; if (idx >= 0 && idx < 96) buckets[idx] = kw; }
+                }
+                if (buckets.some((v) => v !== null)) return buckets.map((v) => (v == null ? 0 : v));
+              }
+            } catch (_e) { /* fall back to state history */ }
+            // Fallback: short-term state history, bucketed to 15-min averages.
+            const rows = await this._hass.callApi('GET', `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(loadEntity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`);
             const arr = Array.isArray(rows) && Array.isArray(rows[0]) ? rows[0] : [];
             const buckets = Array(96).fill(0); const counts = Array(96).fill(0);
             for (const r of arr) { const t=new Date(r.last_changed||r.last_updated||0); const v=Number(r.state); if(Number.isNaN(t.getTime())||!Number.isFinite(v)) continue; const idx=Math.min(95, Math.floor((t.getHours()*60+t.getMinutes())/15)); buckets[idx]+=Math.max(0,v); counts[idx]+=1; }
@@ -1377,6 +1466,8 @@ class GoodweTouPlannerCard extends HTMLElement {
             if (copiedFrom) showStatus(`Geschatte verbruiksgegevens gekopieerd van ${fmtDateInput(useIso)} (gem. ${copiedFrom.mean.toFixed(1)}°C, doel ${this._getTomorrowForecastTemp()?.toFixed?.(1) ?? '?'}°C)`);
             else showStatus(`Verbruik/temp toegepast: ${fmtDateInput(iso)} (${loadEntity})`);
             markApplied('tomorrow_apply_usage');
+            this._ensureManualForTomorrowEdit();
+            this._calc('tomorrow');
             return;
           }
           this._manualTomorrowLoadKw = null;
@@ -1388,11 +1479,13 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._tomorrowTempDate = null;
         showStatus('Verbruik/temp toegepast: auto (gelijke temperatuur)');
         markApplied('tomorrow_apply_usage');
+        this._ensureManualForTomorrowEdit();
+        this._calc('tomorrow');
       } catch (e) { this._showError(e); }
     });
     root.querySelector("#tomorrow_apply_weather")?.addEventListener("click", async () => {
       const raw = root.querySelector("#tomorrow_weather_date")?.value || '';
-      showStatus('⏳ Weer/PV-gegevens ophalen...');
+      showStatus('⏳ PV-opbrengst referentiedatum bepalen...');
       const iso = parseDateInput(raw); if (raw && !iso) { showStatus("Ongeldige datum (gebruik dd/mm/yyyy)", false); return; }
       try {
         const todayIso = new Date().toISOString().slice(0,10);
@@ -1407,9 +1500,11 @@ class GoodweTouPlannerCard extends HTMLElement {
         }
         this._tomorrowWeatherDate = useIso;
         if (useIso) { root.querySelector('#tomorrow_weather_date').value = fmtDateInput(useIso); const pEl=root.querySelector('#tomorrow_weather_date_picker'); if(pEl) pEl.value=useIso; }
-        if (copiedFrom) showStatus(`Geschatte weer/PV-gegevens gekopieerd van ${fmtDateInput(useIso)} (gem. ${copiedFrom.mean.toFixed(1)}°C, doel ${this._getTomorrowForecastTemp()?.toFixed?.(1) ?? '?'}°C)`);
-        else showStatus(`Weer/PV toegepast: ${useIso ? fmtDateInput(useIso) : 'auto'}`);
+        if (copiedFrom) showStatus(`PV-opbrengst referentie: ${fmtDateInput(useIso)} (dag met gelijke temp, gem. ${copiedFrom.mean.toFixed(1)}°C, doel ${this._getTomorrowForecastTemp()?.toFixed?.(1) ?? '?'}°C)`);
+        else showStatus(`PV-opbrengst datum toegepast: ${useIso ? fmtDateInput(useIso) : 'auto'}`);
         markApplied('tomorrow_apply_weather');
+        this._ensureManualForTomorrowEdit();
+        this._calc('tomorrow');
       } catch (e) { this._showError(e); }
     });
     root.querySelector("#tomorrow_load_same_temp")?.addEventListener("click", async () => {
@@ -1434,17 +1529,16 @@ class GoodweTouPlannerCard extends HTMLElement {
       try {
         // reset to actual/expected values
         const todayIso = new Date().toISOString().slice(0,10);
-        this._tomorrowPriceDate = null;
-        this._tomorrowTempDate = null;
-        this._tomorrowWeatherDate = null;
+        const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
+        this._tomorrowPriceDate = tomorrowIso;
+        this._tomorrowTempDate = todayIso;
+        this._tomorrowWeatherDate = tomorrowIso;
         this._manualTomorrowPriceSlots = null;
         this._manualTomorrowPriceDate = null;
         this._manualTomorrowLoadKw = null;
-        const set = (id, iso) => { const el=root.querySelector(id); if(el) el.value = fmtDateInput(iso); };
-        set('#tomorrow_price_date', todayIso); set('#tomorrow_temp_date', todayIso); set('#tomorrow_weather_date', todayIso);
-        const p1=root.querySelector('#tomorrow_price_date_picker'); if(p1) p1.value=todayIso;
-        const p2=root.querySelector('#tomorrow_temp_date_picker'); if(p2) p2.value=todayIso;
-        const p3=root.querySelector('#tomorrow_weather_date_picker'); if(p3) p3.value=todayIso;
+        const same = root.querySelector('#tomorrow_same_date'); if (same) same.checked = false;
+        const set = (id, iso) => { const el=root.querySelector(id); if(el) el.value = fmtDateInput(iso); const p=root.querySelector(id+'_picker'); if(p) p.value=iso; };
+        set('#tomorrow_price_date', tomorrowIso); set('#tomorrow_temp_date', todayIso); set('#tomorrow_weather_date', tomorrowIso);
         ['tomorrow_apply_price','tomorrow_apply_usage','tomorrow_apply_weather'].forEach(id=>markBtn(id,false));
         this._renderCostChips(); this._renderPrices(); this._renderBoth();
         this._setApplyStatus("Actuele/verwachte waarden hersteld (reset). Optimalisatie gestart...");
@@ -2199,9 +2293,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
   }
 
-  async _loadExpectedSoc() {
+  async _loadExpectedSoc(force = false) {
     const at = Date.now();
-    if (this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
+    if (!force && this._forecastSocAt && at - this._forecastSocAt < 5 * 60 * 1000) return;
     this._forecastSocAt = at;
     try {
       const planState = this._state(this._entity("sensor", "plan"));
@@ -2227,6 +2321,21 @@ class GoodweTouPlannerCard extends HTMLElement {
         wins = pw.concat(tw);
       }
       if (wins.length) data.windows = wins;
+      let loadProfile = (Array.isArray(this._manualTomorrowLoadKw) && this._manualTomorrowLoadKw.length === 96)
+        ? this._manualTomorrowLoadKw.map((v) => Number(v) || 0)
+        : null;
+      if (!loadProfile) {
+        const prof = this._state(this._config.profile_entity || `sensor.${this._prefix}_verbruiksprofiel`);
+        const arr = prof && prof.attributes && prof.attributes.load;
+        if (Array.isArray(arr) && arr.length === 96) loadProfile = arr.map((v) => Number(v) || 0);
+      }
+      if (loadProfile) data.load_profile = loadProfile;
+      if (!this._manualTomorrowLoadKw) {
+        const loadRef = this._tomorrowTempDate || (() => { const v=this.shadowRoot?.querySelector('#tomorrow_temp_date')?.value?.trim()||''; const m=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if(!m) return null; const a=+m[1],b=+m[2],y=m[3]; const dd=a>12?a:(b>12?b:a); const mm=a>12?b:(b>12?a:b); return `${y}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; })() || this._tomorrowPriceDate || null;
+        if (loadRef) data.load_reference_date = loadRef;
+      }
+      const pvRef = this._tomorrowWeatherDate || (() => { const v=this.shadowRoot?.querySelector('#tomorrow_weather_date')?.value?.trim()||''; const m=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if(!m) return null; const a=+m[1],b=+m[2],y=m[3]; const dd=a>12?a:(b>12?b:a); const mm=a>12?b:(b>12?a:b); return `${y}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; })();
+      if (pvRef) data.pv_reference_date = pvRef;
       const response = await this._callServiceWithResponse(
         "goodwe_tou",
         "forecast_soc",
@@ -3176,14 +3285,24 @@ class GoodweTouPlannerCard extends HTMLElement {
     plot.innerHTML = "";
     axis.innerHTML = "";
     if (socAxis) socAxis.innerHTML = "";
+    const planState = Object.values(this._hass?.states || {}).find(
+      (s) => s.entity_id?.startsWith("sensor.") && s.entity_id?.endsWith("_plan") && s.attributes?.planner_manual_mode !== undefined
+    );
+    const manualMode = String((planState && planState.attributes && planState.attributes.planner_manual_mode) || "auto");
+    const isManualAdjustMode = manualMode === "permanent" || manualMode === "until_tomorrow";
+    const grayTomorrow = isTomorrow && estimatedTomorrowPrices && !isManualAdjustMode;
+
     const refNote = [];
-    if (estimatedTomorrowPrices) refNote.push("prijzen: vandaag (schatting)");
+    const usedTodayPrices = estimatedTomorrowPrices && !(Array.isArray(this._manualTomorrowPriceSlots) && this._manualTomorrowPriceSlots.length);
+    if (usedTodayPrices) refNote.push(this._t("tomorrowPricesEstimated"));
+    else if (estimatedTomorrowPrices) refNote.push(this._t("predicted"));
     if (this._tomorrowPriceDate) refNote.push(`prijzen-ref: ${this._tomorrowPriceDate}`);
     if (this._tomorrowTempDate) refNote.push(`verbruik/temp-ref: ${this._tomorrowTempDate}`);
-    if (this._tomorrowWeatherDate) refNote.push(`weer/PV-ref: ${this._tomorrowWeatherDate}`);
+    if (this._tomorrowWeatherDate) refNote.push(`PV-ref: ${this._tomorrowWeatherDate}`);
     if (refNote.length) {
       const note = document.createElement("div");
-      note.style.cssText = "position:absolute;top:4px;right:8px;font-size:11px;color:var(--secondary-text-color);background:rgba(0,0,0,0.25);padding:2px 6px;border-radius:4px;z-index:5;";
+      note.style.cssText = "position:absolute;top:4px;right:8px;max-width:min(520px,calc(100% - 16px));font-size:11px;line-height:1.35;color:var(--secondary-text-color);background:rgba(0,0,0,0.35);padding:4px 8px;border-radius:4px;z-index:5;pointer-events:none;";
+      if (usedTodayPrices) { note.style.color = "var(--primary-text-color)"; note.style.background = "rgba(90,90,90,0.45)"; note.style.border = "1px solid rgba(160,160,160,0.35)"; }
       note.textContent = refNote.join(" | ");
       plot.appendChild(note);
     }
@@ -3238,6 +3357,75 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
     }
 
+    // PV yield area (kWh per 15 min) for the displayed day/reference.
+    const dayIso = `${dayStart.getFullYear()}-${String(dayStart.getMonth()+1).padStart(2,'0')}-${String(dayStart.getDate()).padStart(2,'0')}`;
+    const pvRefIso = isTomorrow ? (this._tomorrowWeatherDate || null) : dayIso;
+    if (pvRefIso) {
+      const pvVals = (this._pvDayCache || {})[pvRefIso];
+      if (pvVals && pvVals.length === 96) {
+        const pvMax = Math.max(0.01, ...pvVals);
+        const W = 1000, H = 100;
+        const xForMin = (m) => (m / DAY_MINUTES) * W;
+        let d = `M 0 ${H}`;
+        let area = `M 0 ${H}`;
+        for (let i=0;i<96;i++) {
+          const m0 = i*15, m1 = m0+15;
+          const y = H - (Math.max(0, pvVals[i]) / pvMax) * 90;
+          const x0 = xForMin(m0), x1 = xForMin(m1);
+          area += ` L ${x0.toFixed(2)} ${y.toFixed(2)} L ${x1.toFixed(2)} ${y.toFixed(2)}`;
+          d += ` L ${x0.toFixed(2)} ${y.toFixed(2)} L ${x1.toFixed(2)} ${y.toFixed(2)}`;
+        }
+        area += ` L ${W} ${H} Z`;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;';
+        const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+        path.setAttribute('d', area);
+        path.setAttribute('fill', 'rgba(255, 193, 7, 0.22)');
+        path.setAttribute('stroke', 'rgba(255, 193, 7, 0.85)');
+        path.setAttribute('stroke-width', '1');
+        svg.appendChild(path);
+        plot.appendChild(svg);
+        const lbl = document.createElement('div');
+        lbl.style.cssText = 'position:absolute;top:4px;left:8px;font-size:10px;color:#f5c84c;background:rgba(0,0,0,0.25);padding:2px 6px;border-radius:4px;z-index:5;pointer-events:none;';
+        lbl.textContent = `PV ${pvRefIso.slice(8,10)}.${pvRefIso.slice(5,7)} (max ${pvMax.toFixed(2)} kWh/15m)`;
+        plot.appendChild(lbl);
+      } else if (!this._pvDayCache || !this._pvDayCache['loading_'+pvRefIso]) {
+        void this._loadPvDay(pvRefIso);
+      }
+    } else if (isTomorrow) {
+      const forecast = this._tomorrowPvForecastSlots(dayStart);
+      if (forecast && forecast.length === 96) {
+        const pvMax = Math.max(0.01, ...forecast);
+        const W = 1000, H = 100;
+        const xForMin = (m) => (m / DAY_MINUTES) * W;
+        let area = `M 0 ${H}`;
+        for (let i=0;i<96;i++) {
+          const m0 = i*15, m1 = m0+15;
+          const y = H - (Math.max(0, forecast[i]) / pvMax) * 90;
+          const x0 = xForMin(m0), x1 = xForMin(m1);
+          area += ` L ${x0.toFixed(2)} ${y.toFixed(2)} L ${x1.toFixed(2)} ${y.toFixed(2)}`;
+        }
+        area += ` L ${W} ${H} Z`;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;';
+        const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+        path.setAttribute('d', area);
+        path.setAttribute('fill', 'rgba(255, 193, 7, 0.18)');
+        path.setAttribute('stroke', 'rgba(255, 193, 7, 0.75)');
+        path.setAttribute('stroke-width', '1');
+        svg.appendChild(path);
+        plot.appendChild(svg);
+        const lbl = document.createElement('div');
+        lbl.style.cssText = 'position:absolute;top:4px;left:8px;font-size:10px;color:#f5c84c;background:rgba(0,0,0,0.25);padding:2px 6px;border-radius:4px;z-index:5;pointer-events:none;';
+        lbl.textContent = `PV forecast${this._tomorrowPvForecastIsEstimate ? ' (schatting)' : ''} (max ${pvMax.toFixed(2)} kWh/15m)`;
+        plot.appendChild(lbl);
+      }
+    }
+
     const _planState = Object.values(this._hass?.states || {}).find(
       (s) => s.entity_id?.startsWith("sensor.") && s.entity_id?.endsWith("_plan") && s.attributes?.fixed_price !== undefined
     );
@@ -3250,14 +3438,18 @@ class GoodweTouPlannerCard extends HTMLElement {
       bar.style.left = `${(minutes / DAY_MINUTES) * 100}%`;
       bar.style.width = `${Math.max(0.2, (this._slot / DAY_MINUTES) * 100)}%`;
       bar.style.height = `${Math.max(1, yPct(slot.price))}%`;
-      if (slot.price < colorThreshold) {
+      if (grayTomorrow) {
+        const t = Math.min(1, Math.max(0, (slot.price - axisLow) / Math.max(range, 0.01)));
+        bar.style.background = `hsl(0, 0%, ${58 - t * 22}%)`; // no real tomorrow prices yet
+        bar.style.opacity = "0.85";
+      } else if (slot.price < colorThreshold) {
         const t = Math.min(1, Math.max(0, (colorThreshold - slot.price) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`; // blue/orange (cheap)
       } else {
         const t = Math.min(1, Math.max(0, (slot.price - colorThreshold) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
       }
-      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}`;
+      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${grayTomorrow ? " (schatting)" : ""}`;
       plot.appendChild(bar);
     }
 
@@ -3275,6 +3467,148 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._priceGeom = { visible, axisLow, axisHigh, range };
     if (this._priceHoverPos) this._updatePriceHover();
     else this._hidePriceHover();
+  }
+
+  _tomorrowPvForecastSlots(dayStart) {
+    const states = (this._hass && this._hass.states) || {};
+    const dayIso = `${dayStart.getFullYear()}-${String(dayStart.getMonth()+1).padStart(2,'0')}-${String(dayStart.getDate()).padStart(2,'0')}`;
+    const out = Array(96).fill(0);
+    let used = false;
+    const addKwhAt = (dtStr, kwh) => {
+      const t = new Date(dtStr);
+      if (Number.isNaN(t.getTime())) return;
+      const localIso = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+      if (localIso !== dayIso) return;
+      const idx = Math.min(95, Math.floor((t.getHours()*60 + t.getMinutes())/15));
+      out[idx] += Math.max(0, Number(kwh) || 0);
+      used = true;
+    };
+    for (const st of Object.values(states)) {
+      const attrs = st && st.attributes || {};
+      const hourly = attrs.detailedHourly || attrs.detailed_hourly || attrs.forecast || attrs.forecasts;
+      if (!Array.isArray(hourly)) continue;
+      for (const item of hourly) {
+        if (!item || typeof item !== 'object') continue;
+        const t = item.period_start || item.start || item.time || item.datetime;
+        const v = item.pv_estimate ?? item.pv_estimation ?? item.estimate ?? item.energy_production ?? item.wh;
+        if (t == null || v == null) continue;
+        let kwh = Number(v);
+        if (!Number.isFinite(kwh)) continue;
+        if (String(item.wh) !== 'undefined' && item.pv_estimate == null && item.pv_estimation == null) kwh = kwh / 1000; // Wh -> kWh
+        for (let q=0;q<4;q++) addKwhAt(new Date(new Date(t).getTime() + q*15*60000).toISOString(), kwh/4);
+      }
+      if (used) break;
+    }
+    if (!used) {
+      // Fallback: distribute tomorrow total into a simple solar bell curve.
+      const total = Number((states['sensor.energy_production_tomorrow'] || {}).state);
+      if (Number.isFinite(total) && total > 0) {
+        const weights = Array(96).fill(0);
+        let sum = 0;
+        for (let i=0;i<96;i++) {
+          const hour = i/4;
+          // rough winter/daylight bell around 12:00
+          const w = Math.max(0, Math.cos(((hour - 12) / 5) * Math.PI / 2));
+          const ww = w*w;
+          weights[i]=ww; sum+=ww;
+        }
+        if (sum > 0) for (let i=0;i<96;i++) out[i] = total * weights[i] / sum;
+        used = out.some(v=>v>0);
+        this._tomorrowPvForecastIsEstimate = used;
+      }
+    } else {
+      this._tomorrowPvForecastIsEstimate = false;
+    }
+    this._tomorrowPvForecast = used ? out : null;
+    return this._tomorrowPvForecast;
+  }
+
+  async _loadPvDay(isoDate) {
+    if (!isoDate || !this._hass) return null;
+    this._pvDayCache = this._pvDayCache || {};
+    if (this._pvDayCache[isoDate] !== undefined) return this._pvDayCache[isoDate];
+    if (this._pvDayCache['loading_'+isoDate]) return null;
+    this._pvDayCache['loading_'+isoDate] = true;
+    try {
+      const entities = this._pvPowerEntities();
+      const start = new Date(isoDate + 'T00:00:00');
+      const end = new Date(isoDate + 'T23:59:59');
+      const total = Array(96).fill(0);
+      let used = false;
+      for (const entity of entities) {
+        const buckets = Array(96).fill(0);
+        const counts = Array(96).fill(0);
+        let entUsed = false;
+        const st = this._state ? this._state(entity) : null;
+        const unit = String((st && st.attributes && st.attributes.unit_of_measurement) || '').toLowerCase();
+        const isEnergy = unit === 'kwh' || unit === 'wh' || unit === 'mwh';
+        const isW = unit === 'w';
+        const isKw = unit === 'kw';
+        const toKw = (v) => {
+          const n = Math.abs(Number(v));
+          if (!Number.isFinite(n)) return 0;
+          if (isW) return n / 1000;
+          if (isKw) return n;
+          return n > 100 ? n / 1000 : n; // heuristic fallback
+        };
+        if (isEnergy) {
+          try {
+            const stat = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: start.toISOString(), end_time: end.toISOString(), statistic_ids: [entity], period: 'hour', types: ['change'] });
+            const rows = (stat && stat[entity]) || [];
+            for (const r of rows) {
+              const ts = typeof r.start === 'number' ? (r.start > 1e12 ? r.start : r.start * 1000) : r.start;
+              const t = new Date(ts);
+              if (Number.isNaN(t.getTime())) continue;
+              const hour = t.getHours();
+              let kwh = Number(r.change);
+              if (!Number.isFinite(kwh)) continue;
+              if (unit === 'wh') kwh = kwh / 1000;
+              if (unit === 'mwh') kwh = kwh * 1000;
+              for (let q=0;q<4;q++){ const idx=hour*4+q; if (idx<96){ buckets[idx]+=Math.max(0,kwh)/4; counts[idx]+=1; entUsed=true; } }
+            }
+          } catch (_e) {}
+          if (entUsed) { used = true; for (let i=0;i<96;i++) total[i] += buckets[i]; }
+          continue;
+        }
+        try {
+          const url = `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(entity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response=1&no_attributes=1`;
+          const res = await this._hass.callApi('GET', url);
+          const rows = Array.isArray(res) && Array.isArray(res[0]) ? res[0] : [];
+          for (const r of rows) {
+            const t = new Date(r.last_changed || r.last_updated || 0);
+            const v = Number(r.state);
+            if (Number.isNaN(t.getTime()) || !Number.isFinite(v)) continue;
+            const idx = Math.min(95, Math.floor((t.getHours() * 60 + t.getMinutes()) / 15));
+            buckets[idx] += toKw(v); counts[idx] += 1; entUsed = true;
+          }
+        } catch (_e) {}
+        if (!entUsed) {
+          try {
+            const stat = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: start.toISOString(), end_time: end.toISOString(), statistic_ids: [entity], period: 'hour', types: ['mean'] });
+            const rows = (stat && stat[entity]) || [];
+            for (const r of rows) {
+              const ts = typeof r.start === 'number' ? (r.start > 1e12 ? r.start : r.start * 1000) : r.start;
+              const t = new Date(ts);
+              if (Number.isNaN(t.getTime())) continue;
+              const hour = t.getHours();
+              const mean = Number(r.mean);
+              if (!Number.isFinite(mean)) continue;
+              const kw = toKw(mean);
+              for (let q=0;q<4;q++){ const idx=hour*4+q; if (idx<96){ buckets[idx]+=kw; counts[idx]+=1; entUsed=true; } }
+            }
+          } catch (_e) {}
+        }
+        if (entUsed) { used = true; for (let i=0;i<96;i++) total[i] += counts[i] ? (buckets[i]/counts[i])*0.25 : 0; }
+      }
+      this._pvDayCache[isoDate] = used && total.some(v=>v>0.001) ? total : null;
+    } catch (_e) {
+      this._pvDayCache[isoDate] = null;
+    } finally {
+      delete this._pvDayCache['loading_'+isoDate];
+    }
+    this._renderPrices();
+    this._updatePriceHover();
+    return this._pvDayCache[isoDate];
   }
 
   // -- hover -------------------------------------------------------------
@@ -3482,10 +3816,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     tip.style.borderColor = tipColor || "var(--divider-color)";
     tip.style.color = tipColor || "var(--primary-text-color)";
 
+    const pvRefIso = isTomorrow ? (this._tomorrowWeatherDate || null) : (dayStart ? `${dayStart.getFullYear()}-${String(dayStart.getMonth()+1).padStart(2,'0')}-${String(dayStart.getDate()).padStart(2,'0')}` : null);
+    const pvVals = pvRefIso ? ((this._pvDayCache || {})[pvRefIso] || null) : (isTomorrow ? (this._tomorrowPvForecast || null) : null);
+    const pvKwh = (pvVals && pvVals.length === 96) ? (Number(pvVals[slotIdx]) || 0) : null;
     tip.textContent =
       `${pad(best.t.getHours())}:${pad(best.t.getMinutes())}\n` +
       `${this._t("price")}  ${slotPrice.toFixed(3)}${unit} × ${energyKwh.toFixed(2)} kWh = €${slotCost.toFixed(3)}` +
       `\n${energyLabel}  ${energyKwh.toFixed(2)} kWh` +
+      (pvKwh != null ? `\nPV  ${pvKwh.toFixed(2)} kWh` : "") +
       `\n${this._t("expectedCosts") || "Expected costs"}  €${cum.toFixed(2)}` +
       (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +
       (mode ? `\n${mode}` : "");
@@ -3998,9 +4336,11 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _renderCompare() {
     const el = this._compareEl;
+    const optBtn = this.shadowRoot && this.shadowRoot.querySelector('#apply_opt');
     if (!el) return;
     if (!this._optimized) {
       el.classList.remove("show");
+      if (optBtn) optBtn.classList.toggle('primary', !!this._dirty);
       return;
     }
     el.classList.add("show");
@@ -4008,12 +4348,29 @@ class GoodweTouPlannerCard extends HTMLElement {
     const optimized = (this._optimized.windows || []).concat(
       (this._optimized.tomorrow && this._optimized.tomorrow.windows) || []
     );
+    const optTitle = this.shadowRoot && this.shadowRoot.querySelector('#optSchedTitle');
+    if (optTitle) {
+      const now = this._now || new Date();
+      const fmt = (d) => d.toLocaleDateString(undefined, { weekday:'short', day:'2-digit', month:'2-digit' });
+      optTitle.textContent = `${this._t("optimizedSchedule")} (${fmt(startOfDay(now))} / ${fmt(addDays(startOfDay(now), 1))})`;
+    }
+    const basis = this.shadowRoot && this.shadowRoot.querySelector('#calcBasisDates');
+    if (basis) {
+      const fmtD = (iso) => { if (!iso) return 'auto'; const m=String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}.${m[2]}.${m[1]}`:String(iso); };
+      const readIso = (id) => { const v=this.shadowRoot?.querySelector(id)?.value?.trim()||''; const m=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if(!m) return null; const a=+m[1],b=+m[2],y=m[3]; const dd=a>12?a:(b>12?b:a); const mm=a>12?b:(b>12?a:b); return `${y}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; };
+      const priceRef = this._tomorrowPriceDate || readIso('#tomorrow_price_date');
+      const tempRef = this._tomorrowTempDate || readIso('#tomorrow_temp_date');
+      const weatherRef = this._tomorrowWeatherDate || readIso('#tomorrow_weather_date');
+      const loadRef = (!this._manualTomorrowLoadKw ? (tempRef || priceRef) : tempRef);
+      basis.textContent = `Basis: prijzen ${fmtD(priceRef)} · verbruik ${fmtD(loadRef)} · PV-opbrengst ${fmtD(weatherRef)}`;
+    }
     this._currentSchedEl.textContent = this._formatWindowListFull(current);
     this._optSchedEl.textContent = this._formatWindowListFull(optimized);
     this._currentCostEl.textContent = this._formatCost(this._costCurrent);
     this._optCostEl.textContent = this._formatCost(this._costOptimal);
     this._reasonRowEl.classList.toggle("show", this._differs);
     this._reasonEl.value = this._reason;
+    if (optBtn) optBtn.classList.toggle('primary', !!this._differs);
   }
 
   _formatCost(value) {
@@ -4629,38 +4986,67 @@ class GoodweTouPlannerCard extends HTMLElement {
       battery_cost: this._batteryCostCt / 100,
       rte: this._rtePct / 100,
     };
+    if (scope === 'today' || scope === 'tomorrow' || scope === 'both') data.scope = scope;
+    if (scope === 'tomorrow' && this._expectedEndSoc && Number.isFinite(Number(this._expectedEndSoc.today))) {
+      data.soc_start = Number(this._expectedEndSoc.today);
+    }
     const priceRef = this._tomorrowPriceDate || (() => { const v=this.shadowRoot?.querySelector('#tomorrow_price_date')?.value?.trim()||''; const m=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if(!m) return null; const a=+m[1],b=+m[2],y=m[3]; const dd=a>12?a:(b>12?b:a); const mm=a>12?b:(b>12?a:b); return `${y}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; })();
     if (priceRef) data.price_reference_date = priceRef;
+    let loadProfile = (Array.isArray(this._manualTomorrowLoadKw) && this._manualTomorrowLoadKw.length === 96)
+      ? this._manualTomorrowLoadKw.map((v) => Number(v) || 0)
+      : null;
+    if (!loadProfile) {
+      const prof = this._state(this._config.profile_entity || `sensor.${this._prefix}_verbruiksprofiel`);
+      const arr = prof && prof.attributes && prof.attributes.load;
+      if (Array.isArray(arr) && arr.length === 96) loadProfile = arr.map((v) => Number(v) || 0);
+    }
+    if (loadProfile) data.load_profile = loadProfile;
+    if (!this._manualTomorrowLoadKw) {
+      const loadRef = this._tomorrowTempDate || (() => { const v=this.shadowRoot?.querySelector('#tomorrow_temp_date')?.value?.trim()||''; const m=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if(!m) return null; const a=+m[1],b=+m[2],y=m[3]; const dd=a>12?a:(b>12?b:a); const mm=a>12?b:(b>12?a:b); return `${y}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; })() || priceRef;
+      if (loadRef) data.load_reference_date = loadRef;
+    }
+    const pvRef = this._tomorrowWeatherDate || (() => { const v=this.shadowRoot?.querySelector('#tomorrow_weather_date')?.value?.trim()||''; const m=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if(!m) return null; const a=+m[1],b=+m[2],y=m[3]; const dd=a>12?a:(b>12?b:a); const mm=a>12?b:(b>12?a:b); return `${y}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; })();
+    if (pvRef) data.pv_reference_date = pvRef;
     this._callServiceWithResponse("goodwe_tou", "calculate_cheapest_hours", data)
       .then((response) => {
         const windows = (response && response.windows) || [];
         const tomorrow = (response && response.tomorrow) || {};
         const tomorrowWindows = tomorrow.windows || [];
-        this._reasonsToday = (response && response.reasons) || [];
-        this._notesToday = (response && response.notes) || [];
+        const prevOpt = this._optimized || {};
+        if (scope !== "tomorrow") {
+          this._reasonsToday = (response && response.reasons) || [];
+          this._notesToday = (response && response.notes) || [];
+          this._summary = (response && response.summary) || "";
+        }
         this._reasonsTomorrow = (tomorrow && tomorrow.reasons) || [];
         this._notesTomorrow = (tomorrow && tomorrow.notes) || [];
         this._reasons = this._plan === 'tomorrow' ? this._reasonsTomorrow : this._reasonsToday;
         this._notes = this._plan === 'tomorrow' ? this._notesTomorrow : this._notesToday;
-        this._summary = (response && response.summary) || "";
-        this._summaryTomorrow = tomorrow.summary || "";
+        if (scope === "tomorrow") {
+          this._summaryTomorrow = tomorrow.summary || this._summaryTomorrow || "";
+        } else {
+          this._summaryTomorrow = tomorrow.summary || "";
+        }
         this._savePlanSnapshot();
         // Keep both columns for the comparison before the calculated plan replaces
         // the editable rows. With no windows those rows go off and the hint says
         // self-consumption covers the whole day.
         this._currentWindows = this._currentBothWindows();
-        this._optimized = { windows, tomorrow: { windows: tomorrowWindows } };
+        this._optimized = {
+          windows: scope === "tomorrow" ? (prevOpt.windows || this._withPlan("today", () => this._collectWindows())) : windows,
+          tomorrow: { windows: tomorrowWindows }
+        };
         const optimum = windows.concat(tomorrowWindows);
         this._differs = this._compareWindows(this._currentWindows, optimum);
         this._reason = "";
         this._costCurrent = this._estimateCost(this._currentWindows);
         this._costOptimal = this._estimateCost(optimum);
-        this._withPlan("today", () => this._applyPlan(windows));
+        if (scope !== "tomorrow") this._withPlan("today", () => this._applyPlan(windows));
         this._withPlan("tomorrow", () => this._applyPlan(tomorrowWindows));
         this._dirty = true;
         this._forecastSocAt = 0;
         this._renderBoth();
-        void this._loadExpectedSoc();
+        void this._loadExpectedSoc(true);
         // Auto-preview calculated result so the graph visibly changes.
         this._applyStep = 0;
         this._applyOptimized();
@@ -4668,10 +5054,10 @@ class GoodweTouPlannerCard extends HTMLElement {
         const nTom = tomorrowWindows.length;
         const msg = (scope === 'tomorrow'
           ? `Morgen berekend: ${nTom} venster(s)`
-          : `Planning berekend: vandaag ${nToday}, morgen ${nTom}`) + ' (preview getoond)';
+          : `Planning berekend: vandaag ${nToday}, morgen ${nTom}`) + (priceRef ? ` [prijsref ${priceRef}]` : '') + ' (preview getoond)';
         this._setApplyStatus(msg);
         const st = this.shadowRoot && this.shadowRoot.querySelector('#applyStatus');
-        if (st) { st.style.display='block'; st.style.padding='8px'; st.style.background='#2a6f3a'; st.style.color='#fff'; st.style.borderRadius='6px'; }
+        if (st) { st.style.display='block'; st.style.padding='8px'; st.style.background='var(--secondary-background-color, rgba(128,128,128,0.15))'; st.style.color='var(--primary-text-color)'; st.style.borderRadius='6px'; }
         ['tomorrow_optimize','tomorrow_optimize_manual'].forEach(id=>{ const b=this.shadowRoot&&this.shadowRoot.querySelector('#'+id); if(b){b.style.background=''; b.style.color=''; b.style.borderColor='';}});
         this._tomorrowNeedsOptimize = false;
       })
@@ -4780,8 +5166,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     const step = this._applyStep || 0; // 0=show,1=apply,2=restore
 
     if (step === 0) {
-      // Show scheme (preview only)
-      if (!this._optimized) { this._setApplyStatus((this._t('calculate') || 'Calculate') + ' first'); return; }
+      // Show scheme (preview only); calculate first if needed.
+      if (!this._optimized) { this._calc(this._plan); return; }
       this._savedScheme = {
         today: this._withPlan("today", () => this._collectWindows()),
         tomorrow: this._withPlan("tomorrow", () => this._collectWindows()),
@@ -4795,6 +5181,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (opt) { opt.textContent = this._t("applyOpt") || "Apply scheme"; opt.disabled = this._writeBlocked(); opt.style.display = ""; }
       const wb=this.shadowRoot&&this.shadowRoot.querySelector("#apply"); if(wb){wb.classList.add("primary"); wb.disabled=this._writeBlocked();}
       this._renderBoth();
+      void this._loadExpectedSoc(true);
       return;
     }
 
@@ -4811,6 +5198,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._applyStep = 0;
         this._dirty = false;
         this._renderBoth();
+        void this._loadExpectedSoc(true);
         this._setApplyStatus("OK");
         setTimeout(() => this._setApplyStatus(""), 2000);
       } catch (err) {
@@ -4958,11 +5346,45 @@ class GoodweTouPlannerCard extends HTMLElement {
     return result && result.response !== undefined ? result.response : result;
   }
 
+  _findOutdoorTempEntity() {
+    const candidates = ['sensor.buitentemperatuur','sensor.outdoor_temperature','sensor.bresser_temperature','sensor.gw1100a_outdoor_temperature','sensor.bresser_7in1_33868_temperature'];
+    const states = (this._hass && this._hass.states) || {};
+    for (const id of candidates) {
+      const s = states[id];
+      if (s && !['unknown','unavailable'].includes(s.state) && Number.isFinite(Number(s.state))) return id;
+    }
+    // Fallback: pick a numeric outdoor/buiten/bresser temperature sensor.
+    for (const s of Object.values(states)) {
+      const id = String(s.entity_id || '');
+      if (!id.startsWith('sensor.')) continue;
+      if (!/(buiten|outdoor|bresser).*(temp|temperature)|temperature.*(buiten|outdoor|bresser)/i.test(id)) continue;
+      if (!Number.isFinite(Number(s.state))) continue;
+      return id;
+    }
+    return null;
+  }
+
   async _findSameTempDay(targetTemp) {
-    const candidates = ['sensor.buitentemperatuur','sensor.outdoor_temperature','sensor.bresser_temperature','sensor.gw1100a_outdoor_temperature'];
-    let tempEntity = candidates.find(id => this._state && this._state(id) && !['unknown','unavailable'].includes(this._state(id).state));
-    if (!tempEntity) tempEntity = 'weather.forecast_home';
+    const tempEntity = this._findOutdoorTempEntity();
+    if (!tempEntity) return null;
     const end = new Date(); end.setHours(0,0,0,0);
+    // Prefer long-term statistics (years of history). Fall back to 30-day state history.
+    try {
+      const start = new Date('2015-01-01T00:00:00Z');
+      const stat = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: start.toISOString(), end_time: end.toISOString(), statistic_ids: [tempEntity], period: 'day', types: ['mean'] });
+      const rows = (stat && stat[tempEntity]) || [];
+      let best=null, bestDiff=Infinity;
+      for (const r of rows) {
+        const mean = Number(r.mean);
+        if (!Number.isFinite(mean)) continue;
+        const ts = typeof r.start === 'number' ? (r.start > 1e12 ? r.start : r.start * 1000) : r.start;
+        const day = new Date(ts).toISOString().slice(0,10);
+        if (!day || day === 'NaN-aN-aN') continue;
+        const diff = Math.abs(mean - targetTemp);
+        if (diff < bestDiff) { bestDiff = diff; best = { day, mean, diff }; }
+      }
+      if (best) return best;
+    } catch (_e) { /* fall back below */ }
     const start = new Date(end); start.setDate(start.getDate()-30);
     const res = await this._hass.callApi('GET', `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(tempEntity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`);
     const rows = Array.isArray(res)&&Array.isArray(res[0])?res[0]:[];
@@ -4973,8 +5395,66 @@ class GoodweTouPlannerCard extends HTMLElement {
     return best;
   }
 
+  _weatherEntity() {
+    const cfg = this._config?.weather_entity;
+    if (cfg && this._state && this._state(cfg)) return cfg;
+    for (const id of ['weather.forecast_home', 'weather.home']) {
+      if (this._state && this._state(id)) return id;
+    }
+    const any = Object.values((this._hass && this._hass.states) || {}).find((s) => String(s.entity_id||'').startsWith('weather.'));
+    return (any && any.entity_id) || cfg || 'weather.forecast_home';
+  }
+
+  _pvPowerEntities() {
+    const cfg = this._config?.pv_power_entities || this._config?.pv_power_entity || this._config?.pv_entity;
+    const list = Array.isArray(cfg) ? cfg : (cfg ? [cfg] : []);
+    const out = [];
+    const add = (id) => { if (id && !out.includes(id) && this._state && this._state(id)) out.push(id); };
+    list.forEach(add);
+    if (!out.length) {
+      // Prefer energy-dashboard PV production entities (combined, no double count).
+      const dashboard = ['sensor.envoy_122017039973_lifetime_energy_production','sensor.total_pv_generation','sensor.solaredge_lifetime_energy'];
+      const hasDashboard = dashboard.some((id) => this._state && this._state(id));
+      if (hasDashboard) {
+        dashboard.forEach(add);
+        // also include any other envoy lifetime energy production entities
+        for (const s of Object.values((this._hass && this._hass.states) || {})) {
+          const id = String(s.entity_id || '');
+          if (id.includes('envoy') && id.includes('lifetime_energy_production')) add(id);
+        }
+      } else {
+        // Fallback: power sensors
+        const hasTotal = !!(this._state && (this._state('sensor.pv_power') || this._state(`sensor.${this._prefix}_pv_power`)));
+        add(`sensor.${this._prefix}_pv_power`);
+        add('sensor.pv_power');
+        add('sensor.goodwe_pv_power');
+        if (!hasTotal) { add('sensor.pv1_power'); add('sensor.pv2_power'); add('sensor.pv3_power'); }
+        add('sensor.solaredge_ac_power');
+        add('sensor.solaredge_current_power');
+        add('sensor.solaredge_power');
+        for (const s of Object.values((this._hass && this._hass.states) || {})) {
+          const id = String(s.entity_id || '');
+          if (!id.startsWith('sensor.')) continue;
+          if (id.includes('envoy') && id.includes('current_power_production')) add(id);
+          if (id.includes('enphase') && id.includes('power')) add(id);
+        }
+      }
+    }
+    return out.length ? out : (list.length ? list : ['sensor.pv_power']);
+  }
+
+  _pvPowerEntity() {
+    return this._pvPowerEntities()[0];
+  }
+
   _getTomorrowForecastTemp() {
-    const w = this._state ? this._state('weather.forecast_home') : null;
+    const inp = this.shadowRoot && this.shadowRoot.querySelector('#tomorrow_temp_target');
+    if (inp && inp.value !== '') {
+      const v = Number(inp.value);
+      if (Number.isFinite(v) && v >= -40 && v <= 60) return v;
+      return null; // unknown/invalid input
+    }
+    const w = this._state ? this._state(this._weatherEntity()) : null;
     const attrs = (w && w.attributes) || {};
     const fc = attrs.forecast || [];
     const tom = new Date(); tom.setDate(tom.getDate()+1); const tomIso = tom.toISOString().slice(0,10);

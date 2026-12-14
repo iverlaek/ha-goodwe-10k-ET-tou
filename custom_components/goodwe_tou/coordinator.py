@@ -3674,6 +3674,164 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         out.sort(key=lambda x: x.time)
         return out
 
+    def _pv_profile_for_reference_date(self, date_str: str) -> dict[dt.datetime, float] | None:
+        """Build a per-slot PV yield profile (kWh per 15 min) from recorder history."""
+        try:
+            day = dt.date.fromisoformat(str(date_str)[:10])
+        except Exception:
+            return None
+        start = dt.datetime.combine(day, dt.time.min).astimezone()
+        end = start + dt.timedelta(days=1)
+        cfg = self._option(CONF_PV_POWER_ENTITY, DEFAULT_PV_POWER_ENTITY)
+        configured = cfg if isinstance(cfg, list) else [cfg]
+        candidates = list(configured) + [
+            "sensor.envoy_122017039973_lifetime_energy_production",
+            "sensor.total_pv_generation",
+            "sensor.solaredge_lifetime_energy",
+            "sensor.pv_power", "sensor.goodwe_pv_power", "sensor.solaredge_current_power", "sensor.solaredge_ac_power",
+        ]
+        for st in self.hass.states.async_all("sensor"):
+            eid = str(st.entity_id or "")
+            if "envoy" in eid and ("current_power_production" in eid or "lifetime_energy_production" in eid):
+                candidates.append(eid)
+        seen = set()
+        total = [0.0] * 96
+        used = False
+        for ent in candidates:
+            ent = str(ent or "")
+            if not ent or ent in seen:
+                continue
+            seen.add(ent)
+            st_obj = self._state(ent)
+            unit = str((getattr(st_obj, "attributes", None) or {}).get("unit_of_measurement") or "").lower()
+            is_energy = unit in ("kwh", "wh", "mwh")
+            if is_energy:
+                try:
+                    from homeassistant.components.recorder.statistics import statistics_during_period
+                    stats = statistics_during_period(self.hass, start, end, {ent}, "hour", None, {"change"})
+                    rows = stats.get(ent, []) or []
+                except Exception:
+                    rows = []
+                if not rows:
+                    continue
+                buckets = [0.0] * 96
+                ent_used = False
+                for r in rows:
+                    ts = r.get("start")
+                    if ts is None:
+                        continue
+                    if isinstance(ts, (int, float)):
+                        t = dt.datetime.fromtimestamp(ts, tz=dt.UTC).astimezone()
+                    elif isinstance(ts, dt.datetime):
+                        t = ts.astimezone() if ts.tzinfo else ts.replace(tzinfo=dt.UTC).astimezone()
+                    else:
+                        continue
+                    change = r.get("change")
+                    if change is None:
+                        continue
+                    kwh = float(change)
+                    if unit == "wh":
+                        kwh = kwh / 1000.0
+                    elif unit == "mwh":
+                        kwh = kwh * 1000.0
+                    hour = t.hour
+                    for q in range(4):
+                        idx = hour * 4 + q
+                        if 0 <= idx < 96:
+                            buckets[idx] += max(0.0, kwh) / 4.0
+                            ent_used = True
+                if ent_used:
+                    used = True
+                    for i in range(96):
+                        total[i] += buckets[i]
+                continue
+            try:
+                from homeassistant.components.recorder.history import state_changes_during_period
+                states = state_changes_during_period(self.hass, start, end, ent, no_attributes=True).get(ent.lower(), [])
+            except Exception:
+                states = []
+            if not states:
+                continue
+            buckets = [0.0] * 96
+            counts = [0] * 96
+            for st in states:
+                try:
+                    v = float(st.state)
+                except Exception:
+                    continue
+                when = st.last_changed
+                if when is None:
+                    continue
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=dt.UTC)
+                when = when.astimezone()
+                idx = min(95, (when.hour * 60 + when.minute) // 15)
+                buckets[idx] += max(0.0, v)
+                counts[idx] += 1
+            if not any(counts):
+                continue
+            avg = [(buckets[i] / counts[i]) if counts[i] else 0.0 for i in range(96)]
+            is_w = unit == "w"
+            is_kw = unit == "kw"
+            if is_w or ((not is_kw) and max(avg) > 100):
+                avg = [v / 1000.0 * 0.25 for v in avg]  # W -> kWh/15min
+            else:
+                avg = [v * 0.25 for v in avg]  # kW -> kWh/15min
+            if any(v > 0 for v in avg):
+                used = True
+                for i in range(96):
+                    total[i] += avg[i]
+        if used:
+            base = start
+            return {(base + dt.timedelta(minutes=15*i)).replace(second=0, microsecond=0): total[i] for i in range(96)}
+        return None
+
+    def _load_profile_for_reference_date(self, date_str: str) -> list[float] | None:
+        """Build a 96-slot kW load profile from recorder history for a reference date."""
+        try:
+            day = dt.date.fromisoformat(str(date_str)[:10])
+        except Exception:
+            return None
+        start = dt.datetime.combine(day, dt.time.min).astimezone()
+        end = start + dt.timedelta(days=1)
+        candidates = ['sensor.house_consumption', 'sensor.home_consumption']
+        seen = set()
+        for ent in candidates:
+            if not ent or ent in seen:
+                continue
+            seen.add(ent)
+            try:
+                from homeassistant.components.recorder.history import state_changes_during_period
+                states = state_changes_during_period(self.hass, start, end, ent, no_attributes=True).get(ent.lower(), [])
+            except Exception:
+                states = []
+            rows = []
+            for st in states:
+                try:
+                    v = float(st.state)
+                except Exception:
+                    continue
+                when = st.last_changed
+                if when is None:
+                    continue
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=dt.UTC)
+                rows.append((when.astimezone(), v))
+            if not rows:
+                continue
+            buckets = [0.0] * 96
+            counts = [0] * 96
+            for when, v in rows:
+                idx = min(95, (when.hour * 60 + when.minute) // 15)
+                buckets[idx] += max(0.0, v)
+                counts[idx] += 1
+            out = [(buckets[i] / counts[i]) if counts[i] else 0.0 for i in range(96)]
+            if (sum(out) / 96) > 50:  # values look like W
+                out = [v / 1000.0 for v in out]
+            if any(v > 0 for v in out):
+                return out
+        return None
+
     def _price_slots_for_reference_date(self, entity_id: str, date_str: str) -> list:
         """Build price slots from recorder history for a reference date."""
         try:
@@ -3872,10 +4030,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = now - dt.timedelta(minutes=now.minute % 15)
         # Hourly solar forecast split into 15-min segments (kWh per slot).
         pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
+        ov_pv = overrides.get("_pv_profile_override")
+        if isinstance(ov_pv, dict) and ov_pv:
+            pv_profile = ov_pv
 
         # The measured quarter-hour load profile replaces the flat standby when we
         # have one, so the plan follows the real daily rhythm.
         load_profile = self._load_profile_sequence()
+        ov_load = overrides.get("load_profile")
+        if isinstance(ov_load, list) and len(ov_load) == QUARTERS:
+            load_profile = [max(0.0, float(v)) for v in ov_load]
+        if load_profile is None:
+            cur = self._float_state("sensor.house_consumption", None)
+            if cur is not None and float(cur) > 0:
+                kw = float(cur) / 1000.0 if float(cur) > 50 else float(cur)
+                load_profile = [max(0.0, kw)] * QUARTERS
         tomorrow_start = (now + dt.timedelta(days=1)).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
@@ -3920,7 +4089,28 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # midnight), split into the two columns the user can edit. Charging today
         # is judged against tomorrow's prices too, and the 15-minute re-check
         # keeps both columns on the minimum-cost line.
-        full = build(slots, now, soc, limit)
+        build_start = tomorrow_start if scope == "tomorrow" else now
+        build_end = min(limit, tomorrow_start - dt.timedelta(microseconds=1)) if scope == "today" else limit
+        build_soc = soc
+        if scope == "tomorrow":
+            # Experiment mode: full tomorrow day (00:00-24:00), start SOC = end-of-today SOC.
+            ov_soc = overrides.get("soc_start")
+            if ov_soc is not None:
+                try:
+                    build_soc = max(0.0, min(100.0, float(ov_soc)))
+                except Exception:
+                    pass
+            else:
+                try:
+                    pts = getattr(self, "_soc_forecast_cache", None) or []
+                    for p in reversed(pts):
+                        t = p[0] if isinstance(p, (list, tuple)) else None
+                        if t is not None and t <= tomorrow_start:
+                            build_soc = max(0.0, min(100.0, float(p[1])))
+                            break
+                except Exception:
+                    pass
+        full = build(slots, build_start, build_soc, build_end)
         pairs = list(zip(full.windows, full.reasons, strict=False))
         tomorrow_bit = day_bit(tomorrow_start)
         today_pairs = [pair for pair in pairs if not pair[0].mask & tomorrow_bit]
@@ -4188,11 +4378,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         elif nxt in ("permanent", "keep_today", "keep_tomorrow"):
             self.planner_manual_resume_at = None
             self.auto_replan_enabled = False
-        else:  # until_tomorrow
-            tomorrow = (now + dt.timedelta(days=1)).replace(
+        else:  # until_tomorrow: keep manual plan through tomorrow, resume day-after-tomorrow 00:00
+            resume = (now + dt.timedelta(days=2)).replace(
                 hour=0, minute=0, second=0, microsecond=0
             )
-            self.planner_manual_resume_at = tomorrow.isoformat(timespec="seconds")
+            self.planner_manual_resume_at = resume.isoformat(timespec="seconds")
             self.auto_replan_enabled = False
         if self._plan is None:
             self._plan = {}
@@ -4438,6 +4628,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ref_slots = await self.hass.async_add_executor_job(self._price_slots_for_reference_date, entity, str(ref))
             if ref_slots:
                 overrides["_price_slots_override"] = ref_slots
+        load_ref = overrides.get("load_reference_date")
+        if load_ref and not overrides.get("load_profile"):
+            lp = await self.hass.async_add_executor_job(self._load_profile_for_reference_date, str(load_ref))
+            if lp:
+                overrides["load_profile"] = lp
+        pv_ref = overrides.get("pv_reference_date")
+        if pv_ref:
+            ref_pv = await self.hass.async_add_executor_job(self._pv_profile_for_reference_date, str(pv_ref))
+            if ref_pv:
+                now = dt.datetime.now(dt.UTC).astimezone()
+                scope = str(overrides.get("scope") or "both").lower()
+                target_day = (now + dt.timedelta(days=1)).date() if scope == "tomorrow" else now.date()
+                remapped = {}
+                for t, v in ref_pv.items():
+                    remapped[dt.datetime.combine(target_day, t.time(), tzinfo=t.tzinfo or now.tzinfo)] = v
+                if scope != "tomorrow":
+                    today_day = now.date()
+                    for t, v in ref_pv.items():
+                        remapped.setdefault(dt.datetime.combine(today_day, t.time(), tzinfo=t.tzinfo or now.tzinfo), v)
+                overrides["_pv_profile_override"] = remapped
         plan = self._plan_cheapest_hours(overrides)
         try:
             await self._async_save_plan_history(plan, overrides)
@@ -4457,7 +4667,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         card draws after the measured part of its graph: the state of charge you
         get if you leave the plan as it is.
         """
-        overrides = overrides or {}
+        overrides = dict(overrides or {})
+        load_ref = overrides.get("load_reference_date")
+        if load_ref and not overrides.get("load_profile"):
+            lp = await self.hass.async_add_executor_job(self._load_profile_for_reference_date, str(load_ref))
+            if lp:
+                overrides["load_profile"] = lp
 
         def setting(key: str, default: Any) -> Any:
             if key in overrides and overrides[key] is not None:
@@ -4475,6 +4690,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
         soc = self._float_state(soc_entity, target_soc)
+        ov_soc = overrides.get("soc_start")
+        if ov_soc is not None:
+            try:
+                soc = max(0.0, min(100.0, float(ov_soc)))
+            except Exception:
+                pass
         raw_windows = overrides.get("windows")
         if isinstance(raw_windows, list) and raw_windows:
             windows = []
@@ -4518,6 +4739,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         end = (now + dt.timedelta(days=2)).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
+        pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
+        pv_ref = overrides.get("pv_reference_date")
+        if pv_ref:
+            ref_pv = await self.hass.async_add_executor_job(self._pv_profile_for_reference_date, str(pv_ref))
+            if ref_pv:
+                target_day = (now + dt.timedelta(days=1)).date()
+                remapped = {}
+                for t, v in ref_pv.items():
+                    remapped[dt.datetime.combine(target_day, t.time(), tzinfo=t.tzinfo or now.tzinfo)] = v
+                today_day = now.date()
+                for t, v in ref_pv.items():
+                    remapped.setdefault(dt.datetime.combine(today_day, t.time(), tzinfo=t.tzinfo or now.tzinfo), v)
+                pv_profile = remapped
         return forecast_soc(
             windows,
             now,
@@ -4529,7 +4763,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             charge_curve=self.charge_curve,
             discharge_curve=self.discharge_curve,
             base_load_kw=standby_kw,
-            load_profile=self._load_profile_sequence(),
+            load_profile=(lambda ov: ([max(0.0, float(v)) for v in ov] if isinstance(ov, list) and len(ov) == QUARTERS else (self._load_profile_sequence() or (([max(0.0, (float(self._float_state("sensor.house_consumption", 0)) / 1000.0 if float(self._float_state("sensor.house_consumption", 0) or 0) > 50 else float(self._float_state("sensor.house_consumption", 0) or 0)))] * QUARTERS) if float(self._float_state("sensor.house_consumption", 0) or 0) > 0 else None))))(overrides.get("load_profile")),
+            pv_profile=pv_profile,
             min_soc=min_soc,
             max_soc=max_soc,
             rte=rte,

@@ -2048,6 +2048,7 @@ def forecast_soc(
     discharge_curve: Sequence[float] | Mapping[int, float] | None = None,
     base_load_kw: float = 0.0,
     load_profile: Sequence[float] | Mapping[str, Any] | None = None,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
     step_minutes: int = SLOT_MINUTES,
     min_soc: float = 0.0,
     max_soc: float = 100.0,
@@ -2111,7 +2112,12 @@ def forecast_soc(
             if resolved is not None
             else base_load_kw
         )
-        delta = -load_kw * hours / capacity_kwh * 100.0
+        pv_kw = 0.0
+        if pv_profile:
+            key = moment.replace(minute=(moment.minute // step_minutes) * step_minutes, second=0, microsecond=0)
+            pv_kw = max(0.0, float(pv_profile.get(key, 0.0))) * 0.5 / max(hours, 1e-9)
+        net_load_kw = max(0.0, load_kw - pv_kw)
+        delta = -net_load_kw * hours / capacity_kwh * 100.0
         day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
         weekday_bit = day_bit(day)
         for window in windows:
