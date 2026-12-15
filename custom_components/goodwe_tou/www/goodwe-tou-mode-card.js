@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -36,43 +36,15 @@ const SCENARIO_KEYS = ["windows", "tou", "no_battery", "general"];
 // Cheapest first. The rank of a scenario picks its colour.
 const RANK_COLOURS = ["#16a34a", "#2563eb", "#ea580c", "#dc2626"];
 
-const LANGS = {
-  nl: {
-    title: "Bedrijfsmodus",
-    loading: "Kosten worden berekend…",
-    noData: "Nog geen kosten beschikbaar",
-    now: "Kosten nu",
-    constantPower: "Vermogen",
-    constantHours: "Duur",
-    constantReturn: "Daarna",
-    hourShort: "uur",
-    windows: "Tijdvensters",
-    tou: "TOU automatisch",
-    no_battery: "Zonder batterij",
-    general: "Zelfverbruik",
-    smart15: "Slim 15 min",
-  },
-  en: {
-    title: "Operating mode",
-    loading: "Calculating costs…",
-    noData: "No costs available yet",
-    now: "Cost now",
-    constantPower: "Power",
-    constantHours: "Duration",
-    constantReturn: "Then",
-    hourShort: "h",
-    windows: "Time windows",
-    tou: "TOU automatic",
-    no_battery: "No battery",
-    general: "Self consumption",
-    smart15: "Smart 15 min",
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 const resolveLangCode = (value) => {
   const code = String(value || "").toLowerCase().replace('_','-');
   const base = code.split('-')[0];
-  return base === "nl" ? "nl" : "en";
+  const available = window.GOODWE_TOU_I18N || LANGS || {};
+  if (available[code]) return code;
+  if (available[base]) return base;
+  return 'en';
 };
 
 const STYLES = `
@@ -201,8 +173,11 @@ class GoodweTouModeCard extends HTMLElement {
       : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const locale = hass && hass.locale && hass.locale.language;
-    if (locale) return resolveLangCode(locale);
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return resolveLangCode(forced);
+    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
+    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
+    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
     return "en";
   }
 

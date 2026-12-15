@@ -964,6 +964,34 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return max(0.0, float(override))
         return self.effective_standby_kw()
 
+    def _sun_rise_set(self, now: dt.datetime) -> tuple[dt.datetime | None, dt.datetime | None]:
+        st = self._state("sun.sun")
+        if st is None:
+            return None, None
+        a = st.attributes or {}
+        def _p(v):
+            if not v:
+                return None
+            try:
+                d = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+                return d.astimezone(now.tzinfo) if d.tzinfo else d.replace(tzinfo=now.tzinfo)
+            except Exception:
+                return None
+        # next_rising/next_setting are next events; derive today's best-effort.
+        rising = _p(a.get("next_rising"))
+        setting = _p(a.get("next_setting"))
+        return rising, setting
+
+    def _live_load_kw(self) -> float | None:
+        for eid in ("sensor.house_consumption", "sensor.goodwe_house_consumption"):
+            v = self._float_state(eid, None)
+            if v is None:
+                continue
+            kw = float(v) / 1000.0 if float(v) > 50 else float(v)
+            if kw > 0:
+                return kw
+        return None
+
     def _pv_forecast_remaining(self) -> float | None:
         """The PV forecast that is still ahead for today, in kWh (or ``None``)."""
         entity = str(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY))
@@ -971,6 +999,136 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if state is None or state.state in ("unknown", "unavailable"):
             return None
         return _as_float(state.state)
+
+    def _pv_reliability_factor_sync(self, now: dt.datetime) -> float:
+        """Reliability factor for PV forecast based on last 10 days (actual/forecast).
+
+        Weighted average: drop min and max ratio outliers when enough samples.
+        Fallback 0.5 (conservative) when no reliable data.
+        """
+        cache = getattr(self, "_cache", None)
+        if cache is None:
+            cache = {}
+            self._cache = cache
+        pv_cache = cache.setdefault("pv_reliability", {})
+        day_key = now.date().isoformat()
+        if pv_cache.get("day") == day_key and "factor" in pv_cache:
+            return float(pv_cache["factor"])
+        factor = 0.85
+        ratios: list[float] = []
+        try:
+            from homeassistant.components.recorder import statistics as recorder_stats
+            start = dt.datetime.combine(now.date() - dt.timedelta(days=11), dt.time.min, tzinfo=now.tzinfo)
+            end = dt.datetime.combine(now.date(), dt.time.min, tzinfo=now.tzinfo)
+            actual_id = "sensor.total_pv_generation"
+            forecast_id = "sensor.energy_production_today"
+            actual = recorder_stats.statistics_during_period(self.hass, start, end, {actual_id}, "day", None, {"change"})
+            fc = recorder_stats.statistics_during_period(self.hass, start, end, {forecast_id}, "day", None, {"max", "mean", "state"})
+            actual_rows = (actual or {}).get(actual_id, [])
+            fc_rows = (fc or {}).get(forecast_id, [])
+
+            def _day_of(row):
+                ts = row.get("start")
+                if isinstance(ts, (int, float)):
+                    d = dt.datetime.fromtimestamp(ts, tz=dt.UTC).astimezone(now.tzinfo)
+                elif isinstance(ts, dt.datetime):
+                    d = ts.astimezone(now.tzinfo) if ts.tzinfo else ts.replace(tzinfo=now.tzinfo)
+                else:
+                    d = dt.datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                    d = d.astimezone(now.tzinfo) if d.tzinfo else d.replace(tzinfo=now.tzinfo)
+                return d.date().isoformat()
+
+            actual_by_day: dict[str, float] = {}
+            for r in actual_rows:
+                v = r.get("change")
+                if v is None:
+                    v = r.get("sum")
+                if v is None:
+                    continue
+                try:
+                    actual_by_day[_day_of(r)] = max(0.0, float(v))
+                except Exception:
+                    continue
+            fc_by_day: dict[str, float] = {}
+            for r in fc_rows:
+                v = r.get("max")
+                if v is None:
+                    v = r.get("mean")
+                if v is None:
+                    v = r.get("state")
+                if v is None:
+                    continue
+                try:
+                    fc_by_day[_day_of(r)] = max(0.0, float(v))
+                except Exception:
+                    continue
+            for day, fc_val in list(fc_by_day.items())[-10:]:
+                act = actual_by_day.get(day)
+                if act is None or fc_val < 0.5:
+                    continue
+                ratios.append(max(0.0, min(2.0, act / fc_val)))
+            ratios = ratios[-10:]
+            if len(ratios) >= 4:
+                rs = sorted(ratios)
+                trimmed = rs[1:-1]  # drop worst and most exaggerated
+                factor = sum(trimmed) / len(trimmed) if trimmed else sum(rs) / len(rs)
+            elif ratios:
+                factor = sum(ratios) / len(ratios)
+            factor = max(0.3, min(1.2, float(factor)))
+        except Exception as err:
+            _LOGGER.debug("PV reliability factor unavailable, using 0.85: %s", err)
+            factor = 0.85
+        pv_cache["day"] = day_key
+        pv_cache["factor"] = factor
+        pv_cache["ratios_count"] = len(ratios)
+        pv_cache["ratios"] = ratios[-10:]
+        _LOGGER.info("PV reliability: factor=%.3f ratios=%s used=%s", factor, [round(r,3) for r in ratios[-10:]], len(ratios))
+        return float(factor)
+
+    async def _pv_reliability_factor(self, now: dt.datetime) -> float:
+        return await self.hass.async_add_executor_job(self._pv_reliability_factor_sync, now)
+
+    def _pv_irradiance_ratio_sync(self, now: dt.datetime, entity_id: str) -> float | None:
+        """Real-time PV adjustment from a lux/illuminance sensor.
+
+        Scales remaining-today PV forecast by actual/expected lux.
+        Returns None when no adjustment should be applied.
+        """
+        st = self._state(entity_id)
+        if st is None or st.state in ("unknown", "unavailable"):
+            return None
+        try:
+            lux = float(st.state)
+        except (TypeError, ValueError):
+            return None
+        if lux < 0:
+            return None
+        dh_s, dh_e = {1:(8,17),2:(8,18),3:(7,19),4:(7,20),5:(6,21),6:(5,22),7:(6,22),8:(6,21),9:(7,20),10:(8,19),11:(8,17),12:(8,17)}.get(now.month, (7, 20))
+        hour = now.hour + now.minute / 60.0
+        import math
+        x = (hour - dh_s) / max(0.1, (dh_e - dh_s))
+        weight = max(0.05, math.sin(math.pi * x))
+        cache = getattr(self, "_cache", None)
+        if cache is None:
+            cache = {}
+            self._cache = cache
+        ir = cache.setdefault("pv_irradiance", {})
+        ref = float(ir.get("ref_lux", 0.0) or 0.0)
+        # Learn clear-ish reference from bright midday observations.
+        if 11 <= now.hour <= 14 and lux > ref:
+            ref = lux
+            ir["ref_lux"] = ref
+            ir["ref_day"] = now.date().isoformat()
+        if ref < 1000:
+            ref = 15000.0  # conservative default until learned
+        expected = ref * weight
+        if hour < dh_s or hour > dh_e:
+            return 0.0 if lux < 100 else None
+        if expected < 500:
+            return None
+        ratio = max(0.2, min(1.2, lux / expected))
+        _LOGGER.info("PV lux: lux=%.0f expected=%.0f ratio=%.3f ref=%.0f", lux, expected, ratio, ref)
+        return ratio
 
     def _pv_forecast_slots(self, now: dt.datetime, slot_minutes: int = 15) -> dict[dt.datetime, float]:
         """Per-15-min PV forecast (kWh per slot) from hourly forecast attributes.
@@ -1058,13 +1216,22 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Fallback: distribute daily forecast totals over daylight hours, then 4x15min.
         # Uses today's remaining and tomorrow total when available.
         import math
-        def dist(day: dt.date, total_kwh: float, start_h: int = 7, end_h: int = 21) -> None:
-            hours = list(range(start_h, end_h))
+        def _daylight(day: dt.date) -> tuple[int, int]:
+            # Rough NL/BE daylight window by month; avoids adding PV after sunset.
+            m = day.month
+            table = {1:(8,17),2:(8,18),3:(7,19),4:(7,20),5:(6,21),6:(5,22),7:(6,22),8:(6,21),9:(7,20),10:(8,19),11:(8,17),12:(8,17)}
+            return table.get(m, (7,20))
+
+        def dist(day: dt.date, total_kwh: float, start_h: int | None = None, end_h: int | None = None) -> None:
+            dh_s, dh_e = _daylight(day)
+            sh = dh_s if start_h is None else max(start_h, dh_s)
+            eh = dh_e if end_h is None else min(end_h, dh_e)
+            hours = list(range(sh, eh))
             if not hours or total_kwh <= 0:
                 return
             weights = []
             for h in hours:
-                x = (h + 0.5 - start_h) / max(1, (end_h - start_h))
+                x = (h + 0.5 - sh) / max(1, (eh - sh))
                 w = math.sin(math.pi * x)
                 weights.append(max(0.0, w))
             s = sum(weights) or 1.0
@@ -1074,14 +1241,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         today = now.date()
         rem = self._pv_forecast_remaining()
         if rem is not None and rem > 0:
-            dist(today, rem, start_h=max(7, now.hour), end_h=21)
+            dist(today, rem, start_h=max(0, now.hour))
         else:
             today_total = _as_float((self._state("sensor.energy_production_today") or type("S", (), {"state": ""})()).state)
             if today_total and today_total > 0:
-                dist(today, today_total, 7, 21)
+                dist(today, today_total)
         tomorrow_total = _as_float((self._state("sensor.energy_production_tomorrow") or type("S", (), {"state": ""})()).state)
         if tomorrow_total and tomorrow_total > 0:
-            dist(today + dt.timedelta(days=1), tomorrow_total, 7, 21)
+            dist(today + dt.timedelta(days=1), tomorrow_total)
         return out
 
     def _profile_enabled(self) -> bool:
@@ -1104,18 +1271,16 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return bool(self._option(CONF_PROFILE_GRID_INVERT, DEFAULT_PROFILE_GRID_INVERT))
 
     def _profile_temp_entities(self) -> list[str]:
-        """Meteo/weather entities for profile binning (local sensors ignored)."""
+        """Temperature entities for profile binning (weather or sensor)."""
         entities: list[str] = []
         for key, default in (
             (CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY),
             (CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK),
+            (CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY),
         ):
             value = str(self._option(key, default) or "").strip()
-            if value and value.startswith("weather.") and value not in entities:
+            if value and value not in entities:
                 entities.append(value)
-        weather = str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY) or "").strip()
-        if weather and weather.startswith("weather.") and weather not in entities:
-            entities.append(weather)
         return entities
 
     def _profile_default_temp(self) -> float | None:
@@ -1440,8 +1605,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             for eid, cur in (temp_cands or []):
                 _try_temp_eid(eid, cur)
-            # Statistic-only outdoor sensors imported from another HA (no state entity).
-            for eid in ("sensor.buiten_temperature_avg", "sensor.outside_temperature_avg", "sensor.openweathermap_temperature"):
+            # Statistic-only/outdoor sensors imported from another HA (no state entity).
+            for eid in ("sensor.bresser_7in1_33868_temperature", "sensor.buitentemperatuur", "sensor.buiten_temperature_avg", "sensor.outside_temperature_avg", "sensor.openweathermap_temperature"):
                 if any(e == eid for e, _ in (temp_cands or [])):
                     continue
                 _try_temp_eid(eid, None, known_stat=True)
@@ -1608,6 +1773,45 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("Could not build the consumption profile", exc_info=True)
             return self._profile
         if profile is not None:
+            # Add BMS/SOC snapshot and recent switch moments for historical record.
+            now = dt.datetime.now().astimezone()
+            soc_entity = str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY) or DEFAULT_SOC_ENTITY)
+            bms_soc = self._float_state(soc_entity, None)
+            if bms_soc is None:
+                bms_soc = self._float_state('sensor.battery_state_of_charge', None)
+            profile['bms_soc'] = bms_soc
+            profile['bms_soc_entity'] = soc_entity
+            profile['bms_soc_time'] = now.isoformat(timespec='seconds')
+            # Battery cell temps (BMS)
+            profile['battery_min_cell_temperature'] = self._float_state('sensor.battery_min_cell_temperature', None)
+            profile['battery_max_cell_temperature'] = self._float_state('sensor.battery_max_cell_temperature', None)
+            profile['battery_temperature'] = self._float_state('sensor.battery_temperature', None)
+            profile['battery_min_cell_voltage'] = self._float_state('sensor.battery_min_cell_voltage', None)
+            profile['battery_max_cell_voltage'] = self._float_state('sensor.battery_max_cell_voltage', None)
+            # keep last N daily samples (max profile_days, default 1000)
+            daily = list((self._profile or {}).get('daily_soc') or [])
+            day_key = now.date().isoformat()
+            entry = {
+                'date': day_key, 'time': now.isoformat(timespec='seconds'),
+                'soc': bms_soc,
+                'bms_soc': bms_soc,
+                'battery_min_cell_temperature': profile['battery_min_cell_temperature'],
+                'battery_max_cell_temperature': profile['battery_max_cell_temperature'],
+                'battery_temperature': profile['battery_temperature'],
+                'battery_min_cell_voltage': profile['battery_min_cell_voltage'],
+                'battery_max_cell_voltage': profile['battery_max_cell_voltage'],
+            }
+            daily = [x for x in daily if x.get('date') != day_key] + [entry]
+            max_days = int(self._option(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS) or 0)
+            max_days = 1000 if max_days <= 0 else min(max_days, 3650)
+            profile['daily_soc'] = daily[-max_days:]
+            # switch moments from yesterday/today (mode/eco/charge/discharge/standby)
+            switches = []
+            for e in list(self._activity)[-500:]:
+                act = str(e.get('action') or '')
+                if act in ('mode','auto_eco','manual_charge','manual_discharge','set_cheapest_hours','apply_tomorrow_plan','planner_status'):
+                    switches.append({'time': e.get('time'), 'action': act, 'reason': e.get('reason'), 'result': e.get('result')})
+            profile['switch_moments'] = switches[-200:]
             self._profile = profile
             self._profile_store.async_delay_save(lambda: dict(profile), 2.0)
         self._publish(self.data)
@@ -3964,8 +4168,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return overrides[key]
             return self._option(key, default)
 
-        # Always use the inverter SOC; derived "effective" SOC sensors can be wrong.
-        soc_entity = DEFAULT_SOC_ENTITY
+        # Prefer configured SOC entity; default is inverter SOC.
+        soc_entity = str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY) or DEFAULT_SOC_ENTITY)
         pv_entity = setting(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)
         battery_count = int(float(setting(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT)))
         battery_capacity = float(setting(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH))
@@ -4022,17 +4226,29 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         slots = self._price_slots_for(overrides)
         soc = self._float_state(soc_entity, target_soc)
         pv_remaining = self._float_state(pv_entity, 0.0)
-        # Conservative solar: only 50% of forecast is assumed to charge/offset load.
-        pv_credit_kwh = max(0.0, pv_remaining * 0.5)
         now = dt.datetime.now(dt.UTC).astimezone()
         # Plan from the current 15-min slot onward; past slots cannot be changed.
         now = now.replace(second=0, microsecond=0)
         now = now - dt.timedelta(minutes=now.minute % 15)
+        pv_factor = self._pv_reliability_factor_sync(now)
+        # Conservative solar: use learned forecast reliability (fallback 0.85).
+        pv_credit_kwh = max(0.0, pv_remaining * pv_factor)
         # Hourly solar forecast split into 15-min segments (kWh per slot).
         pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
         ov_pv = overrides.get("_pv_profile_override")
         if isinstance(ov_pv, dict) and ov_pv:
             pv_profile = ov_pv
+        else:
+            if pv_profile and abs(pv_factor - 1.0) > 0.001:
+                pv_profile = {k: v * pv_factor for k, v in pv_profile.items()}
+            lux_entity = str(self._option("pv_irradiance_entity", "") or "") or ("sensor.bresser_7in1_33868_illuminance" if self._state("sensor.bresser_7in1_33868_illuminance") else "") or ("sensor.bresser_7in1_33868_illuminance" if self._state("sensor.bresser_7in1_33868_illuminance") else "")
+            if lux_entity and pv_profile:
+                ratio = self._pv_irradiance_ratio_sync(now, lux_entity)
+                if ratio is not None:
+                    slot_now = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+                    today = now.date()
+                    pv_profile = {k: (v * ratio if (k.date() == today and k >= slot_now) else v) for k, v in pv_profile.items()}
+                    pv_credit_kwh = max(0.0, pv_credit_kwh * ratio)
 
         # The measured quarter-hour load profile replaces the flat standby when we
         # have one, so the plan follows the real daily rhythm.
@@ -4045,6 +4261,28 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if cur is not None and float(cur) > 0:
                 kw = float(cur) / 1000.0 if float(cur) > 50 else float(cur)
                 load_profile = [max(0.0, kw)] * QUARTERS
+        # Anchor load profile to live load (keeps shape/same-temp pattern, fixes underestimation).
+        live_kw = self._live_load_kw()
+        if live_kw and isinstance(load_profile, list) and len(load_profile) == QUARTERS:
+            qi_now = min((now.hour * 60 + now.minute) // 15, QUARTERS - 1)
+            prof_now = float(load_profile[qi_now] or 0.0)
+            if prof_now > 0.05:
+                scale = max(0.7, min(2.5, live_kw / prof_now))
+                # Scale full profile (keeps shape, incl. same-temp evening pattern) to current load level.
+                for qi in range(QUARTERS):
+                    load_profile[qi] = max(0.0, float(load_profile[qi]) * scale)
+        elif live_kw and isinstance(load_profile, dict):
+            flat = load_profile.get("flat")
+            if isinstance(flat, list) and len(flat) == QUARTERS:
+                qi_now = min((now.hour * 60 + now.minute) // 15, QUARTERS - 1)
+                prof_now = float(flat[qi_now] or 0.0)
+                if prof_now > 0.05:
+                    scale = max(0.7, min(2.5, live_kw / prof_now))
+                    load_profile = dict(load_profile)
+                    load_profile["flat"] = [max(0.0, float(v)) * scale for v in flat]
+                    tb = load_profile.get("temp_bins")
+                    if isinstance(tb, dict):
+                        load_profile["temp_bins"] = {k: ([max(0.0, float(v)) * scale for v in vals] if isinstance(vals, list) and len(vals) == QUARTERS else vals) for k, vals in tb.items()}
         tomorrow_start = (now + dt.timedelta(days=1)).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
@@ -4205,6 +4443,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if not plan.windows:
             plan.notes.insert(0, "24 hour self consumption mode")
+        sr, ss = self._sun_rise_set(now)
+        _LOGGER.info(
+            "TOU plan: soc=%.1f%% min=%s target=%s pv_factor=%.2f pv_rem=%.2fkWh tomorrow_prices=%s sunrise=%s sunset=%s live_load=%.3fkW windows=%s",
+            soc_now, min_soc, target_soc, pv_factor, pv_remaining,
+            availability.get("tomorrow_available"), sr, ss, (self._live_load_kw() or 0.0),
+            [(w.start.strftime('%H:%M'), w.stop.strftime('%H:%M'), w.mode, w.power, w.days) for w in plan.windows],
+        )
+        for note in (plan.notes or [])[:8]:
+            _LOGGER.info("TOU plan note: %s", note)
+        for reason in (plan.reasons or [])[:12]:
+            _LOGGER.info("TOU plan reason: %s", getattr(reason, 'text', reason))
         return plan
 
     def decisions(
@@ -4608,6 +4857,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._plan["notes"] = staged.get("notes") or []
         self._plan["tomorrow"] = None
         self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        # Store yesterday's actual values into temp bins (keeps profile available without long history).
+        try:
+            await self.async_refresh_profile()
+        except Exception:
+            _LOGGER.debug("Midnight profile refresh failed", exc_info=True)
         self._log_profile_temp_bin_days()
         self._publish(self.data)
 
@@ -4679,8 +4933,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return overrides[key]
             return self._option(key, default)
 
-        # Always use the inverter SOC; derived "effective" SOC sensors can be wrong.
-        soc_entity = DEFAULT_SOC_ENTITY
+        # Prefer configured SOC entity; default is inverter SOC.
+        soc_entity = str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY) or DEFAULT_SOC_ENTITY)
         capacity_kwh = float(setting(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH))
         charge_kw, discharge_kw = self._power_settings(overrides)
         standby_kw = self._standby_setting(overrides)
@@ -4752,6 +5006,42 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for t, v in ref_pv.items():
                     remapped.setdefault(dt.datetime.combine(today_day, t.time(), tzinfo=t.tzinfo or now.tzinfo), v)
                 pv_profile = remapped
+        else:
+            pv_factor = await self._pv_reliability_factor(now)
+            if pv_profile and abs(pv_factor - 1.0) > 0.001:
+                pv_profile = {k: v * pv_factor for k, v in pv_profile.items()}
+            lux_entity = str(self._option("pv_irradiance_entity", "") or "") or ("sensor.bresser_7in1_33868_illuminance" if self._state("sensor.bresser_7in1_33868_illuminance") else "")
+            if lux_entity and pv_profile:
+                ratio = self._pv_irradiance_ratio_sync(now, lux_entity)
+                if ratio is not None:
+                    slot_now = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+                    today = now.date()
+                    pv_profile = {k: (v * ratio if (k.date() == today and k >= slot_now) else v) for k, v in pv_profile.items()}
+        load_profile = overrides.get("load_profile")
+        if not (isinstance(load_profile, list) and len(load_profile) == QUARTERS):
+            seq = self._load_profile_sequence()
+            if isinstance(seq, list) and len(seq) == QUARTERS:
+                load_profile = [max(0.0, float(v)) for v in seq]
+            elif isinstance(seq, dict):
+                load_profile = [max(0.0, float(v)) for v in (seq.get("flat") or [standby_kw] * QUARTERS)][:QUARTERS]
+            else:
+                live = self._live_load_kw()
+                load_profile = [live] * QUARTERS if live else [standby_kw] * QUARTERS
+        else:
+            load_profile = [max(0.0, float(v)) for v in load_profile]
+        # Today remaining: anchor to live load to avoid underestimating evening usage.
+        # Tomorrow keeps historical temp-matched profile (same-temp days).
+        live_kw = self._live_load_kw()
+        sr, ss = self._sun_rise_set(now)
+        if live_kw and isinstance(load_profile, list) and len(load_profile) == QUARTERS:
+            qi_now = min((now.hour * 60 + now.minute) // 15, QUARTERS - 1)
+            prof_now = float(load_profile[qi_now] or 0.0)
+            if prof_now > 0.05:
+                scale = max(0.7, min(2.5, live_kw / prof_now))
+                # Scale full profile (keeps shape, incl. same-temp evening pattern) to current load level.
+                for qi in range(QUARTERS):
+                    load_profile[qi] = max(0.0, float(load_profile[qi]) * scale)
+        _LOGGER.info("TOU forecast load: live=%.3fkW sunrise=%s sunset=%s prof_now=%.3fkW", live_kw or 0.0, sr, ss, (load_profile[min((now.hour * 60 + now.minute) // 15, QUARTERS - 1)] if load_profile else 0.0))
         return forecast_soc(
             windows,
             now,
@@ -4763,7 +5053,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             charge_curve=self.charge_curve,
             discharge_curve=self.discharge_curve,
             base_load_kw=standby_kw,
-            load_profile=(lambda ov: ([max(0.0, float(v)) for v in ov] if isinstance(ov, list) and len(ov) == QUARTERS else (self._load_profile_sequence() or (([max(0.0, (float(self._float_state("sensor.house_consumption", 0)) / 1000.0 if float(self._float_state("sensor.house_consumption", 0) or 0) > 50 else float(self._float_state("sensor.house_consumption", 0) or 0)))] * QUARTERS) if float(self._float_state("sensor.house_consumption", 0) or 0) > 0 else None))))(overrides.get("load_profile")),
+            load_profile=load_profile,
             pv_profile=pv_profile,
             min_soc=min_soc,
             max_soc=max_soc,

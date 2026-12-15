@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -11,14 +11,7 @@ const PRICE_FALLBACK_DEFAULT = "sensor.akkerv5_electricity_price";
 const EXPORT_FEE = 0.0; // dynamic: same import/export price
 const REFRESH_MS = 5 * 60_000;
 
-const LANGS = {
-  nl: { title:"Dynamische energiekosten", today:"Vandaag", selectedPeriod:"Geselecteerde periode", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"kosten laden…", noData:"geen gegevens",
-    detail:"{use} in · {imp} uit · dynamisch: zelfde in/uit prijs", fixedCosts:"Vaste kosten", netCost:"Netto",
-    graphTitle:"Cumulatieve dynamische energiekosten per dag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Maand", periodYear:"Jaar", periodNow:"Nu" },
-  en: { title:"Dynamic energy costs", today:"Today", selectedPeriod:"Selected period", dynamicActual:"Net dynamic", importCost:"Import", exportValue:"Export", loading:"loading cost…", noData:"no data",
-    detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net",
-    graphTitle:"Cumulative dynamic energy costs per day", graphDynamic:"Net dynamic", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Month", periodYear:"Year", periodNow:"Now" },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 const pad = (v) => String(v).padStart(2, "0");
 const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -110,8 +103,17 @@ class GoodweTouSavingsCard extends HTMLElement {
     this._today=null; this._periodData=null; this._daily=[]; this._lastRefresh=0; this._timer=null;
     this._period='week'; this._refDate=new Date();
   }
+  _resolveLang() {
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return forced;
+    const avail = window.GOODWE_TOU_I18N || LANGS || {};
+    const candidates = [this._hass?.locale?.language, this._hass?.language, this._hass?.selectedLanguage, this._hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language].filter(Boolean);
+    for (const c of candidates) { const base = String(c).toLowerCase().replace('_','-').split('-')[0]; if (avail[base] && base !== 'en') return base; }
+    for (const c of candidates) { const base = String(c).toLowerCase().replace('_','-').split('-')[0]; if (avail[base]) return base; }
+    return 'en';
+  }
   setConfig(config) {
-    this._config=config||{}; const code=String(this._config.language||'').toLowerCase(); this._lang=code.startsWith('en')?'en':'nl';
+    this._config=config||{}; this._lang=this._resolveLang();
     this._title=this._config.title||null;
     this._importEntity=this._config.import_entity||IMPORT_DEFAULT;
     this._exportEntity=this._config.export_entity||EXPORT_DEFAULT;
@@ -121,14 +123,17 @@ class GoodweTouSavingsCard extends HTMLElement {
   }
   connectedCallback(){ this._build(); this._timer=setInterval(()=>this._refresh(), REFRESH_MS); }
   disconnectedCallback(){ if(this._timer) clearInterval(this._timer); this._timer=null; }
-  set hass(hass){ this._hass=hass; if(!this._built) this._build(); this._refresh(); }
+  set hass(hass){ const old=this._lang; this._hass=hass; this._lang=this._resolveLang(); if(!this._built) this._build(); if(old!==this._lang) this._build(); this._refresh(); }
   get hass(){ return this._hass; }
 
   _t(key,...args){
-    const lang=(window.goodweTouLang?window.goodweTouLang(this._hass):this._lang)||this._lang;
+    const lang=this._resolveLang();
+    this._lang=lang;
+    const dict=(window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[lang]||window.GOODWE_TOU_I18N.en)) || {};
+    const en=(window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) || {};
     const central=window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS['savings_'+key];
-    let text=(central && (central[lang]||central.en)) || (LANGS[this._lang]&&LANGS[this._lang][key]) || key;
-    const names=["use","imp","exp","fee","fixed"]; args.forEach((v,i)=>{ if(names[i]) text=text.replaceAll(`{${names[i]}}`,v); });
+    let text = dict[key] ?? en[key] ?? (central && (central[lang]||central.en)) ?? (LANGS[lang]&&LANGS[lang][key]) ?? key;
+    const names=["use","imp","exp","fee","fixed"]; args.forEach((v,i)=>{ if(names[i]) text=String(text).replaceAll(`{${names[i]}}`,v); });
     return text;
   }
   _state(e){ return this._hass?.states?.[e]; }
@@ -176,7 +181,7 @@ class GoodweTouSavingsCard extends HTMLElement {
         </div>
       </ha-card>`;
     const root=this.shadowRoot;
-    root.querySelector('.title').textContent=this._title||this._t('title');
+    root.querySelector('.title').textContent=this._title||this._t('savingsTitle');
     root.querySelector('th.actual').textContent=this._t('dynamicActual');
     root.querySelector('th.imp').textContent=this._t('importCost');
     root.querySelector('th.exp').textContent=this._t('exportValue');

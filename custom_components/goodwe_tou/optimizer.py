@@ -479,7 +479,13 @@ def _resolve_profile(
         if not isinstance(flat, list):
             return None
         day_temps = profile.get("day_temps") or {}
-        temp_c = day_temps.get(moment.date().isoformat())
+        day_key = moment.date().isoformat()
+        temp_c = day_temps.get(day_key)
+        if temp_c is None:
+            # No matching bin for this day: use today's temp for tomorrow (1-day horizon only).
+            today_key = dt.datetime.now(moment.tzinfo).date().isoformat() if moment.tzinfo else None
+            if today_key and day_key > today_key:
+                temp_c = day_temps.get(today_key)
         if temp_c is None:
             # try datetime key or fallback
             temp_c = profile.get("default_temp_c")
@@ -1820,13 +1826,15 @@ def build_slot_match_plan(
                 req -= take
                 comp.append(f"{future[ci].time.strftime('%H:%M')}->{future[di].time.strftime('%H:%M')} {take:.2f}kWh")
 
-    # Precharge: before expensive block, fill buffer in earliest cheap slots (not just absolute cheapest).
+    # Precharge: fill buffer in cheap slots before expensive periods.
+    # Use median price (not narrow 30%-spread band) so small spreads still
+    # pre-charge before expensive hours; today+tomorrow use same horizon.
     median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
-    cheap_threshold = min(median_buy, (min(buy) + 0.30 * ((max(buy)-min(buy)) if buy else 0.0)))
+    cheap_threshold = median_buy
     cheap_block = [i for i in range(len(future)) if buy[i] <= cheap_threshold]
     buffer_target_kwh = cap * min(100.0, max(float(target_soc), 80.0)) / 100.0
     need_buf = max(0.0, buffer_target_kwh - (soc_kwh + planned_charge_delivered))
-    precharge_order = cheap_block if cheap_block else cheap
+    precharge_order = sorted(cheap_block, key=lambda i: (buy[i], i)) if cheap_block else cheap
     for ci in precharge_order:
         if need_buf <= 0.001:
             break
@@ -2115,9 +2123,12 @@ def forecast_soc(
         pv_kw = 0.0
         if pv_profile:
             key = moment.replace(minute=(moment.minute // step_minutes) * step_minutes, second=0, microsecond=0)
-            pv_kw = max(0.0, float(pv_profile.get(key, 0.0))) * 0.5 / max(hours, 1e-9)
+            # PV profile is already reliability-scaled by coordinator (fallback 0.5).
+            pv_kw = max(0.0, float(pv_profile.get(key, 0.0))) / max(hours, 1e-9)
         net_load_kw = max(0.0, load_kw - pv_kw)
-        delta = -net_load_kw * hours / capacity_kwh * 100.0
+        surplus_pv_kw = max(0.0, pv_kw - load_kw)
+        # Surplus PV charges battery (self-consumption / general mode).
+        delta = (-net_load_kw + surplus_pv_kw * rte) * hours / capacity_kwh * 100.0
         day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
         weekday_bit = day_bit(day)
         for window in windows:

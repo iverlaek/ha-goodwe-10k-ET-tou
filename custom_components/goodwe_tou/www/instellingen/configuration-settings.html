@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GoodWe TOU instellingen</title>
+  <title id="pageTitle">GoodWe TOU settings</title>
   <style>
     :root{
       --ha-bg: var(--primary-background-color, #f6f7f9);
@@ -33,8 +33,8 @@
 </head>
 <body>
   <div class="wrap">
-  <h1>GoodWe TOU – Instellingen <span style="font-size:14px;color:var(--ha-muted)">(v2.119.3)</span></h1>
-  <p class="muted">Schakel eenvoudig van energieleverancier of belastingprofiel via YAML-profielen in <code>/config/www/goodwe_tou_tariffs/</code>.</p>
+  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v3.0.139)</span></h1>
+  <p class="muted" id="introTxt">Easily switch energy supplier or tax profile via YAML profiles in <code>/config/www/goodwe_tou_tariffs/</code>.</p>
   <div class="toplinks">
     <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a>
     <a href="/goodwe-tou/tou">TOU dashboard</a>
@@ -42,7 +42,7 @@
 
   <div class="card">
     <h2>Leverancier (prijzen/kosten)</h2>
-    <p class="muted">Laadt leverancier-specifieke velden (inkoop/verkoop fees, vaste kosten, etc.). Belastingen blijven apart.</p>
+    <p class="muted" id="supplierDesc">Loads supplier-specific fields (buy/sell fees, fixed costs, etc.). Taxes remain separate.</p>
     <div class="row">
       <label for="supplier">Profiel</label>
       <input id="supplier" value="tibber.yaml" />
@@ -52,7 +52,7 @@
 
   <div class="card">
     <h2>Belastingen (gelijk voor alle leveranciers)</h2>
-    <p class="muted">Laadt belastingvelden (energiebelasting, BTW, saldering/omschakeling, vermindering EB).</p>
+    <p class="muted" id="taxDesc">Loads tax fields (energy tax, VAT, netting/switchover, energy tax reduction).</p>
     <div class="row">
       <label for="taxes">Dit jaar</label>
       <input id="taxes" value="nl_2026" list="taxList" />
@@ -66,7 +66,7 @@
       <input id="switchoverDate" value="2027-01-01" placeholder="YYYY-MM-DD" style="min-width:150px" />
       <button id="loadTaxesNext">Laad volgend jaar</button>
     </div>
-    <p class="muted" style="margin-top:8px">Lege/zelfde volgend-jaar keuze: laat gelijk aan dit jaar. Omschakeldatum leeg laten = huidige waarde behouden.</p>
+    <p class="muted" id="taxHint" style="margin-top:8px">Empty/same next-year choice: keep same as this year. Leave switchover date empty to keep current value.</p>
   </div>
 
   <div class="card">
@@ -86,16 +86,31 @@
 
   <div class="card">
     <h2>Prerequisites</h2>
-    <p class="muted">Controleer of vereiste integraties/entiteiten aanwezig zijn.</p>
+    <p class="muted" id="prereqDesc">Check whether required integrations/entities are present.</p>
     <button id="loadPrereq" class="secondary">Controleer vereisten</button>
     <div id="prereq" style="margin-top:10px"></div>
   </div>
 
   <div class="card">
     <h2>Danger zone (minimum SOC / DoD reserve)</h2>
-    <p class="muted">GoodWe DoD is standaard 20% (80% bruikbare energie). Deze minimale SOC-reserve wordt door de planning gebruikt om een lege batterij bij hoge prijzen te voorkomen. Wil je extra marge, zet hem hoger (bijv. 30%).</p>
+    <p class="muted" id="dangerDesc">GoodWe DoD is 20% by default (80% usable energy). This minimum SOC reserve is used by planning to avoid an empty battery during high prices. For extra margin, set it higher (e.g. 30%).</p>
     <label>Minimum SOC reserve (%) <input id="minSoc" type="number" min="0" max="100" step="1" value="20" style="width:90px"></label>
-    <div style="margin-top:10px"><button id="saveMinSoc">Opslaan</button></div>
+    <div style="margin-top:10px"><button id="saveMinSoc" data-i18n="save">Save</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Language / Taal / Sprache</h2>
+    <p class="muted">Force language for GoodWe TOU cards (stored in this browser).</p>
+    <div class="row">
+      <label for="langSelect">Language</label>
+      <select id="langSelect" style="padding:8px;border-radius:8px;min-width:180px">
+        <option value="">Auto (HA profile)</option>
+        <option value="en">English</option>
+        <option value="nl">Nederlands</option>
+        <option value="de">Deutsch</option>
+      </select>
+      <button id="saveLang">Save</button>
+    </div>
   </div>
 
   <div class="card">
@@ -226,7 +241,15 @@ document.getElementById('saveSidebar').onclick = async () => {
   } catch(e) { show('Fout: '+e.message); }
 };
 
-document.getElementById('saveMinSoc').onclick = async () => {
+  const langSel=document.getElementById('langSelect');
+  if(langSel) langSel.value = localStorage.getItem('goodwe_tou_lang') || '';
+  document.getElementById('saveLang').onclick = () => {
+    const v = langSel.value;
+    if(v) localStorage.setItem('goodwe_tou_lang', v); else localStorage.removeItem('goodwe_tou_lang');
+    setOut('OK: language=' + (v||'auto') + '. Reload TOU pages.');
+  };
+
+  document.getElementById('saveMinSoc').onclick = async () => {
   const min_soc = Number(document.getElementById('minSoc').value);
   show('Opslaan...');
   try {
@@ -258,6 +281,75 @@ document.getElementById('loadPrereq').onclick = async () => {
   }
 };
 
+</script>
+
+<script>
+(function(){
+  const D={
+    en:{pageTitle:'GoodWe TOU settings',hTitle:'GoodWe TOU – Settings',intro:'Easily switch energy supplier or tax profile via YAML profiles in /config/www/goodwe_tou_tariffs/.',integrationSettings:'Integration settings',touDashboard:'TOU dashboard',supplierTitle:'Supplier (prices/costs)',supplierDesc:'Loads supplier-specific fields (buy/sell fees, fixed costs, etc.). Taxes remain separate.',profile:'Profile',switchSupplier:'Switch supplier',taxTitle:'Taxes (same for all suppliers)',taxDesc:'Loads tax fields (energy tax, VAT, netting/switchover, energy tax reduction).',thisYear:'This year',loadThisYear:'Load this year',nextYear:'Next year',switchoverDate:'Switchover date',loadNextYear:'Load next year',taxHint:'Empty/same next-year choice: keep same as this year. Leave switchover date empty to keep current value.',result:'Result',ready:'Ready.',fixedTitle:'Fixed tariff (comparison)',fixedDesc:'Set the fixed yearly tariff (€/kWh) for the comparison chart "Dynamic / Fixed tariff / Dynamic without battery" via Integration settings (option fixed_price_kwh). The savings card uses this value automatically.',switchTitle:'Price/tax switchover',switchDesc:'If the new price/tax plan is identical to the current one: still set the new values and switchover date via Integration settings → Taxes/Supplier. After the switchover date the new plan is used automatically.',prereqTitle:'Prerequisites',prereqDesc:'Check whether required integrations/entities are present.',checkPrereq:'Check prerequisites',dangerTitle:'Danger zone (minimum SOC / DoD reserve)',dangerDesc:'GoodWe DoD is 20% by default (80% usable energy). This minimum SOC reserve is used by planning to avoid an empty battery during high prices. For extra margin, set it higher (e.g. 30%).',minSocLabel:'Minimum SOC reserve (%)',save:'Save',haConfigTitle:'Home Assistant configuration',haConfigDesc:'All options: Integration settings (menu: General / Taxes / Supplier).',showTouSidebar:'Show GoodWe TOU in sidebar',showProxySidebar:'Show GoodWe Proxy in sidebar'},
+    nl:{pageTitle:'GoodWe TOU instellingen',hTitle:'GoodWe TOU – Instellingen',intro:'Schakel eenvoudig van energieleverancier of belastingprofiel via YAML-profielen in /config/www/goodwe_tou_tariffs/.',integrationSettings:'Integratie-instellingen',touDashboard:'TOU dashboard',supplierTitle:'Leverancier (prijzen/kosten)',supplierDesc:'Laadt leverancier-specifieke velden (inkoop/verkoop fees, vaste kosten, etc.). Belastingen blijven apart.',profile:'Profiel',switchSupplier:'Switch leverancier',taxTitle:'Belastingen (gelijk voor alle leveranciers)',taxDesc:'Laadt belastingvelden (energiebelasting, BTW, saldering/omschakeling, vermindering EB).',thisYear:'Dit jaar',loadThisYear:'Laad dit jaar',nextYear:'Volgend jaar',switchoverDate:'Omschakeldatum',loadNextYear:'Laad volgend jaar',taxHint:'Lege/zelfde volgend-jaar keuze: laat gelijk aan dit jaar. Omschakeldatum leeg laten = huidige waarde behouden.',result:'Resultaat',ready:'Klaar.',fixedTitle:'Vast tarief (vergelijking)',fixedDesc:'Stel het vaste jaartarief (€/kWh) voor de vergelijkingsgrafiek "Dynamisch / Vast tarief / Dynamisch zonder batterij" in via Integratie-instellingen (optie fixed_price_kwh). De besparingskaart gebruikt deze waarde automatisch.',switchTitle:'Prijzen/belastingen omschakeling',switchDesc:'Als het nieuwe prijs/belastingplan identiek is aan het huidige: stel alsnog de nieuwe waarden en omschakeldatum in via Integratie-instellingen → Belastingen/Leverancier. Na de omschakeldatum wordt automatisch het nieuwe plan gebruikt.',prereqTitle:'Vereisten',prereqDesc:'Controleer of vereiste integraties/entiteiten aanwezig zijn.',checkPrereq:'Controleer vereisten',dangerTitle:'Danger zone (minimum SOC / DoD reserve)',dangerDesc:'GoodWe DoD is standaard 20% (80% bruikbare energie). Deze minimale SOC-reserve wordt door de planning gebruikt om een lege batterij bij hoge prijzen te voorkomen. Wil je extra marge, zet hem hoger (bijv. 30%).',minSocLabel:'Minimum SOC reserve (%)',save:'Opslaan',haConfigTitle:'Home Assistant-configuratie',haConfigDesc:'Alle opties: Integratie-instellingen (menu: Algemeen / Belastingen / Leverancier).',showTouSidebar:'Toon GoodWe TOU in zijbalk',showProxySidebar:'Toon GoodWe Proxy in zijbalk'},
+    de:{pageTitle:'GoodWe TOU Einstellungen',hTitle:'GoodWe TOU – Einstellungen',intro:'Wechseln Sie einfach den Energieanbieter oder das Steuerprofil über YAML-Profile in /config/www/goodwe_tou_tariffs/.',integrationSettings:'Integrationseinstellungen',touDashboard:'TOU-Dashboard',supplierTitle:'Anbieter (Preise/Kosten)',supplierDesc:'Lädt anbieterspezifische Felder (Kauf-/Verkaufsgebühren, Fixkosten usw.). Steuern bleiben separat.',profile:'Profil',switchSupplier:'Anbieter wechseln',taxTitle:'Steuern (für alle Anbieter gleich)',taxDesc:'Lädt Steuerfelder (Energiesteuer, MwSt., Saldierung/Umschaltung, Energiesteuerermäßigung).',thisYear:'Dieses Jahr',loadThisYear:'Dieses Jahr laden',nextYear:'Nächstes Jahr',switchoverDate:'Umschaltdatum',loadNextYear:'Nächstes Jahr laden',taxHint:'Leere/gleiche Auswahl für nächstes Jahr: wie dieses Jahr lassen. Umschaltdatum leer lassen = aktuellen Wert behalten.',result:'Ergebnis',ready:'Bereit.',fixedTitle:'Fester Tarif (Vergleich)',fixedDesc:'Legen Sie den festen Jahrestarif (€/kWh) für das Vergleichsdiagramm "Dynamisch / Fester Tarif / Dynamisch ohne Batterie" über Integrationseinstellungen (Option fixed_price_kwh) fest. Die Sparkarte verwendet diesen Wert automatisch.',switchTitle:'Preis-/Steuerumschaltung',switchDesc:'Wenn der neue Preis-/Steuerplan identisch ist: setzen Sie trotzdem die neuen Werte und das Umschaltdatum über Integrationseinstellungen → Steuern/Anbieter. Nach dem Umschaltdatum wird automatisch der neue Plan verwendet.',prereqTitle:'Voraussetzungen',prereqDesc:'Prüfen, ob erforderliche Integrationen/Entitäten vorhanden sind.',checkPrereq:'Voraussetzungen prüfen',dangerTitle:'Gefahrenzone (Minimum SOC / DoD-Reserve)',dangerDesc:'GoodWe DoD ist standardmäßig 20% (80% nutzbare Energie). Diese minimale SOC-Reserve wird von der Planung verwendet, um eine leere Batterie bei hohen Preisen zu vermeiden. Für mehr Puffer höher setzen (z. B. 30%).',minSocLabel:'Minimale SOC-Reserve (%)',save:'Speichern',haConfigTitle:'Home-Assistant-Konfiguration',haConfigDesc:'Alle Optionen: Integrationseinstellungen (Menü: Allgemein / Steuern / Anbieter).',showTouSidebar:'GoodWe TOU in Seitenleiste anzeigen',showProxySidebar:'GoodWe Proxy in Seitenleiste anzeigen'}
+  };
+  const forced=localStorage.getItem('goodwe_tou_lang');
+  const raw=(forced||navigator.language||'en').toLowerCase(); const base=raw.split('-')[0];
+  const lang = D[base]?base:'en'; const t=D[lang];
+  const map=[
+    ['#pageTitle','pageTitle'],['#hTitle','hTitle'],['#loadSupplier','switchSupplier'],['#loadTaxes','loadThisYear'],['#loadTaxesNext','loadNextYear'],['#loadPrereq','checkPrereq'],['#saveMinSoc','save']
+  ];
+  for(const [sel,k] of map){ const el=document.querySelector(sel); if(el&&t[k]) el.textContent=t[k]; }
+  // labels/texts by simple contains
+  const q=(s)=>Array.from(document.querySelectorAll('h2,p,label,button,a,span,pre')).find(e=>e.childNodes.length===1 && e.textContent.trim()===s);
+  const pairs=[['TOU dashboard','touDashboard'],['Integration settings','integrationSettings'],['Integratie-instellingen','integrationSettings'],['Supplier (prices/costs)','supplierTitle'],['Profile','profile'],['Taxes (same for all suppliers)','taxTitle'],['This year','thisYear'],['Next year','nextYear'],['Switchover date','switchoverDate'],['Result','result'],['Klaar.','ready'],['Ready.','ready'],['Fixed tariff (comparison)','fixedTitle'],['Price/tax switchover','switchTitle'],['Prerequisites','prereqTitle'],['Danger zone (minimum SOC / DoD reserve)','dangerTitle'],['Home Assistant configuration','haConfigTitle'],['Home Assistant-configuratie','haConfigTitle']];
+  // best-effort: set elements with data-i18n
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ const k=el.getAttribute('data-i18n'); if(t[k]) { if(el.children.length===0) el.textContent=t[k]; } });
+  const byId=(id,k)=>{const el=document.getElementById(id); if(el&&t[k]) el.textContent=t[k];};
+  byId('introTxt','intro'); byId('supplierDesc','supplierDesc'); byId('taxDesc','taxDesc'); byId('taxHint','taxHint'); byId('prereqDesc','prereqDesc'); byId('dangerDesc','dangerDesc');
+  // broader replacements for remaining static texts
+  const textMap = {
+    nl: {},
+    de: {
+      'Leverancier (prijzen/kosten)':'Anbieter (Preise/Kosten)',
+      'Laadt leverancier-specifieke velden (inkoop/verkoop fees, vaste kosten, etc.). Belastingen blijven apart.':'Lädt anbieterspezifische Felder (Kauf-/Verkaufsgebühren, Fixkosten usw.). Steuern bleiben separat.',
+      'Profiel':'Profil',
+      'Switch leverancier':'Anbieter wechseln',
+      'Belastingen (gelijk voor alle leveranciers)':'Steuern (für alle Anbieter gleich)',
+      'Laadt belastingvelden (energiebelasting, BTW, saldering/omschakeling, vermindering EB).':'Lädt Steuerfelder (Energiesteuer, MwSt., Saldierung/Umschaltung, Energiesteuerermäßigung).',
+      'Dit jaar':'Dieses Jahr',
+      'Laad dit jaar':'Dieses Jahr laden',
+      'Volgend jaar':'Nächstes Jahr',
+      'Omschakeldatum':'Umschaltdatum',
+      'Laad volgend jaar':'Nächstes Jahr laden',
+      'Lege/zelfde volgend-jaar keuze: laat gelijk aan dit jaar. Omschakeldatum leeg laten = huidige waarde behouden.':'Leere/gleiche Auswahl für nächstes Jahr: wie dieses Jahr. Umschaltdatum leer lassen = aktuellen Wert behalten.',
+      'Resultaat':'Ergebnis',
+      'Klaar.':'Bereit.',
+      'Vast tarief (vergelijking)':'Fester Tarif (Vergleich)',
+      'Prijzen/belastingen omschakeling':'Preis-/Steuerumschaltung',
+      'Vereisten':'Voraussetzungen',
+      'Controleer of vereiste integraties/entiteiten aanwezig zijn.':'Prüfen, ob erforderliche Integrationen/Entitäten vorhanden sind.',
+      'Controleer vereisten':'Voraussetzungen prüfen',
+      'Danger zone (minimum SOC / DoD reserve)':'Gefahrenzone (Minimum SOC / DoD-Reserve)',
+      'Opslaan':'Speichern',
+      'Home Assistant-configuratie':'Home-Assistant-Konfiguration',
+      'Instellingen':'Einstellungen',
+    },
+    en: {
+      'Leverancier (prijzen/kosten)':'Supplier (prices/costs)',
+      'Laadt leverancier-specifieke velden (inkoop/verkoop fees, vaste kosten, etc.). Belastingen blijven apart.':'Loads supplier-specific fields (buy/sell fees, fixed costs, etc.). Taxes remain separate.',
+      'Profiel':'Profile','Switch leverancier':'Switch supplier','Belastingen (gelijk voor alle leveranciers)':'Taxes (same for all suppliers)',
+      'Laadt belastingvelden (energiebelasting, BTW, saldering/omschakeling, vermindering EB).':'Loads tax fields (energy tax, VAT, netting/switchover, energy tax reduction).',
+      'Dit jaar':'This year','Laad dit jaar':'Load this year','Volgend jaar':'Next year','Omschakeldatum':'Switchover date','Laad volgend jaar':'Load next year',
+      'Lege/zelfde volgend-jaar keuze: laat gelijk aan dit jaar. Omschakeldatum leeg laten = huidige waarde behouden.':'Empty/same next-year choice: keep same as this year. Leave switchover date empty to keep current value.',
+      'Resultaat':'Result','Klaar.':'Ready.','Vast tarief (vergelijking)':'Fixed tariff (comparison)','Prijzen/belastingen omschakeling':'Price/tax switchover',
+      'Vereisten':'Prerequisites','Controleer of vereiste integraties/entiteiten aanwezig zijn.':'Check whether required integrations/entities are present.','Controleer vereisten':'Check prerequisites',
+      'Opslaan':'Save','Home Assistant-configuratie':'Home Assistant configuration','Instellingen':'Settings'
+    }
+  };
+  const m = textMap[lang] || {};
+  document.querySelectorAll('h1,h2,h3,p,label,button,a,span,pre,option').forEach(el=>{
+    const txt=el.textContent.trim();
+    if(m[txt]){ if(el.children.length===0) el.textContent=m[txt]; }
+  });
+})();
 </script>
 </body>
 </html>

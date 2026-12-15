@@ -26,100 +26,13 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
 // Everything the card says, per language. A value may be a function when it
 // takes an argument (a count, a value).
-const LANGS = {
-  nl: {
-    title: "Afwijking",
-    samples: (n) => `${n} uurmetingen`,
-    samplesOf: (shown, total) => `${shown} van ${total} uurmetingen`,
-    empty: "Nog geen afwijkingsmetingen verzameld.",
-    emptyFiltered: "Geen metingen voor deze selectie.",
-    loadFailed: "Kon het afwijkingslogboek niet laden",
-    haUnavailable: "Home Assistant is niet beschikbaar",
-    note: (limit) =>
-      `Nieuwste ${limit} uurmetingen. Alleen de afgeleide waarden worden bewaard; de ruwe sensorgeschiedenis blijft in de recorder.`,
-    model: "Geleerd huisverbruik",
-    modelNone: "Nog aan het leren",
-    modelWaiting: (n, need) => `${n} van ${need} uurmetingen voor een eigen model.`,
-    base: "Basis",
-    coeff: "Per graad",
-    fit: "Metingen",
-    r2: "Verklaarde variantie",
-    now: "Nu gerekend",
-    nowValue: (kw) => `${kw.toFixed(2)} kW`,
-    today: "Vandaag",
-    actual: "Werkelijk",
-    planned: "Gepland",
-    deviation: "Afwijking",
-    degreeDays: "Graaddagen",
-    feelsLike: "Gevoelstemperatuur",
-    pvError: "PV-fout",
-    filter: "Periode",
-    all: "Alles",
-    todayOnly: "Vandaag",
-    time: "Tijd",
-    outdoor: "Buiten",
-    feels: "Gevoel",
-    degree: "Graden",
-    pv: "PV",
-    columnActual: "Werkelijk (kWh)",
-    columnPlanned: "Gepland (kWh)",
-    columnDeviation: "Afwijking (kWh)",
-    columnOutdoor: "Buiten (\u00b0C)",
-    columnFeels: "Gevoel (\u00b0C)",
-    columnDegree: "Graden (\u00b0Ch)",
-    columnPv: "PV-fout (kWh)",
-    noValue: "\u2013",
-  },
-  en: {
-    title: "Deviation",
-    samples: (n) => `${n} hourly samples`,
-    samplesOf: (shown, total) => `${shown} of ${total} hourly samples`,
-    empty: "No deviation samples collected yet.",
-    emptyFiltered: "No samples for this selection.",
-    loadFailed: "Could not load the deviation log",
-    haUnavailable: "Home Assistant is not available",
-    note: (limit) =>
-      `Newest ${limit} hourly samples. Only the derived values are kept; the raw sensor history stays in the recorder.`,
-    model: "Learned house load",
-    modelNone: "Still learning",
-    modelWaiting: (n, need) => `${n} of ${need} hourly samples for its own model.`,
-    base: "Base",
-    coeff: "Per degree",
-    fit: "Samples",
-    r2: "Explained variance",
-    now: "Assumed now",
-    nowValue: (kw) => `${kw.toFixed(2)} kW`,
-    today: "Today",
-    actual: "Actual",
-    planned: "Planned",
-    deviation: "Deviation",
-    degreeDays: "Degree days",
-    feelsLike: "Feels-like",
-    pvError: "PV error",
-    filter: "Period",
-    all: "All",
-    todayOnly: "Today",
-    time: "Time",
-    outdoor: "Outdoor",
-    feels: "Feels",
-    degree: "Degrees",
-    pv: "PV",
-    columnActual: "Actual (kWh)",
-    columnPlanned: "Planned (kWh)",
-    columnDeviation: "Deviation (kWh)",
-    columnOutdoor: "Outdoor (\u00b0C)",
-    columnFeels: "Feels (\u00b0C)",
-    columnDegree: "Degrees (\u00b0Ch)",
-    columnPv: "PV error (kWh)",
-    noValue: "\u2013",
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 // The integration blends the fitted model with the configured defaults until
 // this many samples are in (see deviation.MIN_SAMPLES).
@@ -295,8 +208,11 @@ class GoodweTouDeviationCard extends HTMLElement {
     const sensor = hass && hass.states ? hass.states[this._sensor] : undefined;
     const attr = sensor && sensor.attributes && sensor.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const locale = hass && hass.locale && hass.locale.language;
-    if (locale) return resolveLangCode(locale);
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return resolveLangCode(forced);
+    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
+    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
+    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
     return "en";
   }
 

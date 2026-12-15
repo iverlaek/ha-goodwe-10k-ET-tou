@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -57,28 +57,7 @@ const IDLE_WATTS = 25;
 
 // Everything the card says, per language. A value may be a function when it
 // takes an argument.
-const LANGS = {
-  nl: {
-    title: "GoodWe vermogen",
-    import: "afname",
-    export: "teruglevering",
-    idle: "in balans",
-    soc: "SOC",
-    cellTemp: "Cel-temp",
-    cellVolt: "Celspanning",
-    noData: "geen gegevens",
-  },
-  en: {
-    title: "GoodWe power",
-    import: "import",
-    export: "export",
-    idle: "balanced",
-    soc: "SOC",
-    cellTemp: "Cell temp",
-    cellVolt: "Cell voltage",
-    noData: "no data",
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
@@ -215,8 +194,11 @@ class GoodweTouPowerCard extends HTMLElement {
       : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const locale = hass && hass.locale && hass.locale.language;
-    if (locale) return resolveLangCode(locale);
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return resolveLangCode(forced);
+    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
+    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
+    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
     return "en";
   }
 

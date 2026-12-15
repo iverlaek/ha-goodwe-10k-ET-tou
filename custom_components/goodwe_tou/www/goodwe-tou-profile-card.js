@@ -24,63 +24,12 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
 // takes an argument (a count, a value).
-const LANGS = {
-  nl: {
-    title: "Verbruiksprofiel",
-    coverage: (days, window) => `${days} van ${window} dagen gemeten`,
-    coverageShort: (days) => `${days} dagen gemeten`,
-    loadFailed: "Kon het verbruiksprofiel niet laden",
-    haUnavailable: "Home Assistant is niet beschikbaar",
-    empty: "Nog geen verbruiksprofiel beschikbaar.",
-    disabled: "Het verbruiksprofiel staat uit in de instellingen.",
-    note: (window) =>
-      `Gemiddelde per kwartier over de laatste ${window} dagen (zoveel als de recorder bewaart). De planning gebruikt de huislast-curve; inkoop en verkoop zijn ter vergelijking.`,
-    load: "Huisverbruik",
-    import: "Inkoop",
-    export: "Verkoop",
-    perDay: "Per dag",
-    loadKwh: "Huisverbruik",
-    importKwh: "Inkoop",
-    exportKwh: "Verkoop",
-    period: (days) => `Periode (${days} dagen)`,
-    peak: "Piek",
-    avg: "Gemiddeld",
-    updated: "Bijgewerkt",
-    noValue: "\u2013",
-    hour: "uur",
-    kw: "kW",
-  },
-  en: {
-    title: "Consumption profile",
-    coverage: (days, window) => `${days} of ${window} days measured`,
-    coverageShort: (days) => `${days} days measured`,
-    loadFailed: "Could not load the consumption profile",
-    haUnavailable: "Home Assistant is not available",
-    empty: "No consumption profile available yet.",
-    disabled: "The consumption profile is switched off in the settings.",
-    note: (window) =>
-      `Average per quarter hour over the last ${window} days (as much as the recorder keeps). The planner uses the house-load curve; import and export are shown for comparison.`,
-    load: "House load",
-    import: "Import",
-    export: "Export",
-    perDay: "Per day",
-    loadKwh: "House load",
-    importKwh: "Import",
-    exportKwh: "Export",
-    period: (days) => `Period (${days} days)`,
-    peak: "Peak",
-    avg: "Average",
-    updated: "Updated",
-    noValue: "\u2013",
-    hour: "h",
-    kw: "kW",
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
@@ -267,8 +216,11 @@ class GoodweTouProfileCard extends HTMLElement {
     const sensor = hass && hass.states ? hass.states[this._sensor] : undefined;
     const attr = sensor && sensor.attributes && sensor.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const locale = hass && hass.locale && hass.locale.language;
-    if (locale) return resolveLangCode(locale);
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return resolveLangCode(forced);
+    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
+    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
+    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
     return "en";
   }
 

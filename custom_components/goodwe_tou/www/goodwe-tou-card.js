@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -41,50 +41,7 @@ const GRID_HOURS = 4;
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
 // function when it takes an argument (a window number, a percentage).
-const LANGS = {
-  nl: {
-    title: "GoodWe Time-of-Use optimalisatie (Day Ahead)",
-    socTitle: "Batterij-SoC",
-    measured: "gemeten",
-    forecast: "voorspeld",
-    dayLabels: ["ma", "di", "wo", "do", "vr", "za", "zo"],
-    windowN: (n) => `Venster ${n}`,
-    powerCharge: (pct) => `${pct}% laden`,
-    powerDischarge: (pct) => `${pct}% ontladen`,
-    powerPause: (pct) => `${pct}% pauze`,
-    planned: "gepland voor morgen",
-    today: "vandaag",
-    tomorrow: "morgen",
-    computing: "wordt berekend \u2026",
-    loadingData: "Gegevens laden\u2026",
-    computingForecast: "Voorspelling wordt berekend\u2026",
-    noData: "Geen SoC-gegevens: controleer soc_entity en de recorder.",
-    noForecast: "Voorspelling niet beschikbaar (service goodwe_tou.forecast_soc).",
-    haUnavailable: "Home Assistant is niet beschikbaar",
-    actionFailed: "Actie mislukt",
-  },
-  en: {
-    title: "GoodWe Time-of-Use optimisation (Day Ahead)",
-    socTitle: "Battery SoC",
-    measured: "measured",
-    forecast: "forecast",
-    dayLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    windowN: (n) => `Window ${n}`,
-    powerCharge: (pct) => `${pct}% charging`,
-    powerDischarge: (pct) => `${pct}% discharging`,
-    powerPause: (pct) => `${pct}% pause`,
-    planned: "planned for tomorrow",
-    today: "today",
-    tomorrow: "tomorrow",
-    computing: "computing \u2026",
-    loadingData: "Loading data\u2026",
-    computingForecast: "Computing forecast\u2026",
-    noData: "No SoC data: check soc_entity and the recorder.",
-    noForecast: "Forecast not available (service goodwe_tou.forecast_soc).",
-    haUnavailable: "Home Assistant is not available",
-    actionFailed: "Action failed",
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {

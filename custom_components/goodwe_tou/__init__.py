@@ -113,6 +113,7 @@ SERVICE_CLEAR_PLAN_SCHEMES = "clear_plan_schemes"
 
 _URL_PATH = "/goodwe_tou"
 _CARD_FILES = [
+    "goodwe-tou-i18n.js",
     "goodwe-tou-card.js",
     "goodwe-tou-planner-card.js",
     "goodwe-tou-log-card.js",
@@ -123,6 +124,7 @@ _CARD_FILES = [
     "goodwe-tou-savings-card.js",
     "goodwe-tou-deviation-card.js",
     "goodwe-tou-mode-card.js",
+    "goodwe-tou-weather-summary-card.js",
 ]
 _FRONTEND_KEY = "__frontend__"
 
@@ -395,8 +397,8 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         except Exception:
             _LOGGER.debug("Could not register instellingen redirect")
 
-        for name in _CARD_FILES[:7]:
-            add_extra_js_url(hass, f"{_URL_PATH}/{name}")
+        for name in _CARD_FILES:
+            add_extra_js_url(hass, f"{_URL_PATH}/{name}?v={version}")
     except Exception:
         _LOGGER.warning(
             "Could not register the GoodWe TOU Lovelace card", exc_info=True

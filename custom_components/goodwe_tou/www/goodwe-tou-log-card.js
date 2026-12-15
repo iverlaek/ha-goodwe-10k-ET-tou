@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.153";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -30,144 +30,7 @@ const PAUSE_MAX_PCT = 2;
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
 // function when it takes an argument (a count, a percentage).
-const LANGS = {
-  nl: {
-    title: "Logboek",
-    result: "Resultaat",
-    nr: "Nr",
-    windowWord: "Venster",
-    all: "Alles",
-    ok: "Gelukt",
-    error: "Mislukt",
-    allWindows: "Alle",
-    changes: (n) => `${n} wijzigingen`,
-    changesOf: (shown, total) => `${shown} van ${total} wijzigingen`,
-    emptyFiltered: "Geen wijzigingen voor deze filters.",
-    emptyNone: "Nog geen wijzigingen naar de omvormer gestuurd.",
-    note: (limit) => `Nieuwste ${limit} wijzigingen uit het logboek van de integratie.`,
-    changeFallback: "Wijziging",
-    badgeOk: (n) => (n > 1 ? `gelukt (${n}x)` : "gelukt"),
-    badgeError: (n) => `${n || 1}x mislukt`,
-    retrySuffix: (n) => ` \u00b7 herpoging ${n}`,
-    retriesNote: (today, total) =>
-      `Herpogingen vandaag: ${today} (totaal ${total})`,
-    allWindowsOff: "Alle vensters uit",
-    loadFailed: "Kon het logboek niet laden",
-    haUnavailable: "Home Assistant is niet beschikbaar",
-    downloadPdf: "PDF downloaden",
-    today: "Vandaag",
-    thisWeek: "Deze week",
-    range: "Periode",
-    cancel: "Annuleren",
-    download: "Downloaden",
-    charge: "laden",
-    discharge: "ontladen",
-    pause: "pauze",
-    off: "uit",
-    powerCharge: (n) => `${n}% laden`,
-    powerDischarge: (n) => `+${n}% ontladen`,
-    powerPause: (n) => `${Math.abs(n)}% pauze`,
-    powerOff: "0% uit",
-    ecoMode: "ECO-modus",
-    eco: "ECO",
-    general: "algemeen",
-    dayLabels: {
-      mon: "ma",
-      tue: "di",
-      wed: "wo",
-      thu: "do",
-      fri: "vr",
-      sat: "za",
-      sun: "zo",
-    },
-    noDays: "geen",
-    everyDay: "elke dag",
-    weekdays: "ma\u2013vr",
-    weekend: "za\u2013zo",
-    actions: {
-      apply: "Toegepast",
-      set_windows: "Plan toegepast",
-      cheapest_hours: "Optimale prijzen",
-      auto_replan: "Automatisch herberekend",
-      window_time: "Tijd gewijzigd",
-      window_power: "Vermogen gewijzigd",
-      window_days: "Dagen gewijzigd",
-      eco: "ECO-modus",
-      mode: "Auto/ECO of override",
-      manual_mode: "Handmatig laden/ontladen",
-      user_override: "Gebruikersopmerking",
-      ui_error: "UI-fout",
-    },
-  },
-  en: {
-    title: "Log",
-    result: "Result",
-    nr: "No.",
-    windowWord: "Window",
-    all: "All",
-    ok: "Succeeded",
-    error: "Failed",
-    allWindows: "All",
-    changes: (n) => `${n} changes`,
-    changesOf: (shown, total) => `${shown} of ${total} changes`,
-    emptyFiltered: "No changes for these filters.",
-    emptyNone: "No changes sent to the inverter yet.",
-    note: (limit) => `Newest ${limit} changes from the integration's log.`,
-    changeFallback: "Change",
-    badgeOk: (n) => (n > 1 ? `succeeded (${n}x)` : "succeeded"),
-    badgeError: (n) => `${n || 1}x failed`,
-    retrySuffix: (n) => ` \u00b7 retry ${n}`,
-    retriesNote: (today, total) =>
-      `Retries today: ${today} (total ${total})`,
-    allWindowsOff: "All windows off",
-    loadFailed: "Could not load the log",
-    haUnavailable: "Home Assistant is not available",
-    downloadPdf: "Download PDF",
-    today: "Today",
-    thisWeek: "This week",
-    range: "Range",
-    cancel: "Cancel",
-    download: "Download",
-    charge: "charge",
-    discharge: "discharge",
-    pause: "pause",
-    off: "off",
-    powerCharge: (n) => `${n}% charging`,
-    powerDischarge: (n) => `+${n}% discharging`,
-    powerPause: (n) => `${Math.abs(n)}% pause`,
-    powerOff: "0% off",
-    ecoMode: "ECO mode",
-    eco: "ECO",
-    general: "general",
-    dayLabels: {
-      mon: "Mon",
-      tue: "Tue",
-      wed: "Wed",
-      thu: "Thu",
-      fri: "Fri",
-      sat: "Sat",
-      sun: "Sun",
-    },
-    noDays: "none",
-    everyDay: "every day",
-    weekdays: "Mon\u2013Fri",
-    weekend: "Sat\u2013Sun",
-    actions: {
-      apply: "Applied",
-      set_windows: "Plan applied",
-      cheapest_hours: "Cheapest hours",
-      auto_replan: "Automatically re-planned",
-      window_time: "Time changed",
-      window_power: "Power changed",
-      window_days: "Days changed",
-      eco: "ECO mode",
-      mode: "Auto/ECO or override",
-      manual_mode: "Manual charge/discharge",
-      user_override: "User remark",
-      ui_error: "UI error",
-    },
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
@@ -310,8 +173,11 @@ class GoodweTouLogCard extends HTMLElement {
     const activity = hass && hass.states ? hass.states[this._sensor] : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const locale = hass && hass.locale && hass.locale.language;
-    if (locale) return resolveLangCode(locale);
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return resolveLangCode(forced);
+    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
+    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
+    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
     return "en";
   }
 
@@ -396,9 +262,9 @@ class GoodweTouLogCard extends HTMLElement {
         <div class="head">
           <div class="title"></div>
           <div class="head-actions">
-            <button class="dl-btn" id="decisionBtn" type="button" title="Historie" aria-label="Historie" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Historie</span></button>
+            <button class="dl-btn" id="decisionBtn" type="button" title="${this._t('history')}" aria-label="${this._t('history')}" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Historie</span></button>
             <button class="dl-btn" id="invoiceBtn" type="button" title="Facturen" aria-label="Facturen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Facturen</span></button>
-            <button class="dl-btn" id="dlpdf" type="button" title="PDF Downloaden" aria-label="PDF Downloaden" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">PDF downloaden</span></button>
+            <button class="dl-btn" id="dlpdf" type="button" title="${this._t('downloadPdf')}" aria-label="${this._t('downloadPdf')}" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">PDF downloaden</span></button>
             <div class="count" id="count"></div>
           </div>
         </div>
@@ -430,13 +296,13 @@ class GoodweTouLogCard extends HTMLElement {
               <h3 style="margin:0" id="invoiceTitle">Facturen</h3>
               <div style="display:flex;gap:8px;align-items:center;"><select id="invoice-month"></select><button id="invoice-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("cancel")}</button></div>
             </div>
-            <div id="invoice-body">Laden...</div>
+            <div id="invoice-body">${this._t("loading")}</div>
           </div>
         </div>
         <div id="decision-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-              <h3 style="margin:0" id="decisionTitle">Historie</h3>
+              <h3 style="margin:0" id="decisionTitle">${this._t("history")}</h3>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <label>${this._t("from") || "Van"} <input type="date" id="decision-from" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
                 <label>${this._t("to") || "Tot"} <input type="date" id="decision-to" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
@@ -446,7 +312,7 @@ class GoodweTouLogCard extends HTMLElement {
             </div>
             <div id="disk-body"></div>
             <hr style="border:none;border-top:1px solid var(--divider-color);margin:14px 0">
-            <div id="decision-body">Laden...</div>
+            <div id="decision-body">${this._t("loading")}</div>
           </div>
         </div>
       </ha-card>
@@ -514,9 +380,9 @@ class GoodweTouLogCard extends HTMLElement {
     const invLabel = root.querySelector('#invoiceBtnLabel');
     const dlLabel = root.querySelector('#dlpdfLabel');
     const decLabel = root.querySelector('#decisionBtnLabel');
-    const invTxt = (window.goodweTouText ? window.goodweTouText('invoices', this._hass, 'Facturen') : 'Facturen');
+    const invTxt = this._t('invoices') || 'Invoices';
     const decTxt = (window.goodweTouText ? window.goodweTouText('decisions', this._hass, 'Historie') : 'Historie');
-    const dlTxt = (window.goodweTouText ? window.goodweTouText('download_pdf', this._hass, 'Download PDF') : (this._t('downloadPdf') || 'Download PDF'));
+    const dlTxt = this._t('downloadPdf') || 'Download PDF';
     if (invLabel) invLabel.textContent = invTxt;
     if (decLabel) decLabel.textContent = decTxt;
     if (dlLabel) dlLabel.textContent = dlTxt;
@@ -527,7 +393,7 @@ class GoodweTouLogCard extends HTMLElement {
     const dlBtn = root.querySelector('#dlpdf');
     if (dlBtn) { dlBtn.title = dlTxt; dlBtn.setAttribute('aria-label', dlTxt); }
     const invTitle = root.querySelector('#invoiceTitle');
-    if (invTitle) invTitle.textContent = (window.goodweTouText ? window.goodweTouText('invoices_approx', this._hass, invTxt) : invTxt);
+    if (invTitle) invTitle.textContent = this._t('invoicesApprox') || invTxt;
     const decTitle = root.querySelector('#decisionTitle');
     if (decTitle) decTitle.textContent = decTxt;
     const invModal = root.querySelector('#invoice-modal');
@@ -718,7 +584,7 @@ class GoodweTouLogCard extends HTMLElement {
     const root = this.shadowRoot;
     const modal = root.querySelector('#invoice-modal');
     const title = modal.querySelector('h3');
-    if (title) title.textContent = (window.goodweTouText ? window.goodweTouText('invoices_approx', this._hass, 'Invoices (approximation)') : 'Invoices (approximation)');
+    if (title) title.textContent = this._t('invoicesApprox') || 'Invoices (approximation)';
     modal.style.display = 'flex';
     await this._renderInvoice();
   }
@@ -738,8 +604,8 @@ class GoodweTouLogCard extends HTMLElement {
       }
       if (cur) sel.value = cur;
 
-      const nl = (window.goodweTouLang ? window.goodweTouLang(this._hass) : 'en') === 'nl';
-      const t = (k, n, e) => nl ? n : e;
+      const lang = window.goodweTouLang ? window.goodweTouLang(this._hass) : ((this._hass?.locale?.language||this._hass?.language||'en').toLowerCase().startsWith('nl') ? 'nl' : ((this._hass?.locale?.language||this._hass?.language||'en').toLowerCase().startsWith('de') ? 'de' : 'en'));
+      const t = (k, n, e, d) => lang === 'nl' ? n : (lang === 'de' ? (d ?? e) : e);
       const fmtE = (v) => { const n = Number(v); return Number.isFinite(n) ? `€ ${n.toFixed(2)}` : (v ?? ''); };
       const fmtP = (v) => { const n = Number(v); return Number.isFinite(n) ? `${(n*100).toFixed(2).replace('.', ',')} ct/kWh` : (v ?? ''); };
       const fmtK = (v) => { const n = Number(v); return Number.isFinite(n) ? `${n.toFixed(2).replace('.', ',')} kWh` : (v ?? ''); };
@@ -749,7 +615,7 @@ class GoodweTouLogCard extends HTMLElement {
       const r = d.rates || {};
       const days = d.days || 30;
       let html = '';
-      html += `<div style="margin-bottom:10px;opacity:.8">${t('month','Maand','Month')}: <b>${cur||'-'}</b>${d.csv ? ` &nbsp;·&nbsp; ${d.csv}` : ''}</div>`;
+      html += `<div style="margin-bottom:10px;opacity:.8">${t('month','Maand','Month','Monat')}: <b>${cur||'-'}</b>${d.csv ? ` &nbsp;·&nbsp; ${d.csv}` : ''}</div>`;
 
       const section = (title, rows, subtotal) => {
         let h = `<div style="margin-top:14px"><div style="font-weight:700;margin-bottom:6px">${title}</div>`;
@@ -762,38 +628,38 @@ class GoodweTouLogCard extends HTMLElement {
         }
         h += `</table>`;
         if (subtotal !== undefined) {
-          h += `<div style="display:flex;justify-content:space-between;padding:10px 4px 0;font-weight:700"><span>${t('subtotal','Subtotaal excl. btw','Subtotal excl. VAT')}</span><span>${fmtE(subtotal)}</span></div>`;
+          h += `<div style="display:flex;justify-content:space-between;padding:10px 4px 0;font-weight:700"><span>${t('subtotal','Subtotaal excl. btw','Subtotal excl. VAT','Zwischensumme exkl. MwSt.')}</span><span>${fmtE(subtotal)}</span></div>`;
         }
         h += `</div>`;
         return h;
       };
 
       // Variable costs
-      html += section(t('var','Variabele kosten','Variable costs'), [
-        [t('cons','Stroomverbruik','Electricity consumption'), fmtE((d.import_kwh||0) * (d.energy_import_excl_eur_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(d.energy_import_excl_eur_kwh)}`],
-        [t('inkoop','Inkoopvergoeding','Purchase fee'), fmtE((d.import_kwh||0) * (r.inkoop_per_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(r.inkoop_per_kwh)}`],
-        [t('tax','Energiebelasting','Energy tax'), fmtE((d.import_kwh||0) * (r.energy_tax_per_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(r.energy_tax_per_kwh)}`],
+      html += section(t('var','Variabele kosten','Variable costs','Variable Kosten'), [
+        [t('cons','Stroomverbruik','Electricity consumption','Stromverbrauch'), fmtE((d.import_kwh||0) * (d.energy_import_excl_eur_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(d.energy_import_excl_eur_kwh)}`],
+        [t('inkoop','Inkoopvergoeding','Purchase fee','Einkaufsgebühr'), fmtE((d.import_kwh||0) * (r.inkoop_per_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(r.inkoop_per_kwh)}`],
+        [t('tax','Energiebelasting','Energy tax','Energiesteuer'), fmtE((d.import_kwh||0) * (r.energy_tax_per_kwh||0)), `${fmtK(d.import_kwh)} à ${fmtP(r.energy_tax_per_kwh)}`],
       ], d.variable_excl_btw);
 
       // Export
-      html += section(t('exp','Teruglevering (productie)','Feed-in (production)'), [
-        [t('prod','Productie','Production'), fmtE(- (d.export_kwh||0) * (d.energy_export_excl_eur_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(d.energy_export_excl_eur_kwh||0))}`],
-        [t('inkoop2','Inkoopvergoeding','Purchase fee'), fmtE(- (d.export_kwh||0) * (r.inkoop_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(r.inkoop_per_kwh||0))}`],
-        [t('sell','Verkoopvergoeding','Sales fee'), fmtE((d.export_kwh||0) * (r.sell_fee_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(r.sell_fee_per_kwh)}`],
-        [t('tax2','Energiebelasting','Energy tax'), fmtE(- (d.export_kwh||0) * (r.energy_tax_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(r.energy_tax_per_kwh||0))}`],
+      html += section(t('exp','Teruglevering (productie)','Feed-in (production)','Einspeisung (Erzeugung)'), [
+        [t('prod','Productie','Production','Erzeugung'), fmtE(- (d.export_kwh||0) * (d.energy_export_excl_eur_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(d.energy_export_excl_eur_kwh||0))}`],
+        [t('inkoop2','Inkoopvergoeding','Purchase fee','Einkaufsgebühr'), fmtE(- (d.export_kwh||0) * (r.inkoop_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(r.inkoop_per_kwh||0))}`],
+        [t('sell','Verkoopvergoeding','Sales fee','Verkaufsgebühr'), fmtE((d.export_kwh||0) * (r.sell_fee_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(r.sell_fee_per_kwh)}`],
+        [t('tax2','Energiebelasting','Energy tax','Energiesteuer'), fmtE(- (d.export_kwh||0) * (r.energy_tax_per_kwh||0)), `${fmtK(d.export_kwh)} à ${fmtP(-(r.energy_tax_per_kwh||0))}`],
       ], d.export_excl_btw);
 
       // Fixed
-      html += section(t('fixed','Vaste kosten','Fixed costs'), [
-        [t('sys','Systeembeheerkosten','Grid management costs'), fmtE(days * (r.systembeheer_per_day||0)), `${days} ${t('days','dagen','days')} à ${fmtE(r.systembeheer_per_day)}/dag`],
-        [t('vast','Vaste leveringskosten','Fixed delivery costs'), fmtE(r.vaste_levering_per_month||0), `${t('permonth','per maand','per month')}`],
-        [t('verm','Vermindering energiebelasting','Energy tax reduction'), fmtE(days * (r.vermindering_eb_per_day||0)), `${days} ${t('days','dagen','days')} à ${fmtE(r.vermindering_eb_per_day)}/dag`],
+      html += section(t('fixed','Vaste kosten','Fixed costs','Fixkosten'), [
+        [t('sys','Systeembeheerkosten','Grid management costs','Netzmanagementkosten'), fmtE(days * (r.systembeheer_per_day||0)), `${days} ${t('days','dagen','days','Tage')} à ${fmtE(r.systembeheer_per_day)}/dag`],
+        [t('vast','Vaste leveringskosten','Fixed delivery costs','Feste Lieferkosten'), fmtE(r.vaste_levering_per_month||0), `${t('permonth','per maand','per month','pro Monat')}`],
+        [t('verm','Vermindering energiebelasting','Energy tax reduction','Energiesteuerermäßigung'), fmtE(days * (r.vermindering_eb_per_day||0)), `${days} ${t('days','dagen','days','Tage')} à ${fmtE(r.vermindering_eb_per_day)}/dag`],
       ], d.fixed_excl_btw);
 
       // Totals
       html += `<div style="margin-top:16px;border-top:2px solid var(--divider-color,#ccc);padding-top:10px">`;
-      html += `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${t('btw','Btw','VAT')} (${r.vat_percent ?? 21}%)</span><span>${fmtE(d.btw)}</span></div>`;
-      html += `<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:1.2rem;font-weight:800"><span>${t('total','Totaal incl. btw','Total incl. VAT')}</span><span>${fmtE(d.total_incl_btw)}</span></div>`;
+      html += `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${t('btw','Btw','VAT','MwSt.')} (${r.vat_percent ?? 21}%)</span><span>${fmtE(d.btw)}</span></div>`;
+      html += `<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:1.2rem;font-weight:800"><span>${t('total','Totaal incl. btw','Total incl. VAT','Gesamt inkl. MwSt.')}</span><span>${fmtE(d.total_incl_btw)}</span></div>`;
       html += `</div>`;
 
       body.innerHTML = html;

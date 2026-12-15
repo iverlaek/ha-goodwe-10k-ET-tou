@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.131";
+const CARD_VERSION = "3.0.161";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -69,282 +69,7 @@ const MODES = ["charge", "discharge", "pause", "general"];
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
 // function when it takes an argument (a day label, a window number).
-const LANGS = {
-  nl: {
-    title: "Planning op basis van day-ahead elektriciteitsprijzen",
-    autoRecalc: "elke 15 min herberekenen",
-    paused: "Gepauzeerd",
-    autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
-    autoRecalcOffTitle: "Automatische herberekening staat uit; klik om elke 15 minuten opnieuw te berekenen",
-    writeBlocked: "Alleen-lezen: schrijven naar de omvormer is geblokkeerd. Klik om lezen/schrijven in te schakelen.",
-    writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
-    read: "Lezen van omvormer",
-    calc: "Optimale prijzen berekenen",
-    apply: "Naar omvormer schrijven",
-    applyOpt: "Schema toepassen",
-    showScheme: "Schema tonen",
-    restoreScheme: "Schema herstellen",
-    applying: "Schrijven naar omvormer...",
-    validating: "Valideren op omvormer...",
-    removeSchedule: "Verwijder schema",
-    notProgrammed: "Niet geprogrammeerd met het optimale schema",
-    programmed: "Met het optimale schema geprogrammeerd",
-    programmedInfo: "Met het optimale schema geprogrammeerd",
-    manualModeAuto: "Automatische herberekening actief",
-    manualModePermanent: "Handmatige modus: automatische herberekening uit tot je dit weer inschakelt",
-    manualModeUntilTomorrow: "Handmatige modus: automatische herberekening uit tot morgen",
-    inverterQueueTitle: "Naar omvormer (volgende 3, elke 15 min gecontroleerd)",
-    inverterQueueEmpty: "Geen actieve vensters",
-    spread: "min. export-spread",
-    spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
-    batteryCost: "batt.verlies",
-    batteryCostTitle: "Batterijkosten (slijtage) per kWh, in cent. Telt mee bij elke kWh die de batterij laadt of ontlaadt.",
-    rte: "RTE",
-    rteTitle: "Rendement van de batterij (round-trip efficiency) in procent. Bij 85% gaat er 15% verloren bij laden en ontladen.",
-    maxPower: "max. laden",
-    maxPowerTitle: "Maximaal vermogen dat het dynamisch laden mag vragen, in kW. De omvormer verzadigt rond 7 kW; 70% en 100% geven hetzelfde.",
-    dynamicBadge: "dynamisch",
-    dynamicTitle: "Dit venster volgt elke minuut de meter: bij teruglevering laadt de batterij bij, bij invoeding minder. Start, stop en dagen zijn het tijdvenster.",
-    dayLabels: ["ma", "di", "wo", "do", "vr", "za", "zo"],
-    dayFull: [
-      "Maandag",
-      "Dinsdag",
-      "Woensdag",
-      "Donderdag",
-      "Vrijdag",
-      "Zaterdag",
-      "Zondag",
-    ],
-    noDays: "geen",
-    everyDay: "elke dag",
-    weekdays: "ma\u2013vr",
-    weekend: "za\u2013zo",
-    todaySuffix: " (vandaag)",
-    todayColumn: "Vandaag",
-    tomorrowColumn: "Morgen",
-    predicted: "voorspelde prijzen",
-    tomorrowPricesEstimated: "Nog geen actuele morgenprijzen bekend; uitgegaan wordt van ongeveer dezelfde prijzen als vandaag.",
-    hint: "sleep een balk om de tijd te wijzigen; vensters mogen elkaar niet overlappen.",
-    charge: "laden",
-    discharge: "ontladen",
-    compensate: "compensatie laden",
-    compensateDischarge: "compensatie ontladen",
-    compensateTitle: "Laadt batterij in goedkoop slot om duur huisverbruik in een ander slot te compenseren (minder net-import).",
-    extraCharge: "extra laden",
-    pause: "pauze",
-    selfConsumption: "zelfverbruik",
-    generalMode: "algemene modus",
-    windowN: (n) => `venster ${n}`,
-    notOn: (d) => `niet op ${d}`,
-    inactive: "inactief",
-    expired: "afgelopen",
-    active: "actief",
-    activate: "activeren",
-    notActiveOn: (d) => `niet actief op ${d}`,
-    greyGeneral: "Grijs = algemene modus (buiten de vensters)",
-    gridCharge: "Laden vanaf net",
-    solarCharge: "Laden vanaf zon",
-    noCharge: "Geen laden",
-    markerLegend: "Paars = net · groen = zon",
-    nowPrefix: "Nu: ",
-    applyBtn: "Toepassen",
-    calcBusy: "⏳ Herberekening bezig...",
-    loadPrices: "⏳ Prijzen laden...",
-    loadHistory: "⏳ Historische dag laden...",
-    price: "Prijs",
-    whyTimes: "Waarom deze tijden",
-    windowPill: (n) => `Venster ${n}`,
-    planPill: "Plan",
-    compareTitle: "Planning van vandaag",
-    currentSchedule: "Uit omvormer / handmatig",
-    optimizedSchedule: "Optimaal berekend",
-    costEstimate: "Prijsindicatie",
-    reason: "Reden voor afwijking van het geprogrammeerde optimum, we gebruiken dit zodat we het algoritme kunnen verbeteren",
-    reasonTitle: "Waarom wijkt deze planning af van het optimum? Dit wordt met het plan gelogd.",
-    cancel: "Annuleren",
-    saveReason: "Opmerking opslaan",
-    calcFirst: "Bereken eerst het optimum.",
-    appliedOptimum: "Berekend optimum toegepast",
-    costBasis: "Indicatie per kW batterijvermogen",
-    haUnavailable: "Home Assistant is niet beschikbaar",
-    clickTimeline: "Klik op de tijdlijn om een start te kiezen, daarna + Schema toevoegen",
-    addScheme: "Schema toevoegen",
-    pastLocked: "Verleden venster is vergrendeld",
-    locked: "Vergrendeld",
-    currentMode: "Huidige modus",
-    autoModeShort: "Automatische modus",
-    switchToManual: "Schakel naar handmatig om te wijzigen",
-    today: "Vandaag",
-    tomorrow: "Morgen",
-    clickToChange: "klik om te wijzigen",
-    clickToDelete: "Klik om te verwijderen",
-    clickToActivate: "Klik om te activeren",
-    socAtMidnight: "SOC om middernacht",
-    socNow: "SOC nu",
-    priceLabel: "Prijs",
-    expectedLabel: "Verwacht",
-    expectedCosts: "Verwachte kosten",
-    estimatedCost: "Geschatte kosten",
-    used: "Verbruikt",
-    protectiveCharge: "Beschermingslading",
-    predictedCost: "Voorspelde kosten",
-    charging: "Laden",
-    discharging: "Ontladen",
-    holdCharge: "Vasthouden (1% ontladen)",
-    selfConsumptionMode: "Zelfverbruik",
-    monthlyFixed: "Vaste maandkosten",
-    total: "Totaal",
-    todayCostTitle: "Vandaag = elektriciteit (24u, import − export). Vaste maandkosten = netwerk + leverancier (maandbasis, niet per kWh). Totaal = elektriciteit vandaag + vaste maandkosten.",
-    tomorrowCostTitle: "Morgen = elektriciteit (24u, import − export). Vaste maandkosten = netwerk + leverancier (maandbasis, niet per kWh). Totaal = elektriciteit morgen + vaste maandkosten.",
-    copyTodayTomorrow: "Kopieer vandaag → morgen",
-    copyTomorrowToday: "Kopieer morgen → vandaag",
-    actionFailed: "Actie mislukt",
-    electricityCosts: "Elektriciteitskosten",
-    expected: "Verwacht",
-    waitingPrices: "Wachten op prijzen",
-    fullDaySchedule: "Volledige dagplanning (incl. ECO)",
-    now: "Nu",
-    estSoc: "geschatte SOC",
-    wiggleRoom: "speelruimte over",
-  },
-  en: {
-    title: "Planning using day-ahead electricity prices",
-    autoRecalc: "auto recalc every 15 min",
-    paused: "Paused",
-    autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
-    autoRecalcOffTitle: "Automatic recalculation is off; click to recalculate every 15 minutes",
-    writeBlocked: "Read-only: writing to the inverter is blocked. Click to enable read/write.",
-    writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
-    read: "Read from inverter",
-    calc: "Calculate cheapest hours",
-    apply: "Write to inverter",
-    applyOpt: "Apply scheme",
-    showScheme: "Show scheme",
-    restoreScheme: "Restore scheme",
-    applying: "Writing to inverter...",
-    validating: "Validating on inverter...",
-    removeSchedule: "Remove schedule",
-    notProgrammed: "Not programmed with the optimal schedule",
-    programmed: "Programmed with the optimal schedule",
-    programmedInfo: "Programmed with the optimal schedule",
-    manualModeAuto: "Automatic recalculation mode",
-    manualModePermanent: "Manual mode: automatic recalculation off until re-enabled",
-    manualModeUntilTomorrow: "Manual mode: automatic recalculation off until tomorrow",
-    inverterQueueTitle: "To inverter (next 3, checked every 15 min)",
-    inverterQueueEmpty: "No active windows",
-    spread: "min. spread",
-    spreadTitle: "Minimum export spread over the purchase price, in cents per kWh. Change it and then click \u201cCalculate cheapest hours\u201d.",
-    batteryCost: "batt. loss",
-    batteryCostTitle: "Battery wear cost per kWh, in cents. Added to every kWh the battery charges or discharges.",
-    rte: "RTE",
-    rteTitle: "Battery round-trip efficiency in percent. At 85% about 15% is lost charging and discharging.",
-    maxPower: "max. charge",
-    maxPowerTitle: "Maximum power dynamic charging may ask for, in kW. The inverter saturates around 7 kW, so 70% and 100% deliver the same.",
-    dynamicBadge: "dynamic",
-    dynamicTitle: "This window follows the meter every minute: it charges more while the house exports and less while it imports. Start, stop and days form the time window.",
-    dayLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    dayFull: [
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ],
-    noDays: "none",
-    everyDay: "every day",
-    weekdays: "Mon\u2013Fri",
-    weekend: "Sat\u2013Sun",
-    todaySuffix: " (today)",
-    todayColumn: "Today",
-    tomorrowColumn: "Tomorrow",
-    predicted: "predicted prices",
-    tomorrowPricesEstimated: "No actual tomorrow prices known yet; assuming prices will be about the same as today.",
-    hint: "drag a bar to change the time; windows may not overlap.",
-    charge: "charge",
-    discharge: "discharge",
-    compensate: "compensation charging",
-    compensateDischarge: "compensation discharging",
-    compensateTitle: "Charges battery in a cheap slot to compensate expensive house consumption in another slot (less grid import).",
-    extraCharge: "extra charge",
-    pause: "pause",
-    selfConsumption: "self consumption",
-    generalMode: "general mode",
-    windowN: (n) => `window ${n}`,
-    notOn: (d) => `not on ${d}`,
-    inactive: "inactive",
-    expired: "expired",
-    active: "active",
-    activate: "activate",
-    notActiveOn: (d) => `not active on ${d}`,
-    greyGeneral: "Grey = general mode (outside the windows)",
-    gridCharge: "Charging from grid",
-    solarCharge: "Charging from solar",
-    noCharge: "Not charging",
-    markerLegend: "Purple = grid · green = solar",
-    nowPrefix: "Now: ",
-    applyBtn: "Apply",
-    calcBusy: "⏳ Recalculating...",
-    loadPrices: "⏳ Loading prices...",
-    loadHistory: "⏳ Loading historical day...",
-    price: "Price",
-    whyTimes: "Why these times",
-    windowPill: (n) => `Window ${n}`,
-    planPill: "Plan",
-    compareTitle: "Todays plan",
-    currentSchedule: "From inverter / hand-edited",
-    optimizedSchedule: "Calculated optimum",
-    costEstimate: "Price estimate",
-    reason: "Reason for deviating from the programmed optimum; we use this to improve the algorithm",
-    reasonTitle: "Why does this plan differ from the optimum? Logged with the plan.",
-    cancel: "Cancel",
-    saveReason: "Save remark",
-    calcFirst: "Calculate the optimum first.",
-    appliedOptimum: "Applied the calculated optimum",
-    costBasis: "Estimate per kW of battery power",
-    haUnavailable: "Home Assistant is not available",
-    clickTimeline: "Click timeline to set start for new scheme, then + Add scheme",
-    addScheme: "Add scheme",
-    pastLocked: "Past window is locked",
-    locked: "Locked",
-    currentMode: "Current mode",
-    autoModeShort: "Automatic mode",
-    switchToManual: "Switch to manual to change",
-    today: "Today",
-    tomorrow: "Tomorrow",
-    clickToChange: "click to change",
-    clickToDelete: "Click to delete",
-    clickToActivate: "Click to activate",
-    socAtMidnight: "SOC at midnight",
-    socNow: "SOC now",
-    priceLabel: "Price",
-    expectedLabel: "Expected",
-    expectedCosts: "Expected costs",
-    estimatedCost: "Estimated cost",
-    used: "Used",
-    protectiveCharge: "Protective charge",
-    predictedCost: "Predicted cost",
-    charging: "Charging",
-    discharging: "Discharging",
-    holdCharge: "Hold charge (1% discharge)",
-    selfConsumptionMode: "Self consumption mode",
-    monthlyFixed: "Monthly fixed",
-    total: "Total",
-    todayCostTitle: "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.",
-    tomorrowCostTitle: "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.",
-    copyTodayTomorrow: "Copy today → tomorrow",
-    copyTomorrowToday: "Copy tomorrow → today",
-    actionFailed: "Action failed",
-    electricityCosts: "Electricity costs",
-    expected: "Expected",
-    waitingPrices: "Waiting for prices",
-    fullDaySchedule: "Full day schedule (incl. ECO)",
-    now: "Now",
-    estSoc: "est. SOC",
-    wiggleRoom: "wiggle room left",
-  },
-};
+const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
@@ -374,6 +99,14 @@ const addDays = (date, days) => {
   const copy = new Date(date);
   copy.setDate(copy.getDate() + days);
   return copy;
+};
+
+const localIsoDate = (d) => {
+  const x = new Date(d);
+  const y = x.getFullYear();
+  const m = String(x.getMonth() + 1).padStart(2, "0");
+  const da = String(x.getDate()).padStart(2, "0");
+  return `${y}-${m}-${da}`;
 };
 // Monday = 0 ... Sunday = 6.
 const weekdayIndex = (date) => (date.getDay() + 6) % 7;
@@ -848,10 +581,16 @@ class GoodweTouPlannerCard extends HTMLElement {
   // Card `language:` override, else logged-in HA user/UI language, else English.
   _resolveLang(hass) {
     if (this._langOverride) return resolveLangCode(this._langOverride);
-    if (window.goodweTouLang) return window.goodweTouLang(hass);
-    const candidates = hass ? [hass.language, hass.locale && hass.locale.language, hass.user && hass.user.language, hass.selectedLanguage, document?.documentElement?.lang, navigator?.language] : [];
-    let userLang = candidates.find(v => v && String(v).toLowerCase().startsWith('nl')) || candidates.find(v => v);
-    if (userLang) return resolveLangCode(userLang);
+    const forced = localStorage.getItem('goodwe_tou_lang');
+    if (forced) return resolveLangCode(forced);
+    if (window.goodweTouLang) {
+      const l = window.goodweTouLang(hass);
+      if (l && l !== 'en') return l;
+      // if old goodweTouLang returned en, still prefer explicit HA non-en
+    }
+    const candidates = hass ? [hass.locale && hass.locale.language, hass.language, hass.user && hass.user.language, hass.selectedLanguage, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language] : [];
+    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
+    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
     return "en";
   }
 
@@ -977,26 +716,26 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="head">
           <div class="title-wrap">
             <div class="title"></div>
-            <div class="pwr-chip" id="pwr_chip" title="Battery power">
+            <div class="pwr-chip" id="pwr_chip" title="${this._t('batteryPower')}">
               <ha-icon id="pwr_batt" icon="mdi:battery"></ha-icon>
               <ha-icon id="pwr_icon" icon="mdi:arrow-up-bold"></ha-icon>
               <span class="pwr-val" id="pwr_val">- W</span>
             </div>
-            <div class="pwr-chip" id="grid_chip" title="Grid power (P1)">
+            <div class="pwr-chip" id="grid_chip" title="${this._t('gridPowerP1')}">
               <ha-icon id="grid_icon" icon="mdi:transmission-tower"></ha-icon>
               <span class="pwr-val" id="grid_val">- W</span>
             </div>
-            <button id="force_eco" class="modebtn" type="button" title="Force ECO mode" style="display:none">ECO</button>
-            <div class="pwr-chip" id="daycost_chip" title="Expected electricity costs today (24h)">
+            <button id="force_eco" class="modebtn" type="button" title="${this._t('forceEcoMode')}" style="display:none">ECO</button>
+            <div class="pwr-chip" id="daycost_chip" title="${this._t('expectedCostsToday24h')}">
               <span class="pwr-val" id="daycost_val">Today: -</span>
             </div>
           </div>
           <div class="modes">
-            <div class="pwr-chip" id="tomorrow_cost_chip" title="Expected electricity costs tomorrow">
+            <div class="pwr-chip" id="tomorrow_cost_chip" title="${this._t('expectedCostsTomorrow')}">
               <span class="pwr-val" id="tomorrow_cost_val">Tomorrow: -</span>
             </div>
             <button id="rw_indicator" class="rw-indicator" type="button" aria-label="Read/write status"></button>
-            <button id="manual_mode" class="modebtn manual auto" type="button" title="Manual mode"></button>
+            <button id="manual_mode" class="modebtn manual auto" type="button" title="${this._t('manualMode')}"></button>
           </div>
         </div>
         <div class="plans">
@@ -1026,34 +765,34 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="addrow" style="display:none"></div>
             ${key === "tomorrow" ? `<div id="tomorrowActions" style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
               <div style="display:flex;gap:10px;align-items:center">
-                <div style="font-size:12px;font-weight:600;opacity:.8">Handmatige / historische instellingen</div>
-                <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input id="tomorrow_same_date" type="checkbox"> Allemaal dezelfde datum</label>
+                <div style="font-size:12px;font-weight:600;opacity:.8">${this._t("manualHistoricalSettings")}</div>
+                <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input id="tomorrow_same_date" type="checkbox"> ${this._t("sameDateAll")}</label>
               </div>
               <div style="display:grid;grid-template-columns:170px 130px 28px auto;gap:8px;align-items:center;max-width:760px">
-                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="Prijzen datum"><ha-icon icon="mdi:currency-eur" style="--mdc-icon-size:18px"></ha-icon><span>Prijzen</span></label>
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="${this._t('priceDate')}"><ha-icon icon="mdi:currency-eur" style="--mdc-icon-size:18px"></ha-icon><span>${this._t("prices")}</span></label>
                 <input id="tomorrow_price_date" type="text" placeholder="dd/mm/yyyy" readonly style="padding:4px;width:130px;background:transparent">
-                <input id="tomorrow_price_date_picker" type="date" title="Kies datum" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
+                <input id="tomorrow_price_date_picker" type="date" title="${this._t('pickDate')}" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
                 <button class="addbtn" id="tomorrow_apply_price" type="button" style="display:none">${this._t("applyBtn") || "Toepassen"}</button>
               </div>
               <div style="display:grid;grid-template-columns:170px 130px 28px auto auto;gap:8px;align-items:center;max-width:940px">
-                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="Verbruik/temperatuur datum"><ha-icon icon="mdi:transmission-tower" style="--mdc-icon-size:18px"></ha-icon><span>Verbruik/temp</span></label>
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="${this._t('consumptionTempDate')}"><ha-icon icon="mdi:transmission-tower" style="--mdc-icon-size:18px"></ha-icon><span>${this._t("consumptionTemp")}</span></label>
                 <input id="tomorrow_temp_date" type="text" placeholder="dd/mm/yyyy" readonly style="padding:4px;width:130px;background:transparent">
-                <input id="tomorrow_temp_date_picker" type="date" title="Kies datum" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
-                <input id="tomorrow_temp_target" type="number" step="0.1" placeholder="Doel °C" style="padding:4px;width:90px" title="Gewenste temperatuur (°C) om een vergelijkbare dag te zoeken">
-                <button class="addbtn" id="tomorrow_load_same_temp" type="button" style="justify-self:start">Laad willekeurige dag met gelijke temp</button>
+                <input id="tomorrow_temp_date_picker" type="date" title="${this._t('pickDate')}" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
+                <input id="tomorrow_temp_target" type="number" step="0.1" placeholder="${this._t('targetTempPlaceholder')}" style="padding:4px;width:90px" title="${this._t('targetTempCompare')}">
+                <button class="addbtn" id="tomorrow_load_same_temp" type="button" style="justify-self:start">${this._t("loadSameTempDay")}</button>
                 <button class="addbtn" id="tomorrow_apply_usage" type="button" style="display:none">${this._t("applyBtn") || "Toepassen"}</button>
               </div>
               <div style="display:grid;grid-template-columns:170px 130px 28px auto;gap:8px;align-items:center;max-width:760px">
-                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="PV-opbrengst datum"><ha-icon icon="mdi:solar-power" style="--mdc-icon-size:18px"></ha-icon><span>PV-opbrengst</span></label>
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px" title="${this._t('pvYieldDate')}"><ha-icon icon="mdi:solar-power" style="--mdc-icon-size:18px"></ha-icon><span>${this._t("pvYield")}</span></label>
                 <input id="tomorrow_weather_date" type="text" placeholder="dd/mm/yyyy" readonly style="padding:4px;width:130px;background:transparent">
-                <input id="tomorrow_weather_date_picker" type="date" title="Kies datum" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
+                <input id="tomorrow_weather_date_picker" type="date" title="${this._t('pickDate')}" style="padding:0;width:28px;height:28px;border:none;background:transparent;color:inherit">
                 <button class="addbtn" id="tomorrow_apply_weather" type="button" style="display:none">${this._t("applyBtn") || "Toepassen"}</button>
               </div>
 
-              <div style="font-size:12px;font-weight:600;opacity:.8;margin-top:8px;border-top:1px solid var(--divider-color,#444);padding-top:8px">Actueel / verwacht</div>
+              <div style="font-size:12px;font-weight:600;opacity:.8;margin-top:8px;border-top:1px solid var(--divider-color,#444);padding-top:8px">${this._t("actualExpected")}</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <button class="addbtn" id="tomorrow_optimize_shown" type="button" style="display:none">Optimaliseer met getoond schema</button>
-                <button class="addbtn" id="tomorrow_optimize" type="button">Optimaliseer met actuele/verwachte waarden (reset)</button>
+                <button class="addbtn" id="tomorrow_optimize_shown" type="button" style="display:none">${this._t("optimizeShownScheme")}</button>
+                <button class="addbtn" id="tomorrow_optimize" type="button">${this._t("optimizeActualExpectedReset")}</button>
               </div>
               <div class="apply-status" id="applyStatusTomorrow" role="status" aria-live="polite"></div>
             </div>` : ""}
@@ -1101,29 +840,29 @@ class GoodweTouPlannerCard extends HTMLElement {
           <div class="reason-modal-box">
             <label>${escapeHtml(this._t("addScheme") || "Add scheme")} <span id="addSchemeTime"></span></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
-              <label><input type="radio" name="addSchemeMode" value="charge" checked> Charge</label>
-              <label><input type="radio" name="addSchemeMode" value="discharge"> Discharge</label>
-              <label><input type="radio" name="addSchemeMode" value="pause"> Hold</label>
-              <label><input type="radio" name="addSchemeMode" value="general"> Self consumption</label>
+              <label><input type="radio" name="addSchemeMode" value="charge" checked> ${this._t("charge")}</label>
+              <label><input type="radio" name="addSchemeMode" value="discharge"> ${this._t("discharge")}</label>
+              <label><input type="radio" name="addSchemeMode" value="pause"> ${this._t("hold")}</label>
+              <label><input type="radio" name="addSchemeMode" value="general"> ${this._t("selfConsumption")}</label>
             </div>
-            <label>Duration (minutes) <input id="addSchemeDur" type="number" min="15" max="1440" step="15" value="60" style="width:90px"></label>
+            <label>${this._t("durationMinutes")} <input id="addSchemeDur" type="number" min="15" max="1440" step="15" value="60" style="width:90px"></label>
             <div class="reason-modal-actions">
               <button id="addSchemeCancel" type="button">${this._t("cancel")}</button>
-              <button id="addSchemeSave" class="primary" type="button">Add</button>
+              <button id="addSchemeSave" class="primary" type="button">${this._t("add")}</button>
             </div>
           </div>
         </div>
         <div class="reason-modal" id="removeModal">
           <div class="reason-modal-box">
-            <label>Remove schema - select what to clear</label>
+            <label>${this._t("removeSchemaSelect")}</label>
             <div style="display:flex;flex-direction:column;gap:8px;margin:10px 0;">
-              <label><input type="checkbox" id="removeToday" checked> Today's scheme (screen/plan)</label>
-              <label><input type="checkbox" id="removeTomorrow" checked> Tomorrow's scheme (screen/plan)</label>
-              <label><input type="checkbox" id="removeInverter"> Inverter scheme (write to inverter)</label>
+              <label><input type="checkbox" id="removeToday" checked> ${this._t("removeTodayScheme")}</label>
+              <label><input type="checkbox" id="removeTomorrow" checked> ${this._t("removeTomorrowScheme")}</label>
+              <label><input type="checkbox" id="removeInverter"> ${this._t("inverterScheme")}</label>
             </div>
             <div class="reason-modal-actions">
               <button id="removeCancel" type="button">${this._t("cancel")}</button>
-              <button id="removeConfirm" class="primary" type="button">Remove</button>
+              <button id="removeConfirm" class="primary" type="button">${this._t("remove")}</button>
             </div>
           </div>
         </div>
@@ -1140,13 +879,13 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div id="invoice_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);max-width:860px;width:95vw;max-height:90vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-              <div style="font-weight:700;font-size:16px;">Invoice / factuur (from verbruiksgegevens.csv)</div>
+              <div style="font-weight:700;font-size:16px;">${this._t("invoiceFactuur")}</div>
               <div style="display:flex;gap:8px;align-items:center;">
-                <label>Month <select id="invoice_month" style="padding:4px;"></select></label>
-                <button id="invoice_close" class="modebtn" type="button">Close</button>
+                <label>${this._t("month")} <select id="invoice_month" style="padding:4px;"></select></label>
+                <button id="invoice_close" class="modebtn" type="button">${this._t("close")}</button>
               </div>
             </div>
-            <div id="invoice_body">Loading...</div>
+            <div id="invoice_body">${this._t("loading")}</div>
           </div>
         </div>
       </ha-card>
@@ -1210,6 +949,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     const showStatus = (msg, ok=true) => { this._setApplyStatus(msg); const targets = [this.shadowRoot?.querySelector('#applyStatusTomorrow'), this.shadowRoot?.querySelector('#applyStatus')].filter(Boolean); for (const st of targets) { st.style.display='block'; st.style.padding='8px'; st.style.background= ok ? 'var(--secondary-background-color, rgba(128,128,128,0.15))' : '#8a3a2a'; st.style.color= ok ? 'var(--primary-text-color)' : '#fff'; st.style.borderRadius='6px'; st.textContent = msg; } };
     const userLocale = () => (this._hass?.locale?.language || this._hass?.language || 'nl-NL');
+    const localIsoDate = (d) => { const x=new Date(d); const y=x.getFullYear(); const m=String(x.getMonth()+1).padStart(2,'0'); const da=String(x.getDate()).padStart(2,'0'); return `${y}-${m}-${da}`; };
     const fmtDateInput = (iso) => { if(!iso) return ''; const d=new Date(iso+'T00:00:00'); if(Number.isNaN(d.getTime())) return iso; return new Intl.DateTimeFormat(userLocale(), {day:'2-digit',month:'2-digit',year:'numeric'}).format(d); };
     const parseDateInput = (v) => {
       const s=(v||'').trim(); if(!s) return null;
@@ -1219,25 +959,29 @@ class GoodweTouPlannerCard extends HTMLElement {
       return null;
     }
     const markBtn = (id, on) => { const b=root.querySelector(`#${id}`); if(!b) return; b.style.background = on ? '#2a6f3a' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#2a6f3a' : ''; };
-    const setBtnAvailable = (id, ok, msg='Geen data beschikbaar voor deze datum') => { const b=root.querySelector(`#${id}`); if(!b) return; b.disabled=!ok; b.style.opacity = ok ? '' : '0.5'; b.style.cursor = ok ? '' : 'not-allowed'; b.title = ok ? '' : msg; if(!ok){ b.style.background=''; b.style.color=''; b.style.borderColor=''; } };
-    const _tomorrowPriceSlotsFromState = (entityId) => {
+    const setBtnAvailable = (id, ok, msg=null) => { const _msg = msg || this._t('noDataForDate'); const b=root.querySelector(`#${id}`); if(!b) return; b.disabled=!ok; b.style.opacity = ok ? '' : '0.5'; b.style.cursor = ok ? '' : 'not-allowed'; b.title = ok ? '' : _msg; if(!ok){ b.style.background=''; b.style.color=''; b.style.borderColor=''; } };
+    const _priceSlotsFromStateForDate = (entityId, isoDate) => {
       const st = this._state ? this._state(entityId) : null;
       const attrs = (st && st.attributes) || {};
-      const raw = attrs.raw_tomorrow || attrs.tomorrow || attrs.prices_tomorrow || [];
+      const lists = [attrs.raw_tomorrow, attrs.tomorrow, attrs.prices_tomorrow, attrs.raw_today, attrs.today, attrs.prices_today, attrs.prices];
       const out = [];
-      for (const r of (Array.isArray(raw) ? raw : [])) {
-        const t = new Date(r.start || r.time || r.from || r.datetime || 0);
-        const v = Number(r.value ?? r.price ?? r.rate);
-        if (Number.isNaN(t.getTime()) || !Number.isFinite(v)) continue;
-        const q = new Date(t); q.setMinutes(Math.floor(q.getMinutes()/15)*15,0,0); q.setMilliseconds(0);
-        out.push({t:q, price:v, exportPrice:v});
+      for (const raw of lists) {
+        for (const r of (Array.isArray(raw) ? raw : [])) {
+          const t = new Date(r.start || r.time || r.from || r.datetime || 0);
+          const v = Number(r.value ?? r.price ?? r.rate);
+          if (Number.isNaN(t.getTime()) || !Number.isFinite(v)) continue;
+          const q = new Date(t); q.setMinutes(Math.floor(q.getMinutes()/15)*15,0,0); q.setMilliseconds(0);
+          if (isoDate && localIsoDate(q) !== isoDate) continue;
+          out.push({t:q, price:v, exportPrice:v});
+        }
       }
-      return out;
+      const byQ = new Map();
+      for (const slot of out) byQ.set(slot.t.toISOString(), slot);
+      return [...byQ.values()].sort((a,b)=>a.t-b.t);
     };
     const hasHistoryData = async (entityId, isoDate) => {
       try {
-        const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
-        if (isoDate === tomorrowIso && _tomorrowPriceSlotsFromState(entityId).length > 0) return true;
+        if (_priceSlotsFromStateForDate(entityId, isoDate).length > 0) return true;
         const start = new Date(isoDate+'T00:00:00');
         const end = new Date(isoDate+'T23:59:59');
         const url = `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(entityId)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
@@ -1265,8 +1009,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       // Fill to full day (today may be partial)
       let slots = [...byQuarter.values()].sort((a,b)=>a.t-b.t).map(x=>({t:x.t, price:x.price, exportPrice:x.price}));
       if (!slots.length) {
-        const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
-        if (isoDate === tomorrowIso) slots = _tomorrowPriceSlotsFromState(entityId);
+        slots = _priceSlotsFromStateForDate(entityId, isoDate);
       }
       if (slots.length) {
         const full = [];
@@ -1285,13 +1028,13 @@ class GoodweTouPlannerCard extends HTMLElement {
     const markApplied = (applyId) => {
       markBtn(applyId, false);
       renderTomorrowOnly();
-      showStatus('Toegepast op morgengrafiek (alleen preview, niet naar inverter geschreven).');
+      showStatus(this._t('appliedToTomorrowGraph'));
     };
 
     try {
       // defaults: when tomorrow prices are known, show tomorrow date for price/weather.
-      const todayIso = new Date().toISOString().slice(0,10);
-      const tomorrowIsoStr = addDays(new Date(), 1).toISOString().slice(0,10);
+      const todayIso = localIsoDate(new Date());
+      const tomorrowIsoStr = localIsoDate(addDays(new Date(), 1));
       const planState = this._state(this._entity("sensor", "plan"));
       const priceState = this._state(this._priceEntity || 'sensor.average_electricity_price');
       const hasList = (o, k) => !!(o && Array.isArray(o[k]) && o[k].length > 0);
@@ -1339,22 +1082,22 @@ class GoodweTouPlannerCard extends HTMLElement {
     };
     const wireDatePicker = (textId, pickerId, applyId, entityForCheck, maxDateIso=null) => {
       const t=root.querySelector(`#${textId}`); const p=root.querySelector(`#${pickerId}`);
-      if (p) { const today=new Date().toISOString().slice(0,10); p.max=maxDateIso || today; p.min='2024-01-01'; }
+      if (p) { const today=localIsoDate(new Date()); p.max=maxDateIso || today; p.min='2024-01-01'; }
       const onChanged = async () => {
         try {
           const iso = parseDateInput(t?.value || '');
-          if (!iso) { setBtnAvailable(applyId, false, 'Geen geldige datum'); markBtn(applyId,false); return; }
+          if (!iso) { setBtnAvailable(applyId, false, this._t('invalidDateShort')); markBtn(applyId,false); return; }
           setBtnAvailable(applyId, true);
           markBtn(applyId, true);
           syncSameDate(textId);
           if (entityForCheck) {
-            const todayIso = new Date().toISOString().slice(0,10);
+            const todayIso = localIsoDate(new Date());
             if (iso > todayIso) {
               setBtnAvailable(applyId, true);
             } else {
               const ok = await hasHistoryData(entityForCheck, iso);
-              setBtnAvailable(applyId, ok, 'Geen data beschikbaar voor deze datum');
-              if (!ok) { markBtn(applyId,false); showStatus('Geen data beschikbaar voor deze datum', false); }
+              setBtnAvailable(applyId, ok, this._t('noDataForDate'));
+              if (!ok) { markBtn(applyId,false); showStatus(this._t('noDataForDate'), false); }
             }
           }
         } catch (e) { console.warn('date check failed', e); setBtnAvailable(applyId, true); markBtn(applyId, true); }
@@ -1364,29 +1107,29 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (t) t.addEventListener("change", triggerApply);
       if (p) p.addEventListener("change", async () => { if(t && p.value){ t.value = fmtDateInput(p.value); } await triggerApply(); });
     };
-    const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
+    const tomorrowIso = localIsoDate(addDays(new Date(), 1));
     wireDatePicker('tomorrow_price_date','tomorrow_price_date_picker','tomorrow_apply_price', this._priceEntity || 'sensor.average_electricity_price', tomorrowIso);
     wireDatePicker('tomorrow_temp_date','tomorrow_temp_date_picker','tomorrow_apply_usage', `sensor.${this._prefix}_verbruiksprofiel`);
     wireDatePicker('tomorrow_weather_date','tomorrow_weather_date_picker','tomorrow_apply_weather', this._pvPowerEntity(), tomorrowIso);
 
     root.querySelector("#tomorrow_apply_price")?.addEventListener("click", async () => {
       const raw = root.querySelector("#tomorrow_price_date")?.value || '';
-      const iso = parseDateInput(raw); if (raw && !iso) { showStatus("Ongeldige datum (gebruik dd/mm/yyyy)", false); return; }
+      const iso = parseDateInput(raw); if (raw && !iso) { showStatus(this._t('invalidDate'), false); return; }
       this._tomorrowPriceDate = iso;
       if (iso) root.querySelector("#tomorrow_price_date").value = fmtDateInput(iso);
       try {
         if (iso) {
-          showStatus(`⏳ Historische prijsgegevens ophalen (${fmtDateInput(iso)})...`);
+          showStatus(this._t('fetchingHistoricalPrices', null, {date: fmtDateInput(iso)}));
           const entity = this._priceEntity || 'sensor.average_electricity_price';
           const slots = await loadPriceSlotsForDate(entity, iso);
-          if (!slots.length) { showStatus(`Geen prijsdata voor ${fmtDateInput(iso)}`, false); setBtnAvailable('tomorrow_apply_price', false, 'Geen data beschikbaar voor deze datum'); return; }
+          if (!slots.length) { showStatus(this._t('noPriceDataFor', null, {date: fmtDateInput(iso)}), false); setBtnAvailable('tomorrow_apply_price', false, this._t('noDataForDate')); return; }
           this._manualTomorrowPriceSlots = slots;
           this._manualTomorrowPriceDate = iso;
-          showStatus(`Prijzen toegepast: ${fmtDateInput(iso)} (${slots.length} slots)`);
+          showStatus(this._t('pricesApplied', null, {date: fmtDateInput(iso), slots: slots.length}));
         } else {
           this._manualTomorrowPriceSlots = null;
           this._manualTomorrowPriceDate = null;
-          showStatus('Prijzen toegepast: auto (vandaagprijzen als morgen ontbreekt)');
+          showStatus(this._t('pricesAppliedAuto'));
         }
         markApplied('tomorrow_apply_price');
         this._ensureManualForTomorrowEdit();
@@ -1395,18 +1138,18 @@ class GoodweTouPlannerCard extends HTMLElement {
     });
     root.querySelector("#tomorrow_apply_usage")?.addEventListener("click", async () => {
       const raw = root.querySelector("#tomorrow_temp_date")?.value || '';
-      showStatus('⏳ Verbruiks/temperatuurgegevens ophalen...');
-      const iso = parseDateInput(raw); if (raw && !iso) { showStatus("Ongeldige datum (gebruik dd/mm/yyyy)", false); return; }
+      showStatus(this._t('fetchingUsageTemp'));
+      const iso = parseDateInput(raw); if (raw && !iso) { showStatus(this._t('invalidDate'), false); return; }
       if (iso) root.querySelector("#tomorrow_temp_date").value = fmtDateInput(iso);
       try {
-        const todayIso = new Date().toISOString().slice(0,10);
+        const todayIso = localIsoDate(new Date());
         let useIso = iso;
         let copiedFrom = null;
         if (iso && iso > todayIso) {
           const target = this._getTomorrowForecastTemp();
-          if (target == null) { showStatus('Geen voorspelde buitentemperatuur beschikbaar', false); return; }
+          if (target == null) { showStatus(this._t('noForecastTemp'), false); return; }
           const best = await this._findSameTempDay(target);
-          if (!best) { showStatus('Geen vergelijkbare temperatuurdag gevonden', false); return; }
+          if (!best) { showStatus(this._t('noComparableTempDay'), false); return; }
           useIso = best.day; copiedFrom = best;
         }
         if (useIso) {
@@ -1464,7 +1207,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             this._manualTomorrowLoadKw = loadKw;
             this._tomorrowTempDate = useIso;
             if (copiedFrom) showStatus(`Geschatte verbruiksgegevens gekopieerd van ${fmtDateInput(useIso)} (gem. ${copiedFrom.mean.toFixed(1)}°C, doel ${this._getTomorrowForecastTemp()?.toFixed?.(1) ?? '?'}°C)`);
-            else showStatus(`Verbruik/temp toegepast: ${fmtDateInput(iso)} (${loadEntity})`);
+            else showStatus(this._t('usageTempApplied', null, {date: fmtDateInput(iso), entity: loadEntity}));
             markApplied('tomorrow_apply_usage');
             this._ensureManualForTomorrowEdit();
             this._calc('tomorrow');
@@ -1472,12 +1215,12 @@ class GoodweTouPlannerCard extends HTMLElement {
           }
           this._manualTomorrowLoadKw = null;
           showStatus(`Geen verbruiksdata voor ${fmtDateInput(useIso)} (${loadEntity})`, false);
-          setBtnAvailable('tomorrow_apply_usage', false, 'Geen data beschikbaar voor deze datum');
+          setBtnAvailable('tomorrow_apply_usage', false, this._t('noDataForDate'));
           return;
         }
         this._manualTomorrowLoadKw = null;
         this._tomorrowTempDate = null;
-        showStatus('Verbruik/temp toegepast: auto (gelijke temperatuur)');
+        showStatus(this._t('usageTempAppliedAuto'));
         markApplied('tomorrow_apply_usage');
         this._ensureManualForTomorrowEdit();
         this._calc('tomorrow');
@@ -1485,23 +1228,23 @@ class GoodweTouPlannerCard extends HTMLElement {
     });
     root.querySelector("#tomorrow_apply_weather")?.addEventListener("click", async () => {
       const raw = root.querySelector("#tomorrow_weather_date")?.value || '';
-      showStatus('⏳ PV-opbrengst referentiedatum bepalen...');
-      const iso = parseDateInput(raw); if (raw && !iso) { showStatus("Ongeldige datum (gebruik dd/mm/yyyy)", false); return; }
+      showStatus(this._t('pvRefDetermining'));
+      const iso = parseDateInput(raw); if (raw && !iso) { showStatus(this._t('invalidDate'), false); return; }
       try {
-        const todayIso = new Date().toISOString().slice(0,10);
+        const todayIso = localIsoDate(new Date());
         let useIso = iso;
         let copiedFrom = null;
         if (iso && iso >= todayIso) {
           const target = this._getTomorrowForecastTemp();
-          if (target == null) { showStatus('Geen voorspelde buitentemperatuur beschikbaar', false); return; }
+          if (target == null) { showStatus(this._t('noForecastTemp'), false); return; }
           const best = await this._findSameTempDay(target);
-          if (!best) { showStatus('Geen vergelijkbare temperatuurdag gevonden', false); return; }
+          if (!best) { showStatus(this._t('noComparableTempDay'), false); return; }
           useIso = best.day; copiedFrom = best;
         }
         this._tomorrowWeatherDate = useIso;
         if (useIso) { root.querySelector('#tomorrow_weather_date').value = fmtDateInput(useIso); const pEl=root.querySelector('#tomorrow_weather_date_picker'); if(pEl) pEl.value=useIso; }
-        if (copiedFrom) showStatus(`PV-opbrengst referentie: ${fmtDateInput(useIso)} (dag met gelijke temp, gem. ${copiedFrom.mean.toFixed(1)}°C, doel ${this._getTomorrowForecastTemp()?.toFixed?.(1) ?? '?'}°C)`);
-        else showStatus(`PV-opbrengst datum toegepast: ${useIso ? fmtDateInput(useIso) : 'auto'}`);
+        if (copiedFrom) showStatus(this._t('pvRefCopied', null, {date: fmtDateInput(useIso), mean: copiedFrom.mean.toFixed(1), target: this._getTomorrowForecastTemp()?.toFixed?.(1) ?? '?'}));
+        else showStatus(this._t('pvDateApplied', null, {date: useIso ? fmtDateInput(useIso) : 'auto'}));
         markApplied('tomorrow_apply_weather');
         this._ensureManualForTomorrowEdit();
         this._calc('tomorrow');
@@ -1511,9 +1254,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       try {
         showStatus('⏳ Dag met gelijke temperatuur zoeken...');
         const target = this._getTomorrowForecastTemp();
-        if (target == null) { showStatus('Geen voorspelde buitentemperatuur beschikbaar', false); return; }
+        if (target == null) { showStatus(this._t('noForecastTemp'), false); return; }
         const best = await this._findSameTempDay(target);
-        if (!best) { showStatus('Geen vergelijkbare temperatuurdag gevonden', false); return; }
+        if (!best) { showStatus(this._t('noComparableTempDay'), false); return; }
         this._tomorrowTempDate = best.day;
         const tEl = root.querySelector('#tomorrow_temp_date'); if (tEl) tEl.value = fmtDateInput(best.day);
         const pEl = root.querySelector('#tomorrow_temp_date_picker'); if (pEl) pEl.value = best.day;
@@ -1528,8 +1271,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#tomorrow_optimize")?.addEventListener("click", async () => {
       try {
         // reset to actual/expected values
-        const todayIso = new Date().toISOString().slice(0,10);
-        const tomorrowIso = addDays(new Date(), 1).toISOString().slice(0,10);
+        const todayIso = localIsoDate(new Date());
+        const tomorrowIso = localIsoDate(addDays(new Date(), 1));
         this._tomorrowPriceDate = tomorrowIso;
         this._tomorrowTempDate = todayIso;
         this._tomorrowWeatherDate = tomorrowIso;
@@ -2497,7 +2240,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     let impArr = (prof?.attributes?.import) || loadArr;
     let expArr = (prof?.attributes?.export) || [];
     if (isTomorrow && Array.isArray(this._manualTomorrowLoadKw) && this._manualTomorrowLoadKw.length === 96) {
-      loadArr = this._manualTomorrowLoadKw.map(v => Math.max(0, Number(v)||0) * 0.25); // kWh per 15 min
+      loadArr = this._manualTomorrowLoadKw.map(v => Math.max(0, Number(v)||0)); // kW
       impArr = loadArr;
       expArr = Array(96).fill(0);
     }
@@ -2599,10 +2342,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       modal.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;';
       modal.innerHTML = `<div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);max-width:none;width:98vw;max-height:94vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-          <h3 style="margin:0">Planning history (read-only)</h3>
-          <div style="display:flex;gap:8px;align-items:center;"><select id="hist-month"></select><button id="hist-close" class="modebtn">Close</button></div>
+          <h3 style="margin:0">${this._t("planningHistoryReadOnly")}</h3>
+          <div style="display:flex;gap:8px;align-items:center;"><select id="hist-month"></select><button id="hist-close" class="modebtn">${this._t("close")}</button></div>
         </div>
-        <div id="hist-body">Loading...</div>
+        <div id="hist-body">${this._t("loading")}</div>
       </div>`;
       root.appendChild(modal);
       modal.addEventListener('click', (e)=>{ if(e.target===modal) modal.style.display='none'; });
@@ -2618,7 +2361,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const body = root.querySelector('#hist-body');
     const sel = root.querySelector('#hist-month');
     if (!body) return;
-    body.textContent = 'Loading...';
+    body.textContent = this._t('loading');
     try {
       const res = await this._hass.callService('goodwe_tou', 'get_plan_history', month ? {month} : {}, undefined, true, true);
       const data = res?.response || res || {};
@@ -2649,11 +2392,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       }).join('');
       const items = byDay.get(selectedDay) || [];
       let table = `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:700px"><thead><tr>
-          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:70px">Time</th>
-          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">Import €/kWh</th>
-          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">Export €/kWh</th>
-          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:110px">Mode</th>
-          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:220px">Reason</th>
+          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:70px">${this._t("time")}</th>
+          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">${this._t("import")} €/kWh</th>
+          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">${this._t("export")} €/kWh</th>
+          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:110px">${this._t("mode")}</th>
+          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:220px">${this._t("reason")}</th>
         </tr></thead><tbody>`;
       for (const r of items) {
         const t = String(r.tijd||'').slice(11,16);
@@ -2685,7 +2428,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     modal.style.display = "flex";
     const body = this.shadowRoot.querySelector("#invoice_body");
     if (!this._invoiceMonths) {
-      if (body) body.textContent = "Loading verbruiksgegevens.csv...";
+      if (body) body.textContent = this._t('loadingConsumptionCsv') || 'Loading consumption CSV...';
       try { await this._loadInvoiceCsv(); } catch (e) { if (body) body.textContent = "Could not load /local/verbruiksgegevens.csv: " + (e?.message || e); return; }
     }
     const sel = this.shadowRoot.querySelector("#invoice_month");
@@ -2798,14 +2541,14 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div><b>Source:</b> /local/verbruiksgegevens.csv (P1 quarter deltas)</div>
       </div>
       <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-        <div style="font-weight:700;margin-bottom:6px;">Variabele kosten</div>
+        <div style="font-weight:700;margin-bottom:6px;">${this._t("variableCosts")}</div>
         <div style="display:flex;justify-content:space-between"><span>Stroomverbruik ${fmtKwh(imp)} à ${fmtCt(energyImp)}</span><span>${fmt(imp*energyImp)}</span></div>
         <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(imp)} à ${fmtCt(inkoop)}</span><span>${fmt(imp*inkoop)}</span></div>
         <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(imp)} à ${fmtCt(energyTax)}</span><span>${fmt(imp*energyTax)}</span></div>
         <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(varExcl)}</span></div>
       </div>
       <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-        <div style="font-weight:700;margin-bottom:6px;">Teruglevering (productie)</div>
+        <div style="font-weight:700;margin-bottom:6px;">${this._t("exportProduction")}</div>
         <div style="display:flex;justify-content:space-between"><span>Productie ${fmtKwh(exp)} à ${fmtCt(-energyExp)}</span><span>${fmt(-(exp*energyExp))}</span></div>
         <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(-inkoop)}</span><span>${fmt(-(exp*inkoop))}</span></div>
         <div style="display:flex;justify-content:space-between"><span>Verkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(sellFee)}</span><span>${fmt(exp*sellFee)}</span></div>
@@ -2813,9 +2556,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(terExcl)}</span></div>
       </div>
       <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-        <div style="font-weight:700;margin-bottom:6px;">Vaste kosten</div>
+        <div style="font-weight:700;margin-bottom:6px;">${this._t("fixedCosts")}</div>
         <div style="display:flex;justify-content:space-between"><span>Systeembeheerkosten ${days} dagen à € ${systeembeheerPerDay.toFixed(2)}/dag</span><span>${fmt(days*systeembeheerPerDay)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Vaste leveringskosten 1 maand</span><span>${fmt(vasteLeveringPerMonth)}</span></div>
+        <div style="display:flex;justify-content:space-between"><span>${this._t("fixedSupplyCostMonth")}</span><span>${fmt(vasteLeveringPerMonth)}</span></div>
         <div style="display:flex;justify-content:space-between"><span>Vermindering energiebelasting ${days} dagen à € ${vermEnergiebelastingPerDay.toFixed(2)}/dag</span><span>${fmt(days*vermEnergiebelastingPerDay)}</span></div>
         <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(fixedExcl)}</span></div>
       </div>
@@ -2832,7 +2575,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     const today = this._dayCostSummary(todayStart);
     const pr = this._pricing();
-    const useNext = new Date().toISOString().slice(0,10) >= String(pr.switchoverDate || "9999-12-31");
+    const useNext = localIsoDate(new Date()) >= String(pr.switchoverDate || "9999-12-31");
     const activeFixed = useNext ? pr.nextYear : pr;
     const monthlyFixed = (Number(activeFixed.networkMonthly) || 0) + (Number(activeFixed.supplierMonthly) || 0);
     const totalWithFixed = (Number(today.cost) || 0) + monthlyFixed;
@@ -2844,14 +2587,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (todayChip) todayChip.title = this._t('todayCostTitle') || "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.";
 
     const tomorrow = this._dayCostSummary(tomorrowStart);
-    const tomUseNext = addDays(todayStart,1).toISOString().slice(0,10) >= String(pr.switchoverDate || "9999-12-31");
+    const tomUseNext = localIsoDate(addDays(todayStart,1)) >= String(pr.switchoverDate || "9999-12-31");
     const tomFixedCfg = tomUseNext ? pr.nextYear : pr;
     const tomMonthlyFixed = (Number(tomFixedCfg.networkMonthly) || 0) + (Number(tomFixedCfg.supplierMonthly) || 0);
     const tomTotal = (Number(tomorrow.cost) || 0) + tomMonthlyFixed;
     const tomEl = root.querySelector("#tomorrow_cost_val");
     const tomChip = root.querySelector("#tomorrow_cost_chip");
-    const estLabel = (this._hass?.language || '').startsWith('nl') ? 'schatting, prijzen van vandaag' : 'estimate, today\'s prices';
-    const consLabel = (this._hass?.language || '').startsWith('nl') ? 'Verbruik' : 'Consumption';
+    const estLabel = this._t('tomorrowPricesEstimated');
+    const consLabel = this._t('consumption');
     if (tomEl) tomEl.textContent = tomorrow.hasPrices
       ? `${this._t('tomorrow') || 'Tomorrow'}: €${tomorrow.cost.toFixed(2)} | ${consLabel}: ${(tomorrow.consumptionKwh||0).toFixed(1)} kWh | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${tomMonthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${tomTotal.toFixed(2)}${tomorrow.estimatedPrices ? ` (${estLabel})` : ''}`
       : `${this._t('tomorrow') || 'Tomorrow'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
@@ -3034,7 +2777,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const prefix = this._plan === "today" ? `${this._t("todayColumn")} ${dayName}` : `${this._t("tomorrowColumn")} ${dayName}`;
     if (!summary.hasPrices) {
       el.textContent = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
-      el.title = "Waiting for price data.";
+      el.title = this._t("waitingForPriceData") || "Waiting for price data.";
       return;
     }
     const pr = this._pricing();
@@ -3069,7 +2812,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         : this._optimized;
     const eco =
       optimum && !(optimum.windows || []).length
-        ? " \u00b7 24 hour self consumption mode"
+        ? ` \u00b7 ${this._t("ecoMode24h") || "24 hour self consumption mode"}`
         : "";
     this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}`;
   }
@@ -3359,7 +3102,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     // PV yield area (kWh per 15 min) for the displayed day/reference.
     const dayIso = `${dayStart.getFullYear()}-${String(dayStart.getMonth()+1).padStart(2,'0')}-${String(dayStart.getDate()).padStart(2,'0')}`;
-    const pvRefIso = isTomorrow ? (this._tomorrowWeatherDate || null) : dayIso;
+    const pvRefIso = isTomorrow ? (this._tomorrowWeatherDate || null) : null; // today: show predicted forecast
     if (pvRefIso) {
       const pvVals = (this._pvDayCache || {})[pvRefIso];
       if (pvVals && pvVals.length === 96) {
@@ -3394,8 +3137,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       } else if (!this._pvDayCache || !this._pvDayCache['loading_'+pvRefIso]) {
         void this._loadPvDay(pvRefIso);
       }
-    } else if (isTomorrow) {
-      const forecast = this._tomorrowPvForecastSlots(dayStart);
+    } else {
+      const forecast = this._pvForecastSlots(dayStart, isTomorrow ? 'tomorrow' : 'today');
+      const isEstimate = isTomorrow ? this._tomorrowPvForecastIsEstimate : this._todayPvForecastIsEstimate;
       if (forecast && forecast.length === 96) {
         const pvMax = Math.max(0.01, ...forecast);
         const W = 1000, H = 100;
@@ -3421,7 +3165,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         plot.appendChild(svg);
         const lbl = document.createElement('div');
         lbl.style.cssText = 'position:absolute;top:4px;left:8px;font-size:10px;color:#f5c84c;background:rgba(0,0,0,0.25);padding:2px 6px;border-radius:4px;z-index:5;pointer-events:none;';
-        lbl.textContent = `PV forecast${this._tomorrowPvForecastIsEstimate ? ' (schatting)' : ''} (max ${pvMax.toFixed(2)} kWh/15m)`;
+        const pvTotalKwh = forecast.reduce((a,v)=>a+Math.max(0,Number(v)||0),0);
+        const pvTotalValue = forecast.reduce((a,v,i)=>{ const sl=visible.find(s=>{const m=s.t.getHours()*60+s.t.getMinutes(); return Math.floor(m/15)===i;}); return a + (Math.max(0,Number(v)||0) * Number(sl?.price ?? 0)); },0);
+        lbl.textContent = `${this._t('pvForecast') || 'PV forecast'}${isEstimate ? ` (${this._t('estimated') || 'estimate'})` : ''} ${pvTotalKwh.toFixed(1)} kWh ≈ €${pvTotalValue.toFixed(2)}`;
         plot.appendChild(lbl);
       }
     }
@@ -3449,7 +3195,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         const t = Math.min(1, Math.max(0, (slot.price - colorThreshold) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
       }
-      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${grayTomorrow ? " (schatting)" : ""}`;
+      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${grayTomorrow ? ` (${this._t('estimated') || 'estimate'})` : ""}`;
       plot.appendChild(bar);
     }
 
@@ -3469,7 +3215,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     else this._hidePriceHover();
   }
 
-  _tomorrowPvForecastSlots(dayStart) {
+  _tomorrowPvForecastSlots(dayStart) { return this._pvForecastSlots(dayStart, 'tomorrow'); }
+
+  _pvForecastSlots(dayStart, kind='tomorrow') {
     const states = (this._hass && this._hass.states) || {};
     const dayIso = `${dayStart.getFullYear()}-${String(dayStart.getMonth()+1).padStart(2,'0')}-${String(dayStart.getDate()).padStart(2,'0')}`;
     const out = Array(96).fill(0);
@@ -3500,27 +3248,34 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (used) break;
     }
     if (!used) {
-      // Fallback: distribute tomorrow total into a simple solar bell curve.
-      const total = Number((states['sensor.energy_production_tomorrow'] || {}).state);
+      // Fallback: distribute total into a simple solar bell curve.
+      const totalEntity = kind === 'today' ? 'sensor.energy_production_today' : 'sensor.energy_production_tomorrow';
+      const total = Number((states[totalEntity] || {}).state);
       if (Number.isFinite(total) && total > 0) {
         const weights = Array(96).fill(0);
         let sum = 0;
         for (let i=0;i<96;i++) {
           const hour = i/4;
-          // rough winter/daylight bell around 12:00
+          // rough daylight bell around 12:00
           const w = Math.max(0, Math.cos(((hour - 12) / 5) * Math.PI / 2));
           const ww = w*w;
           weights[i]=ww; sum+=ww;
         }
         if (sum > 0) for (let i=0;i<96;i++) out[i] = total * weights[i] / sum;
         used = out.some(v=>v>0);
-        this._tomorrowPvForecastIsEstimate = used;
+        this._pvForecastIsEstimate = used;
       }
     } else {
-      this._tomorrowPvForecastIsEstimate = false;
+      this._pvForecastIsEstimate = false;
     }
-    this._tomorrowPvForecast = used ? out : null;
-    return this._tomorrowPvForecast;
+    if (kind === 'tomorrow') {
+      this._tomorrowPvForecastIsEstimate = !!this._pvForecastIsEstimate;
+      this._tomorrowPvForecast = used ? out : null;
+      return this._tomorrowPvForecast;
+    }
+    this._todayPvForecastIsEstimate = !!this._pvForecastIsEstimate;
+    this._todayPvForecast = used ? out : null;
+    return this._todayPvForecast;
   }
 
   async _loadPvDay(isoDate) {
@@ -3740,7 +3495,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const nextDay = dayStart ? addDays(dayStart, 1) : null;
     const isTomorrow = !!(dayStart && dayStart.toDateString() === addDays(startOfDay(now), 1).toDateString());
     if (isTomorrow && Array.isArray(this._manualTomorrowLoadKw) && this._manualTomorrowLoadKw.length === 96) {
-      loadArr = this._manualTomorrowLoadKw.map(v => Math.max(0, Number(v)||0) * 0.25); // kWh per 15 min
+      loadArr = this._manualTomorrowLoadKw.map(v => Math.max(0, Number(v)||0)); // kW
       impArr = loadArr;
       expArr = Array(96).fill(0);
     }
@@ -3816,14 +3571,18 @@ class GoodweTouPlannerCard extends HTMLElement {
     tip.style.borderColor = tipColor || "var(--divider-color)";
     tip.style.color = tipColor || "var(--primary-text-color)";
 
-    const pvRefIso = isTomorrow ? (this._tomorrowWeatherDate || null) : (dayStart ? `${dayStart.getFullYear()}-${String(dayStart.getMonth()+1).padStart(2,'0')}-${String(dayStart.getDate()).padStart(2,'0')}` : null);
-    const pvVals = pvRefIso ? ((this._pvDayCache || {})[pvRefIso] || null) : (isTomorrow ? (this._tomorrowPvForecast || null) : null);
+    const pvRefIso = isTomorrow ? (this._tomorrowWeatherDate || null) : null; // predicted PV for both today/tomorrow
+    const pvVals = pvRefIso
+      ? ((this._pvDayCache || {})[pvRefIso] || null)
+      : (isTomorrow ? (this._tomorrowPvForecast || null) : (this._todayPvForecast || this._pvForecastSlots(dayStart, 'today')));
     const pvKwh = (pvVals && pvVals.length === 96) ? (Number(pvVals[slotIdx]) || 0) : null;
+    // PV value uses day price (excl. taxes not available on frontend slot); negative price => PV cost.
+    const pvValue = (pvKwh != null) ? (pvKwh * Number(best.price)) : null;
     tip.textContent =
       `${pad(best.t.getHours())}:${pad(best.t.getMinutes())}\n` +
       `${this._t("price")}  ${slotPrice.toFixed(3)}${unit} × ${energyKwh.toFixed(2)} kWh = €${slotCost.toFixed(3)}` +
       `\n${energyLabel}  ${energyKwh.toFixed(2)} kWh` +
-      (pvKwh != null ? `\nPV  ${pvKwh.toFixed(2)} kWh` : "") +
+      (pvKwh != null ? `\nPV  ${pvKwh.toFixed(2)} kWh × ${Number(best.price).toFixed(3)}${unit} = €${pvValue.toFixed(3)}` : "") +
       `\n${this._t("expectedCosts") || "Expected costs"}  €${cum.toFixed(2)}` +
       (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +
       (mode ? `\n${mode}` : "");
@@ -4598,14 +4357,21 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!el) return;
     const plan = this._state(this._entity("sensor", "plan"));
     const rolling = (plan && plan.attributes && plan.attributes.rolling_windows) || [];
+    const dayShort = {mon:this._t('dayMonShort')||'Mon',tue:this._t('dayTueShort')||'Tue',wed:this._t('dayWedShort')||'Wed',thu:this._t('dayThuShort')||'Thu',fri:this._t('dayFriShort')||'Fri',sat:this._t('daySatShort')||'Sat',sun:this._t('daySunShort')||'Sun'};
+    const fmtDays = (v) => {
+      const raw = String(v||'').toLowerCase();
+      if (!raw || raw==='all' || raw==='everyday' || raw==='mon-sun') return this._t('everyDay')||raw;
+      if (raw==='none' || raw==='off') return this._t('none')||raw;
+      return raw.split(',').map(x=>x.trim()).filter(Boolean).map(x=>dayShort[x]||x).join(',');
+    };
     const rows = rolling
       .slice(0, 3)
       .map((w, i) => {
         const p = Number(w.power) || 0;
         const mode = p < 0 ? "charge" : p > 0 ? "discharge" : "off";
-        const label = mode === "compensate" ? (this._t('compensate')||'Compensate') : mode === "charge" ? (this._t('charge')||'Charge') : mode === "discharge" ? (this._t('discharge')||'Discharge') : "Off";
+        const label = mode === "compensate" ? (this._t('compensate')||'Compensate') : mode === "charge" ? (this._t('charge')||'Charge') : mode === "discharge" ? (this._t('discharge')||'Discharge') : (this._t('off') || 'Off');
         const t = `${fmtHM(parseHM(w.start))}–${fmtHM(parseHM(w.stop))}`;
-        return `<div class="iq-row">${i + 1}. ${t} ${label}${p ? ` ${Math.abs(p)}%` : ""} (${escapeHtml(w.days || "all")})</div>`;
+        return `<div class="iq-row">${i + 1}. ${t} ${label}${p ? ` ${Math.abs(p)}%` : ""} (${escapeHtml(fmtDays(w.days || "all"))})</div>`;
       })
       .join("");
     el.innerHTML = `<div class="iq-title">${escapeHtml(this._t("inverterQueueTitle"))}</div>${rows || `<div class="iq-row">${escapeHtml(this._t("inverterQueueEmpty"))}</div>`}`;
@@ -5347,7 +5113,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _findOutdoorTempEntity() {
-    const candidates = ['sensor.buitentemperatuur','sensor.outdoor_temperature','sensor.bresser_temperature','sensor.gw1100a_outdoor_temperature','sensor.bresser_7in1_33868_temperature'];
+    const cfgTemp = this._config?.temperature_entity || this._config?.temp_entity || this._config?.outdoor_temperature_entity;
+    const candidates = [cfgTemp, 'sensor.buitentemperatuur','sensor.outdoor_temperature','sensor.bresser_temperature','sensor.gw1100a_outdoor_temperature','sensor.bresser_7in1_33868_temperature'].filter(Boolean);
     const states = (this._hass && this._hass.states) || {};
     for (const id of candidates) {
       const s = states[id];
@@ -5378,7 +5145,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         const mean = Number(r.mean);
         if (!Number.isFinite(mean)) continue;
         const ts = typeof r.start === 'number' ? (r.start > 1e12 ? r.start : r.start * 1000) : r.start;
-        const day = new Date(ts).toISOString().slice(0,10);
+        const day = localIsoDate(new Date(ts));
         if (!day || day === 'NaN-aN-aN') continue;
         const diff = Math.abs(mean - targetTemp);
         if (diff < bestDiff) { bestDiff = diff; best = { day, mean, diff }; }
@@ -5389,7 +5156,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const res = await this._hass.callApi('GET', `history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(tempEntity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`);
     const rows = Array.isArray(res)&&Array.isArray(res[0])?res[0]:[];
     const byDay = new Map();
-    for (const r of rows){ const t=new Date(r.last_changed||r.last_updated||0); const v=Number(r.state); if(!Number.isFinite(v)||Number.isNaN(t.getTime())) continue; const k=t.toISOString().slice(0,10); const o=byDay.get(k)||{sum:0,n:0}; o.sum+=v; o.n++; byDay.set(k,o); }
+    for (const r of rows){ const t=new Date(r.last_changed||r.last_updated||0); const v=Number(r.state); if(!Number.isFinite(v)||Number.isNaN(t.getTime())) continue; const k=localIsoDate(t); const o=byDay.get(k)||{sum:0,n:0}; o.sum+=v; o.n++; byDay.set(k,o); }
     let best=null, bestDiff=Infinity;
     for (const [day,o] of byDay.entries()){ if(o.n<6) continue; const mean=o.sum/o.n; const diff=Math.abs(mean-targetTemp); if(diff<bestDiff){bestDiff=diff; best={day,mean,diff};}}
     return best;
@@ -5457,7 +5224,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const w = this._state ? this._state(this._weatherEntity()) : null;
     const attrs = (w && w.attributes) || {};
     const fc = attrs.forecast || [];
-    const tom = new Date(); tom.setDate(tom.getDate()+1); const tomIso = tom.toISOString().slice(0,10);
+    const tom = new Date(); tom.setDate(tom.getDate()+1); const tomIso = localIsoDate(tom);
     const hit = fc.find(x => String(x.datetime||'').startsWith(tomIso));
     if (hit && Number.isFinite(Number(hit.temperature))) return Number(hit.temperature);
     if (Number.isFinite(Number(attrs.temperature))) return Number(attrs.temperature);

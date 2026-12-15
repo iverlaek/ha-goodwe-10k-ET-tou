@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GoodWe TOU instellingen</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:24px;max-width:900px;color:#222}
+    h1{margin:0 0 8px} h2{margin-top:24px}
+    .card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:12px 0}
+    label{display:block;margin:8px 0 4px;font-weight:600}
+    input,select,button{font:inherit;padding:8px;border-radius:8px;border:1px solid #bbb}
+    button{cursor:pointer;background:#0b6; color:#fff;border:none;margin-right:8px}
+    button.secondary{background:#555}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    pre{background:#f6f6f6;padding:10px;border-radius:8px;overflow:auto}
+    .muted{color:#666;font-size:13px}
+  </style>
+</head>
+<body>
+  <h1>GoodWe TOU – Instellingen</h1>
+  <p class="muted">Schakel eenvoudig van energieleverancier of belastingprofiel via YAML-profielen in <code>/config/www/goodwe_tou_tariffs/</code>.</p>
+
+  <div class="card">
+    <h2>Leverancier (prijzen/kosten)</h2>
+    <p class="muted">Laadt leverancier-specifieke velden (inkoop/verkoop fees, vaste kosten, etc.). Belastingen blijven apart.</p>
+    <div class="row">
+      <label for="supplier">Profiel</label>
+      <input id="supplier" value="tibber.yaml" />
+      <button id="loadSupplier">Switch leverancier</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Belastingen (gelijk voor alle leveranciers)</h2>
+    <p class="muted">Laadt belastingvelden (energiebelasting, BTW, saldering/omschakeling, vermindering EB).</p>
+    <div class="row">
+      <label for="taxes">Profiel</label>
+      <input id="taxes" value="nl_2026.yaml" />
+      <button id="loadTaxes">Switch belastingen</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Resultaat</h2>
+    <pre id="out">Klaar.</pre>
+  </div>
+
+  <div class="card">
+    <h2>HA configuratie</h2>
+    <p>Volledige opties: <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a> (menu: Algemeen / Belastingen / Leverancier).</p>
+  </div>
+
+<script>
+async function haFetch(path, body) {
+  const resp = await fetch(path, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const text = await resp.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  if (!resp.ok) throw new Error(typeof json === 'string' ? json : JSON.stringify(json));
+  return json;
+}
+async function callService(domain, service, data) {
+  // Use HA websocket via the frontend API? Fallback to REST service call.
+  return haFetch(`/api/services/${domain}/${service}?return_response`, data);
+}
+function show(v){ document.getElementById('out').textContent = typeof v==='string'?v:JSON.stringify(v,null,2); }
+document.getElementById('loadSupplier').onclick = async () => {
+  const profile = document.getElementById('supplier').value.trim();
+  show('Laden...');
+  try { show(await callService('goodwe_tou','load_supplier_profile',{profile})); }
+  catch(e){ show('Fout: '+e.message+'\n\nTip: open deze pagina vanuit Home Assistant (ingelogd).'); }
+};
+document.getElementById('loadTaxes').onclick = async () => {
+  const profile = document.getElementById('taxes').value.trim();
+  show('Laden...');
+  try { show(await callService('goodwe_tou','load_tax_profile',{profile})); }
+  catch(e){ show('Fout: '+e.message+'\n\nTip: open deze pagina vanuit Home Assistant (ingelogd).'); }
+};
+</script>
+</body>
+</html>
