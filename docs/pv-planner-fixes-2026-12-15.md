@@ -32,3 +32,9 @@ Applied to the **deployed 3.0.15x** `goodwe_tou` bundle on HA 20.112 (not this r
 - Lux reference learns from bright midday observations; sensor placement/shading can bias ratio (clamped).
 - Net SOC rise only happens when PV power exceeds house load at that moment; with ~1.5 kW baseload and 14 kWh winter PV the curve may show reduced drain / small bump, not a full recharge.
 - Changes were deployed and HA restarted on 20.112; not ported to this repo source.
+
+## Update (load anchor + sun log)
+
+- **Problem:** today actual evening load (~1.7 kW) was much higher than temp-binned profile average (10°C bin, 12.8 kWh/day ≈ 0.53 kW avg), so SOC forecast dropped too slowly.
+- **Fix:** for today's remaining slots, anchor profile to live `sensor.house_consumption` (`scale = clamp(live/profile_now, 0.7..2.5)`). Tomorrow keeps historical same-temperature profile. Sunrise/sunset (`sun.sun`) logged in `TOU plan` / `TOU forecast load`.
+- **Caveat:** scaling is applied to flat 96-slot profiles; temp-bin dict planning path keeps temp-bin logic (not rescaled the same way).
