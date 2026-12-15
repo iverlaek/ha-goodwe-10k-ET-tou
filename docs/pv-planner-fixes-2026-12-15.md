@@ -38,3 +38,10 @@ Applied to the **deployed 3.0.15x** `goodwe_tou` bundle on HA 20.112 (not this r
 - **Problem:** today actual evening load (~1.7 kW) was much higher than temp-binned profile average (10°C bin, 12.8 kWh/day ≈ 0.53 kW avg), so SOC forecast dropped too slowly.
 - **Fix:** for today's remaining slots, anchor profile to live `sensor.house_consumption` (`scale = clamp(live/profile_now, 0.7..2.5)`). Tomorrow keeps historical same-temperature profile. Sunrise/sunset (`sun.sun`) logged in `TOU plan` / `TOU forecast load`.
 - **Caveat:** scaling is applied to flat 96-slot profiles; temp-bin dict planning path keeps temp-bin logic (not rescaled the same way).
+
+## Update (load scaling)
+
+- **Problem:** tomorrow forecast still used low historical temp-bin average, so it underestimated vs current real house load.
+- **Fix:** scale load-profile shape to live `sensor.house_consumption` (`clamp(live/profile_now, 0.7..2.5)`) for full 96-slot shape (forecast + planning, flat and temp-bin dict). Keeps same-temp/day shape but matches current load level.
+- **Logging:** `sunrise/sunset` and `live_load` added to plan/forecast logs.
+- **Note:** temporary spikes can overestimate (clamped). “30 kWh in 15 min” report was stale frontend cache (Ctrl+Shift+R).
