@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.153";
+const CARD_VERSION = "3.0.166";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
@@ -76,7 +76,8 @@ const isToday = (iso) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { padding: 16px; }
+  ha-card { padding: 16px; user-select: text; -webkit-user-select: text; }
+  button { user-select: text; -webkit-user-select: text; }
   .head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
   .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); }
   .count { font-size: .78rem; color: var(--secondary-text-color); }

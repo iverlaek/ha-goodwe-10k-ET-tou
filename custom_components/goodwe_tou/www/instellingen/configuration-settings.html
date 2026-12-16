@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title id="pageTitle">GoodWe TOU settings</title>
+  <script src="/local/goodwe_tou_i18n.js"></script>
+  <script src="/local/goodwe_tou/goodwe-tou-i18n.js" onerror=""></script>
   <style>
     :root{
       --ha-bg: var(--primary-background-color, #f6f7f9);
@@ -14,7 +16,7 @@
       --ha-border: var(--divider-color, rgba(0,0,0,.12));
       --ha-radius: 12px;
     }
-    body{font-family:var(--paper-font-body1_-_font-family, system-ui, sans-serif);margin:0;background:var(--ha-bg);color:var(--ha-text)}
+    body{font-family:var(--paper-font-body1_-_font-family, system-ui, sans-serif);margin:0;background:var(--ha-bg);color:var(--ha-text);user-select:text;-webkit-user-select:text}
     .wrap{max-width:980px;margin:0 auto;padding:24px}
     h1{margin:0 0 4px;font-size:24px;font-weight:500}
     h2{margin:0 0 8px;font-size:18px;font-weight:500}
@@ -33,73 +35,73 @@
 </head>
 <body>
   <div class="wrap">
-  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v3.0.139)</span></h1>
+  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v3.0.166)</span></h1>
   <p class="muted" id="introTxt">Easily switch energy supplier or tax profile via YAML profiles in <code>/config/www/goodwe_tou_tariffs/</code>.</p>
   <div class="toplinks">
-    <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a>
-    <a href="/goodwe-tou/tou">TOU dashboard</a>
+    <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a>
+    <a href="/goodwe-tou/tou" id="lnkDashboard">TOU dashboard</a>
   </div>
 
   <div class="card">
-    <h2>Leverancier (prijzen/kosten)</h2>
+    <h2 id="hSupplier">Supplier (prices/costs)</h2>
     <p class="muted" id="supplierDesc">Loads supplier-specific fields (buy/sell fees, fixed costs, etc.). Taxes remain separate.</p>
     <div class="row">
-      <label for="supplier">Profiel</label>
+      <label for="supplier" id="lblProfile">Profile</label>
       <input id="supplier" value="tibber.yaml" />
-      <button id="loadSupplier">Switch leverancier</button>
+      <button id="loadSupplier">Switch supplier</button>
     </div>
   </div>
 
   <div class="card">
-    <h2>Belastingen (gelijk voor alle leveranciers)</h2>
+    <h2 id="hTaxes">Taxes (same for all suppliers)</h2>
     <p class="muted" id="taxDesc">Loads tax fields (energy tax, VAT, netting/switchover, energy tax reduction).</p>
     <div class="row">
-      <label for="taxes">Dit jaar</label>
+      <label for="taxes" id="lblThisYear">This year</label>
       <input id="taxes" value="nl_2026" list="taxList" />
       <datalist id="taxList"><option value="nl_2026"></option><option value="nl_2027"></option><option value="nl_2027_zonneplan"></option></datalist>
-      <button id="loadTaxes">Laad dit jaar</button>
+      <button id="loadTaxes">Load this year</button>
     </div>
     <div class="row" style="margin-top:10px">
-      <label for="taxesNext">Volgend jaar</label>
+      <label for="taxesNext" id="lblNextYear">Next year</label>
       <input id="taxesNext" value="nl_2027_zonneplan" list="taxList" />
-      <label for="switchoverDate">Omschakeldatum</label>
+      <label for="switchoverDate" id="lblSwitchover">Switchover date</label>
       <input id="switchoverDate" value="2027-01-01" placeholder="YYYY-MM-DD" style="min-width:150px" />
-      <button id="loadTaxesNext">Laad volgend jaar</button>
+      <button id="loadTaxesNext">Load next year</button>
     </div>
     <p class="muted" id="taxHint" style="margin-top:8px">Empty/same next-year choice: keep same as this year. Leave switchover date empty to keep current value.</p>
   </div>
 
   <div class="card">
-    <h2>Resultaat</h2>
-    <pre id="out">Klaar.</pre>
+    <h2 id="hResult">Result</h2>
+    <pre id="out">Ready.</pre>
   </div>
 
   <div class="card">
-    <h2>Vast tarief (vergelijking)</h2>
-    <p class="muted">Het vaste jaartarief (€/kWh) voor de vergelijkingsgrafiek "Dynamisch / Vast tarief / Dynamisch zonder batterij" stel je in via <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a> (optie <code>fixed_price_kwh</code>). De besparingskaart gebruikt deze waarde automatisch.</p>
+    <h2 id="hFixed">Fixed tariff (comparison)</h2>
+    <p class="muted">Het vaste jaartarief (€/kWh) voor de vergelijkingsgrafiek "Dynamisch / Vast tarief / Dynamisch zonder batterij" stel je in via <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> (optie <code>fixed_price_kwh</code>). De besparingskaart gebruikt deze waarde automatisch.</p>
   </div>
 
   <div class="card">
-    <h2>Prijzen/belastingen omschakeling</h2>
-    <p class="muted">Als het nieuwe prijs/belastingplan identiek is aan het huidige: stel alsnog de nieuwe waarden en omschakeldatum in via <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a> → Belastingen/Leverancier. Na de omschakeldatum wordt automatisch het nieuwe plan gebruikt.</p>
+    <h2 id="hSwitchover">Price/tax switchover</h2>
+    <p class="muted">Als het nieuwe prijs/belastingplan identiek is aan het huidige: stel alsnog de nieuwe waarden en omschakeldatum in via <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> → Belastingen/Leverancier. Na de omschakeldatum wordt automatisch het nieuwe plan gebruikt.</p>
   </div>
 
   <div class="card">
     <h2>Prerequisites</h2>
     <p class="muted" id="prereqDesc">Check whether required integrations/entities are present.</p>
-    <button id="loadPrereq" class="secondary">Controleer vereisten</button>
+    <button id="loadPrereq" class="secondary">Check prerequisites</button>
     <div id="prereq" style="margin-top:10px"></div>
   </div>
 
   <div class="card">
     <h2>Danger zone (minimum SOC / DoD reserve)</h2>
     <p class="muted" id="dangerDesc">GoodWe DoD is 20% by default (80% usable energy). This minimum SOC reserve is used by planning to avoid an empty battery during high prices. For extra margin, set it higher (e.g. 30%).</p>
-    <label>Minimum SOC reserve (%) <input id="minSoc" type="number" min="0" max="100" step="1" value="20" style="width:90px"></label>
-    <div style="margin-top:10px"><button id="saveMinSoc" data-i18n="save">Save</button></div>
+    <label id="lblMinSoc">Minimum SOC reserve (%) <input id="minSoc" type="number" min="0" max="100" step="1" value="20" style="width:90px"></label>
+    <div style="margin-top:10px"><button id="saveMinSoc">Save</button></div>
   </div>
 
   <div class="card">
-    <h2>Language / Taal / Sprache</h2>
+    <h2 id="hLang">Language / Taal / Sprache</h2>
     <p class="muted">Force language for GoodWe TOU cards (stored in this browser).</p>
     <div class="row">
       <label for="langSelect">Language</label>
@@ -114,12 +116,12 @@
   </div>
 
   <div class="card">
-    <h2>Home Assistant-configuratie</h2>
-    <p>Alle opties: <a href="/config/integrations/integration/goodwe_tou">Integratie-instellingen</a> (menu: Algemeen / Belastingen / Leverancier).</p>
+    <h2 id="hHaConfig">Home Assistant configuration</h2>
+    <p>Alle opties: <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> (menu: Algemeen / Belastingen / Leverancier).</p>
     <div class="row" style="margin-top:8px">
-      <label><input id="sidebarTou" type="checkbox"> Show GoodWe TOU in sidebar</label>
-      <label><input id="sidebarProxy" type="checkbox"> Show GoodWe Proxy in sidebar</label>
-      <button id="saveSidebar" class="secondary">Opslaan</button>
+      <label id="lblSidebarTou"><input id="sidebarTou" type="checkbox"> <span>Show GoodWe TOU in sidebar</span></label>
+      <label id="lblSidebarProxy"><input id="sidebarProxy" type="checkbox"> <span>Show GoodWe Proxy in sidebar</span></label>
+      <button id="saveSidebar" class="secondary">Save</button>
     </div>
     <p class="muted">Dank je wel, <strong>CEW (Cheapest Energy Windows)</strong> addon — inspiratie voor batterij/cel-veiligheidslogica.</p>
   </div>

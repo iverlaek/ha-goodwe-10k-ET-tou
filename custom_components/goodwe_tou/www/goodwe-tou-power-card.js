@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "3.0.153";
+const CARD_VERSION = "3.0.166";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -81,7 +81,7 @@ const svgEl = (tag, attrs) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { padding: 14px 16px 16px; }
+  ha-card { user-select: text; -webkit-user-select: text; padding: 14px 16px 16px; }
   .head { margin-bottom: 4px; }
   .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
   .row { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }

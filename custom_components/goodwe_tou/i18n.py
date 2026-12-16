@@ -19,7 +19,7 @@ from typing import Any
 DEFAULT_LANGUAGE = "nl"
 
 #: The languages the integration speaks, in menu order.
-LANGUAGES = ("nl", "en")
+LANGUAGES = ("nl", "en", "de")
 
 _WEEKDAYS: dict[str, tuple[str, ...]] = {
     "nl": (
@@ -537,32 +537,52 @@ CATALOG: dict[str, dict[str, str]] = {
             "The Tibber prices contain no usable values"
         ),
     },
+    "de": {
+        "day.today": "Heute",
+        "day.tomorrow": "Morgen",
+        "day.yesterday": "Gestern",
+        "mode.charge": "Laden",
+        "mode.discharge": "Entladen",
+        "mode.hold": "Halten",
+        "entity.battery_chemistry": "Batteriechemie",
+        "entity.battery_coupled": "Batteriekopplung",
+        "entity.inverter_rated_kw": "Wechselrichter-Nennleistung (kW @100%)",
+        "entity.charge_control_cap_percent": "Nutzbare Lade-/Entladeleistung (%)",
+        "entity.export_hours": "Max. Rückeinspeisedauer bei voller Leistung (Std/Tag)",
+        "setting.battery_chemistry.lfp": "LFP (Lithium-Eisenphosphat)",
+        "setting.battery_chemistry.nmc": "NMC (Nickel-Mangan-Kobalt)",
+        "setting.battery_chemistry.nca": "NCA (Nickel-Kobalt-Aluminium)",
+        "setting.battery_chemistry.lto": "LTO (Lithium-Titanat)",
+        "setting.battery_coupled.shared": "Gekoppelt an einem Anschluss",
+        "setting.battery_coupled.separate": "Getrennte Anschlüsse / Phasen",
+        "setting.price_source.entsoe": "ENTSO-e / Preis-Entität",
+        "setting.price_source.tibber": "Tibber",
+    },
 }
 
 
 def resolve_language(value: object) -> str:
-    """Normalise a language code to one the catalog knows.
-
-    Any Dutch or English variant (``nl``, ``nl-NL``, ``en-GB``, ...) maps onto
-    the two languages we ship; anything else falls back to the default.
-    """
+    """Normalise a language code to one the catalog knows."""
     code = str(value or "").strip().lower()
     if code.startswith("en"):
         return "en"
     if code.startswith("nl"):
         return "nl"
+    if code.startswith("de"):
+        return "de"
     return DEFAULT_LANGUAGE
 
 
 def translate(lang: str, key: str, **params: Any) -> str:
     """Look up ``key`` for ``lang`` and fill in ``params``.
 
-    Falls back to the default language and, failing that, to the key itself, so
-    a missing translation never breaks the integration.
+    Falls back to English, then the default language, then the key itself.
     """
     code = resolve_language(lang)
     catalog = CATALOG.get(code, CATALOG[DEFAULT_LANGUAGE])
     template = catalog.get(key)
+    if template is None:
+        template = CATALOG.get("en", {}).get(key)
     if template is None:
         template = CATALOG[DEFAULT_LANGUAGE].get(key, key)
     if not params:

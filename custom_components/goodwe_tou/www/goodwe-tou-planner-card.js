@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.165";
+const CARD_VERSION = "3.0.166";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1281,7 +1281,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       } catch (e) { this._showError(e); }
     });
     root.querySelector("#tomorrow_optimize_shown")?.addEventListener("click", () => {
-      try { this._setApplyStatus("Optimalisatie gestart met getoonde instellingen..."); this._calc("tomorrow"); }
+      try { this._setApplyStatus(this._t("optimizationStarted") || "Optimalisatie gestart met getoonde instellingen..."); this._calc("tomorrow"); }
       catch (e) { this._showError(e); }
     });
     root.querySelector("#tomorrow_optimize")?.addEventListener("click", async () => {

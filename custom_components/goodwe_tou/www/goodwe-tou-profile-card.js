@@ -24,7 +24,7 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.153";
+const CARD_VERSION = "3.0.166";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
@@ -68,7 +68,7 @@ const formatTime = (iso) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { padding: 16px; }
+  ha-card { user-select: text; -webkit-user-select: text; padding: 16px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
   .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); }
   .count { font-size: .78rem; color: var(--secondary-text-color); }

@@ -3,31 +3,31 @@
     "step": {
       "user": {
         "title": "Goodwe Time-of-Use optimiser",
-        "description": "Connect to the GoodWe Wi-Fi/LAN dongle that talks to the inverter.",
+        "description": "Verbinde mit dem GoodWe Wi-Fi/LAN-Dongle, der mit dem Wechselrichter kommuniziert.",
         "data": {
           "host": "Host",
           "port": "UDP port",
           "comm_addr": "Modbus address",
           "language": "Language",
-          "inverter_type": "Inverter type (for the calibration file, e.g. ET 10K)",
-          "inverter_serial": "Inverter serial number (for the calibration file)",
+          "inverter_type": "Wechselrichtertyp (für Kalibrierungsdatei, z. B. ET 10K)",
+          "inverter_serial": "Seriennummer Wechselrichter (für Kalibrierungsdatei)",
           "charge_calibration_mode": "Laden control test",
           "charge_calibration_window": "Test window HH:MM-HH:MM",
           "charge_calibration_power_entity": "Batterie power sensor used by the test",
           "charge_control_kw_per_percent": "Assumed kW per 1% window power",
-          "charge_control_cap_percent": "Usable laden/disladen power (%) (70% on 10 kW = 7 kW)",
+          "charge_control_cap_percent": "Nutzbare Lade-/Entladeleistung (%) (70% bei 10 kW = 7 kW)",
           "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)",
           "p1_power_entity": "P1 meter power sensor (grid Import/Export, W)",
-          "inverter_rated_kw": "Inverter rated power (kW @100%)"
+          "inverter_rated_kw": "Wechselrichter-Nennleistung (kW @100%)"
         }
       }
     },
     "error": {
-      "cannot_connect": "Could not reach the inverter. Check the host, port and that the dongle is online.",
+      "cannot_connect": "Wechselrichter nicht erreichbar. Host, Port und Dongle prüfen.",
       "unknown": "Unexpected error."
     },
     "abort": {
-      "already_configured": "This inverter is already configured."
+      "already_configured": "Dieser Wechselrichter ist bereits eingerichtet."
     }
   },
   "options": {
@@ -50,27 +50,27 @@
           "load_entity": "House consumption Entität (actual use)",
           "p1_power_entity": "P1 meter power sensor (grid Import/Export, W)",
           "weather_entity": "Wetter-Entität (Außentemperatur, humidity, wind)",
-          "inverter_count": "Number of inverters",
-          "inverter_charge_kw": "Max laden power per inverter (kW)",
-          "inverter_discharge_kw": "Max disladen power per inverter (kW)",
+          "inverter_count": "Anzahl Wechselrichter",
+          "inverter_charge_kw": "Max. Ladeleistung pro Wechselrichter (kW)",
+          "inverter_discharge_kw": "Max. Entladeleistung pro Wechselrichter (kW)",
           "battery_count": "Number of batteries",
           "battery_capacity_kwh": "Kapazität per Batterie (kWh)",
           "battery_charge_kw": "Max laden power per Batterie (kW)",
           "battery_discharge_kw": "Max disladen power per Batterie (kW)",
           "battery_chemistry": "Batterie chemistry",
-          "battery_coupled": "Batterie coupling",
+          "battery_coupled": "Batteriekopplung",
           "battery_phases": "Number of phases",
           "capacity_kwh": "Batterie capacity (kWh, legacy)",
           "power_kw": "Laden/disladen power (kW, legacy)",
           "charge_kw": "Max laden power (kW, legacy)",
           "discharge_kw": "Max disladen power (kW, legacy)",
           "standby_kw": "House standby consumption (kW)",
-          "export_hours": "Max Export duration at full power (Stunden)",
-          "export_min_spread": "Minimum Export spread over the purchase Preis (€/kWh)",
+          "export_hours": "Max. Rückeinspeisedauer bei voller Leistung (Std/Tag)",
+          "export_min_spread": "Minimale Rückeinspeise-Spanne über dem Einkaufspreis (€/kWh)",
           "low_spread_buffer_enabled": "Batterie an Tagen mit geringer Preisspanne voll halten (Netzausfall-Puffer)",
           "low_spread_buffer_threshold": "Schwelle geringe Preisspanne (€/kWh, 0 = aus bei Gleichheit)",
           "high_price_threshold": "High Preis threshold (€/kWh)",
-          "export_limit": "Grid Export limit (W)",
+          "export_limit": "Rückeinspeisegrenze (W)",
           "target_soc": "Target state of laden (%)",
           "min_soc": "Minimum state of laden (%)",
           "pv_factor": "PV credit factor (0-1)",
@@ -88,7 +88,8 @@
           "profile_grid_entity": "Grid power sensor (Import/Export profile)",
           "profile_grid_invert": "Invert the grid sign (positive = Import)",
           "profile_temp_entity": "Außentemperatur sensor (profile binning)",
-          "profile_temp_fallback": "Fallback Außentemperatur sensor"
+          "profile_temp_fallback": "Fallback Außentemperatur sensor",
+          "fixed_price_kwh": "Farbgrenze Preisdiagramm (€/kWh)"
         }
       },
       "taxes": {
@@ -158,16 +159,16 @@
   "entity": {
     "number": {
       "fixed_price_kwh": {
-        "name": "Preis chart color threshold (€/kWh)"
+        "name": "Farbgrenze Preisdiagramm (€/kWh)"
       },
       "inverter_rated_kw": {
-        "name": "Inverter rated power (kW @100%)"
+        "name": "Wechselrichter-Nennleistung (kW @100%)"
       },
       "charge_control_cap_percent": {
-        "name": "Usable laden/disladen power (%)"
+        "name": "Nutzbare Lade-/Entladeleistung (%)"
       },
       "export_hours": {
-        "name": "Max Export duration at full power (Stunden/day)"
+        "name": "Max. Rückeinspeisedauer bei voller Leistung (Std/Tag)"
       }
     }
   }
