@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.166";
+const CARD_VERSION = "3.0.167";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
@@ -205,12 +205,11 @@ class GoodweTouDeviationCard extends HTMLElement {
   // Card `language:` override, else the language the integration speaks (on the
   // deviation sensor), else Home Assistant's own language, else Dutch.
   _resolveLang(hass) {
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
     const sensor = hass && hass.states ? hass.states[this._sensor] : undefined;
     const attr = sensor && sensor.attributes && sensor.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const forced = localStorage.getItem('goodwe_tou_lang');
-    if (forced) return resolveLangCode(forced);
     const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
     for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
     for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }

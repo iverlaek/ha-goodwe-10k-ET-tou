@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.166";
+const CARD_VERSION = "3.0.167";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -586,9 +586,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   // Card `language:` override, else logged-in HA user/UI language, else English.
   _resolveLang(hass) {
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
-    const forced = localStorage.getItem('goodwe_tou_lang');
-    if (forced) return resolveLangCode(forced);
     if (window.goodweTouLang) {
       const l = window.goodweTouLang(hass);
       if (l && l !== 'en') return l;

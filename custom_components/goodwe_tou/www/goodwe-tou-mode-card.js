@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "3.0.166";
+const CARD_VERSION = "3.0.167";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -167,14 +167,13 @@ class GoodweTouModeCard extends HTMLElement {
   // -- helpers -----------------------------------------------------------
 
   _resolveLang(hass) {
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
     const activity = hass && hass.states
       ? hass.states[`sensor.${this._prefix}_activity_log`]
       : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const forced = localStorage.getItem('goodwe_tou_lang');
-    if (forced) return resolveLangCode(forced);
     const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
     for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
     for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }

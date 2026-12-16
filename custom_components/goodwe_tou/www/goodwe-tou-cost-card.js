@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "3.0.166";
+const CARD_VERSION = "3.0.167";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -369,9 +369,8 @@ class GoodweTouCostCard extends HTMLElement {
   // Card `language:` override, else the language the integration speaks (on the
   // activity sensor), else Home Assistant's own language, else Dutch.
   _resolveLang(hass) {
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
-    const forced = localStorage.getItem('goodwe_tou_lang');
-    if (forced) return resolveLangCode(forced);
     const activity = hass && hass.states
       ? hass.states[`sensor.${this._prefix}_activity_log`]
       : undefined;

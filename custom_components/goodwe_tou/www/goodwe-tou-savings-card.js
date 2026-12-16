@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "3.0.166";
+const CARD_VERSION = "3.0.167";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -104,11 +104,9 @@ class GoodweTouSavingsCard extends HTMLElement {
     this._period='week'; this._refDate=new Date();
   }
   _resolveLang() {
-    const forced = localStorage.getItem('goodwe_tou_lang');
-    if (forced) return forced;
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass);
     const avail = window.GOODWE_TOU_I18N || LANGS || {};
-    const candidates = [this._hass?.locale?.language, this._hass?.language, this._hass?.selectedLanguage, this._hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language].filter(Boolean);
-    for (const c of candidates) { const base = String(c).toLowerCase().replace('_','-').split('-')[0]; if (avail[base] && base !== 'en') return base; }
+    const candidates = [this._hass?.locale?.language, this._hass?.language, this._hass?.selectedLanguage, this._hass?.user?.language, document?.documentElement?.lang, navigator?.language].filter(Boolean);
     for (const c of candidates) { const base = String(c).toLowerCase().replace('_','-').split('-')[0]; if (avail[base]) return base; }
     return 'en';
   }

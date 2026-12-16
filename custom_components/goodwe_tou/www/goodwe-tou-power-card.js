@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "3.0.166";
+const CARD_VERSION = "3.0.167";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -188,14 +188,13 @@ class GoodweTouPowerCard extends HTMLElement {
   // Card `language:` override, else the language the integration speaks (on the
   // activity sensor), else Home Assistant's own language, else Dutch.
   _resolveLang(hass) {
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
     const activity = hass && hass.states
       ? hass.states[`sensor.goodwe_time_of_use_activity_log`]
       : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const forced = localStorage.getItem('goodwe_tou_lang');
-    if (forced) return resolveLangCode(forced);
     const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
     for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
     for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
