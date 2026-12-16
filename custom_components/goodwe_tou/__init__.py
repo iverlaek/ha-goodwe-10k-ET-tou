@@ -897,13 +897,16 @@ def _async_register_services(hass: HomeAssistant) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
                 raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
-            points = await coordinators[0].async_forecast_soc(call.data)
-            return {
-                "points": [
-                    {"time": moment.isoformat(), "soc": round(value, 1)}
-                    for moment, value in points
-                ]
-            }
+            res = await coordinators[0].async_forecast_soc(call.data)
+            if isinstance(res, dict):
+                points = res.get("points") or []
+                low = res.get("points_low") or []
+                high = res.get("points_high") or []
+            else:
+                points, low, high = res, [], []
+            def _fmt(pts):
+                return [{"time": moment.isoformat(), "soc": round(value, 1)} for moment, value in pts]
+            return {"points": _fmt(points), "points_low": _fmt(low), "points_high": _fmt(high)}
 
         hass.services.async_register(
             DOMAIN,

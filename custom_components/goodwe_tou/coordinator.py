@@ -4937,8 +4937,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return overrides[key]
             return self._option(key, default)
 
-        # Prefer configured SOC entity; default is inverter SOC.
+        # Prefer configured SOC entity; for chart/forecast prefer real SOC when available.
         soc_entity = str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY) or DEFAULT_SOC_ENTITY)
+        real_soc = self._float_state("sensor.battery_state_of_charge", None)
         capacity_kwh = float(setting(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH))
         charge_kw, discharge_kw = self._power_settings(overrides)
         standby_kw = self._standby_setting(overrides)
@@ -4948,6 +4949,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
         soc = self._float_state(soc_entity, target_soc)
+        if real_soc is not None and overrides.get("soc_start") is None:
+            # chart forecast should start at real measured SOC, not reserve-adjusted planning SOC
+            soc = max(0.0, min(100.0, float(real_soc)))
         ov_soc = overrides.get("soc_start")
         if ov_soc is not None:
             try:
@@ -5046,23 +5050,32 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for qi in range(QUARTERS):
                     load_profile[qi] = max(0.0, float(load_profile[qi]) * scale)
         _LOGGER.info("TOU forecast load: live=%.3fkW sunrise=%s sunset=%s prof_now=%.3fkW", live_kw or 0.0, sr, ss, (load_profile[min((now.hour * 60 + now.minute) // 15, QUARTERS - 1)] if load_profile else 0.0))
-        return forecast_soc(
-            windows,
-            now,
-            end,
-            soc=soc,
-            capacity_kwh=capacity_kwh,
-            charge_power_kw=charge_kw,
-            discharge_power_kw=discharge_kw,
-            charge_curve=self.charge_curve,
-            discharge_curve=self.discharge_curve,
-            base_load_kw=standby_kw,
-            load_profile=load_profile,
-            pv_profile=pv_profile,
-            min_soc=min_soc,
-            max_soc=max_soc,
-            rte=rte,
-        )
+        def _run(lp, pv):
+            return forecast_soc(
+                windows,
+                now,
+                end,
+                soc=soc,
+                capacity_kwh=capacity_kwh,
+                charge_power_kw=charge_kw,
+                discharge_power_kw=discharge_kw,
+                charge_curve=self.charge_curve,
+                discharge_curve=self.discharge_curve,
+                base_load_kw=standby_kw,
+                load_profile=lp,
+                pv_profile=pv,
+                min_soc=min_soc,
+                max_soc=max_soc,
+                rte=rte,
+            )
+        base = _run(load_profile, pv_profile)
+        pv_low = {k: v * 0.7 for k, v in (pv_profile or {}).items()} if isinstance(pv_profile, dict) else pv_profile
+        pv_high = {k: v * 1.2 for k, v in (pv_profile or {}).items()} if isinstance(pv_profile, dict) else pv_profile
+        load_high = [v * 1.15 for v in load_profile] if isinstance(load_profile, list) else load_profile
+        load_low = [v * 0.85 for v in load_profile] if isinstance(load_profile, list) else load_profile
+        low = _run(load_high, pv_low)
+        high = _run(load_low, pv_high)
+        return {"points": base, "points_low": low, "points_high": high}
 
     async def async_set_cheapest_hours(
         self,

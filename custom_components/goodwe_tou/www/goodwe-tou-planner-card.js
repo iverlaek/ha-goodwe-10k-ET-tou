@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.164";
+const CARD_VERSION = "3.0.165";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2109,16 +2109,16 @@ class GoodweTouPlannerCard extends HTMLElement {
       let today = null;
       let tomorrow = null;
       const points = [];
-      for (const point of (response && response.points) || []) {
-        const moment = new Date(point.time);
-        const value = Number(point.soc);
-        if (Number.isNaN(value)) continue;
-        points.push({ t: moment, soc: value });
-        if (moment <= endToday) today = value;
-        if (moment <= endTomorrow) tomorrow = value;
+      const toPoints = (arr) => (arr||[]).map((point)=>{ const moment=new Date(point.time); const value=Number(point.soc); return Number.isNaN(value)?null:{t:moment,soc:value}; }).filter(Boolean);
+      for (const p of toPoints(response && response.points)) {
+        points.push(p);
+        if (p.t <= endToday) today = p.soc;
+        if (p.t <= endTomorrow) tomorrow = p.soc;
       }
       this._expectedEndSoc = { today, tomorrow };
       this._forecastSocPoints = points;
+      this._forecastSocLow = toPoints(response && response.points_low);
+      this._forecastSocHigh = toPoints(response && response.points_high);
       try {
         const socEntity = this._socEntity || "sensor.battery_state_of_charge";
         const startToday = new Date(now);
@@ -2976,6 +2976,23 @@ class GoodweTouPlannerCard extends HTMLElement {
       path.setAttribute("stroke-width", "1.5");
       path.setAttribute("vector-effect", "non-scaling-stroke");
       svg.appendChild(path);
+    }
+    // Predicted SOC band (uncertainty)
+    const lowAll = (this._forecastSocLow || []).filter((p) => p.t >= dayStart && p.t < next);
+    const highAll = (this._forecastSocHigh || []).filter((p) => p.t >= dayStart && p.t < next);
+    const predLow = lowAll.filter((p) => p.t >= now);
+    const predHigh = highAll.filter((p) => p.t >= now);
+    if (predLow.length > 1 && predHigh.length > 1) {
+      const hi = predHigh;
+      const lo = [...predLow].reverse();
+      const d = hi.map((p,i)=>`${i?'L':'M'}${toX(p.t).toFixed(2)} ${toY(p.soc).toFixed(2)}`).join(' ')
+        + ' ' + lo.map((p)=>`L${toX(p.t).toFixed(2)} ${toY(p.soc).toFixed(2)}`).join(' ') + ' Z';
+      const area = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      area.setAttribute("d", d);
+      area.setAttribute("fill", "#4fc3f7");
+      area.setAttribute("opacity", "0.15");
+      area.setAttribute("stroke", "none");
+      svg.appendChild(area);
     }
     // Predicted SOC (dashed), continue from now
     const predPts = forecast.filter((p) => p.t >= now);
