@@ -12,3 +12,8 @@
 ## Versies / HA update (les)
 - Houd `custom_components/goodwe_tou/manifest.json` versie gelijk aan de GitHub release/tag die je uitrolt. Bij release: bump manifest versie, commit, tag (`vX.Y.Z`) en push — dan klopt HA/HACS update-check (lokaal = github = geïnstalleerde addon).
 - Na handmatige deploy op HA: manifest op HA moet dezelfde versie bevatten als de bedoelde release; anders meldt HA “update beschikbaar/ouder”.
+
+## Vertalingen / publicatie-check (verplicht)
+- Taalkeuze is **niet** manueel: UI volgt automatisch het HA-gebruikersprofiel (`hass.locale/language` / HA user language). Geen taal-selector voor eindgebruikers toevoegen.
+- Vertaalbronnen (beperk tot deze): `custom_components/goodwe_tou/translations/{en,nl,de}.json` (HA config/entities), `custom_components/goodwe_tou/i18n.py` (backend), `custom_components/goodwe_tou/www/goodwe-tou-i18n.js` (frontend cards). Nieuwe taal = deze 3 bestanden uitbreiden.
+- **Verplicht bij elke iteratie die naar GitHub wordt gepubliceerd:** neem screenshots per taal (nl/de/en) van alle TOU-kaarten/tabs op 20.112, voer OCR + DOM-tekst taalconflict-check uit, en verhelp gemengde teksten vóór tag/push. Bewaar bewijs (PDF/PNG’s) lokaal.

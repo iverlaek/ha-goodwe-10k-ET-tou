@@ -1584,8 +1584,7 @@ window.goodweTouLang = function(hass) {
     if (available[base]) return base;
     return null;
   };
-  const forced = localStorage.getItem('goodwe_tou_lang');
-  if (forced) { const p = pick(forced); if (p) return p; }
+  // Language follows HA user profile (no manual override).
   const candidates = [hass&&hass.locale?.language,hass&&hass.language,hass&&hass.selectedLanguage,hass&&hass.user?.language,ha&&ha.locale?.language,ha&&ha.language,ha&&ha.selectedLanguage,ha&&ha.user?.language,localStorage.getItem('selectedLanguage'),document.documentElement.lang,navigator.language].filter(Boolean);
   for (const c of candidates) { const p2 = pick(c); if (p2 && p2 !== 'en') return p2; }
   for (const c of candidates) { const p2 = pick(c); if (p2) return p2; }
