@@ -4617,17 +4617,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
 
     def _apply_planner_manual_mode(self, mode: str) -> str:
-        order = ["auto", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"]
-        nxt = mode if mode in order else "auto"
+        order = ["auto", "auto_plus", "manual", "m1", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow", "preview"]
+        aliases = {"A": "auto", "A+": "auto_plus", "M": "manual", "M1": "m1"}
+        raw = str(mode or "auto").strip()
+        nxt = aliases.get(raw, aliases.get(raw.upper(), raw))
+        if nxt not in order:
+            nxt = "auto"
         self.planner_manual_mode = nxt
         now = dt.datetime.now(dt.UTC).astimezone()
-        if nxt == "auto":
+        if nxt in ("auto", "auto_plus"):
             self.planner_manual_resume_at = None
             self.auto_replan_enabled = True
-        elif nxt in ("permanent", "keep_today", "keep_tomorrow"):
+        elif nxt in ("manual", "permanent", "keep_today", "keep_tomorrow", "preview"):
             self.planner_manual_resume_at = None
             self.auto_replan_enabled = False
-        else:  # until_tomorrow: keep manual plan through tomorrow, resume day-after-tomorrow 00:00
+        else:  # m1 / until_tomorrow: keep manual plan through tomorrow, resume day-after-tomorrow 00:00
             resume = (now + dt.timedelta(days=2)).replace(
                 hour=0, minute=0, second=0, microsecond=0
             )
@@ -5440,6 +5444,30 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # re-check must not replace the staged tomorrow plan at that moment.
         if now.hour == 23 and now.minute >= 59:
             return None
+        # A+ (auto_plus): wait until last defined interval (today/tomorrow) has ended.
+        if self.planner_manual_mode == "auto_plus" and not force:
+            try:
+                last_end = None
+                for w in list((self._plan or {}).get("windows") or []):
+                    st = str((w or {}).get("start") or "")
+                    en = str((w or {}).get("stop") or "")
+                    days = str((w or {}).get("days") or "")
+                    if not st or not en or days in ("none", ""):
+                        continue
+                    sh, sm = [int(x) for x in st.split(":")[:2]]
+                    eh, em = [int(x) for x in en.split(":")[:2]]
+                    # assume windows apply today/tomorrow; take latest end on tomorrow as safe bound
+                    base = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+                    # if end is tomorrow window, push by 1 day
+                    if "tomorrow" in days.lower() or (now + dt.timedelta(days=1)).strftime('%a').lower()[:3] in days.lower():
+                        base = base + dt.timedelta(days=1)
+                    if last_end is None or base > last_end:
+                        last_end = base
+                if last_end is not None and now < last_end:
+                    await self.async_recalculate_costs()
+                    return None
+            except Exception:
+                pass
         has_schedule = bool(self._slot_schedule)
         if not force and not has_schedule and self._active_window() is not None:
             _LOGGER.debug("Auto-replan skipped: a Time-of-Use window is running")

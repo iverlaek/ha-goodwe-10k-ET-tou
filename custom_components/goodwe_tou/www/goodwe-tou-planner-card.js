@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.161";
+const CARD_VERSION = "3.0.163";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -803,6 +803,14 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="calc" type="button" style="display:none">${this._t("calc")}</button>
           <button id="apply" type="button" style="display:none">${this._t("apply")}</button>
           <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>${this._t('moreInfo') || 'More info about planning decisions'}</button>
+          <select id="apply_mode" style="padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)">
+            <option value="m1">M1 / Manual (1 dag)</option>
+            <option value="auto">A / Auto (15 min)</option>
+            <option value="auto_plus">A+ / Auto+ (na laatste interval)</option>
+            <option value="manual">M / Manual</option>
+            <option value="preview">Preview</option>
+          </select>
+          <button id="apply_today" type="button">${this._t("applyToday") || "Apply today"}</button>
           <button id="apply_opt" type="button">${this._t("showScheme") || this._t("applyOpt")}</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
@@ -1312,6 +1320,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     applyBtn.classList.remove("primary");
     applyBtn.addEventListener("click", () => this._apply());
     root.querySelector("#apply_opt").addEventListener("click", () => this._applyOptimized());
+    root.querySelector("#apply_today").addEventListener("click", () => this._applyToday());
     root.querySelector("#more_info").addEventListener("click", () => this._openLog());
     root.querySelector("#remove_schedule").addEventListener("click", () => this._openRemoveModal());
     this._reasonEl.addEventListener("input", () => {
@@ -4927,6 +4936,36 @@ class GoodweTouPlannerCard extends HTMLElement {
       });
   }
 
+  async _applyToday() {
+    const mode = this.shadowRoot?.querySelector('#apply_mode')?.value || 'm1';
+    const prev = this.shadowRoot?.querySelector('#apply_today')?.textContent || '';
+    const btn = this.shadowRoot?.querySelector('#apply_today');
+    try {
+      this._applying = true;
+      if (btn) { btn.disabled = true; btn.textContent = this._t('applying') || 'Applying...'; }
+      await this._callService('goodwe_tou', 'set_planner_manual_mode', { mode });
+      if (mode === 'preview') {
+        this._setApplyStatus('Preview mode: no write');
+        return;
+      }
+      const todayWindows = this._withPlan('today', () => this._collectWindows()).slice(0, 4);
+      const tomorrowWindows = this._withPlan('tomorrow', () => this._collectWindows()).slice(0, 4);
+      const reason = this._t('appliedOptimum') || 'apply today';
+      // Write in blocks of max 4 windows.
+      if (tomorrowWindows.length) {
+        await this._callService('goodwe_tou', 'stage_tomorrow', { windows: tomorrowWindows, reason });
+      }
+      await this._callService('goodwe_tou', 'set_windows', { windows: todayWindows.concat(tomorrowWindows), reason });
+      this._setApplyStatus('OK');
+      setTimeout(() => this._setApplyStatus(''), 2000);
+    } catch (err) {
+      this._showError(err);
+    } finally {
+      this._applying = false;
+      if (btn) { btn.disabled = false; btn.textContent = prev || (this._t('applyToday') || 'Apply today'); }
+    }
+  }
+
   async _applyOptimized() {
     const opt = this.shadowRoot && this.shadowRoot.querySelector("#apply_opt");
     const step = this._applyStep || 0; // 0=show,1=apply,2=restore
@@ -4978,13 +5017,14 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     // step === 1: Apply scheme
     const hasOptimized = !!this._optimized;
+    const mode = this.shadowRoot?.querySelector('#apply_mode')?.value || 'm1';
     const windows = hasOptimized
       ? (this._optimized.windows || [])
       : this._withPlan("today", () => this._collectWindows());
     const tomorrowWindows = hasOptimized
       ? ((this._optimized.tomorrow && this._optimized.tomorrow.windows) || [])
       : this._withPlan("tomorrow", () => this._collectWindows());
-    const allWindows = windows.concat(tomorrowWindows);
+    const allWindows = windows.slice(0,4).concat(tomorrowWindows.slice(0,4));
     const logged = [this._summary, this._t("appliedOptimum")]
       .filter(Boolean)
       .join(" | ");
@@ -4994,8 +5034,15 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._setApplyStatus(this._t("applying"));
     if (opt) { opt.classList.remove("primary"); opt.textContent = this._t("applying"); opt.disabled = true; }
     try {
+      await this._callService("goodwe_tou", "set_planner_manual_mode", { mode });
+      if (mode === "preview") {
+        this._setApplyStatus("Preview mode: no write");
+        this._applyStep = 2;
+        if (opt) { opt.textContent = this._t("restore") || "Restore"; opt.disabled = false; }
+        return;
+      }
       if (tomorrowWindows.length) {
-        await this._callService("goodwe_tou", "stage_tomorrow", { windows: tomorrowWindows, reason: logged });
+        await this._callService("goodwe_tou", "stage_tomorrow", { windows: tomorrowWindows.slice(0,4), reason: logged });
       }
       await this._callService("goodwe_tou", "set_windows", { windows: allWindows, reason: logged });
       this._setApplyStatus(this._t("validating"));
