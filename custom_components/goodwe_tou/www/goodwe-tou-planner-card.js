@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.163";
+const CARD_VERSION = "3.0.164";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -310,6 +310,12 @@ const STYLES = `
   .apply-status { display:none; margin-top:6px; padding:8px 10px; border-radius:8px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size:.82rem; }
   .apply-status.show { display:block; }
   .apply-status.wait { font-size:1.1rem; font-weight:700; color:#2196f3; animation: gw-blink 1s linear infinite; }
+  .todo-list { margin-top:10px; padding:10px; border:1px solid var(--divider-color); border-radius:10px; background: var(--secondary-background-color, rgba(128,128,128,.08)); font-size:12px; }
+  .todo-list h4 { margin:0 0 6px 0; font-size:13px; }
+  .todo-item { padding:4px 0; border-bottom:1px dashed var(--divider-color); }
+  .todo-item:last-child { border-bottom:none; }
+  .todo-old { text-decoration: line-through; opacity:.65; }
+  .todo-meta { opacity:.75; font-size:11px; margin-bottom:2px; }
   @keyframes gw-blink { 0%,100%{opacity:1} 50%{opacity:.25} }
   .programmed-info { margin-top: 4px; font-size: .82rem; color: var(--secondary-text-color); display: none; align-items: center; gap: 6px; }
   .programmed-info.show { display: inline-flex; }
@@ -803,19 +809,21 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="calc" type="button" style="display:none">${this._t("calc")}</button>
           <button id="apply" type="button" style="display:none">${this._t("apply")}</button>
           <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>${this._t('moreInfo') || 'More info about planning decisions'}</button>
-          <select id="apply_mode" style="padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)">
+          <label style="font-size:12px;opacity:.8;display:flex;align-items:center;gap:6px">Select mode
+          <select id="apply_mode" style="padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color)">
             <option value="m1">M1 / Manual (1 dag)</option>
             <option value="auto">A / Auto (15 min)</option>
             <option value="auto_plus">A+ / Auto+ (na laatste interval)</option>
             <option value="manual">M / Manual</option>
             <option value="preview">Preview</option>
-          </select>
+          </select></label>
           <button id="apply_today" type="button">${this._t("applyToday") || "Apply today"}</button>
           <button id="apply_opt" type="button">${this._t("showScheme") || this._t("applyOpt")}</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
-        <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>` : ""}
+        <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>
+        <div class="todo-list" id="todoList"></div>` : ""}
           </div>`
             )
             .join("")}
@@ -4105,13 +4113,16 @@ class GoodweTouPlannerCard extends HTMLElement {
   _renderCompare() {
     const el = this._compareEl;
     const optBtn = this.shadowRoot && this.shadowRoot.querySelector('#apply_opt');
+    const applyTodayBtn = this.shadowRoot && this.shadowRoot.querySelector('#apply_today');
     if (!el) return;
     if (!this._optimized) {
       el.classList.remove("show");
       if (optBtn) optBtn.classList.toggle('primary', !!this._dirty);
+      if (applyTodayBtn) applyTodayBtn.classList.toggle('primary', !!this._dirty);
       return;
     }
     el.classList.add("show");
+    if (applyTodayBtn) applyTodayBtn.classList.toggle('primary', !!this._dirty);
     const current = this._currentWindows || this._currentBothWindows();
     const optimized = (this._optimized.windows || []).concat(
       (this._optimized.tomorrow && this._optimized.tomorrow.windows) || []
@@ -4936,6 +4947,57 @@ class GoodweTouPlannerCard extends HTMLElement {
       });
   }
 
+  _todoKey() { return 'goodwe_tou_todo_history_v1'; }
+  _loadTodoHistory() {
+    try { return JSON.parse(localStorage.getItem(this._todoKey()) || '[]'); } catch { return []; }
+  }
+  _saveTodoHistory(items) {
+    try { localStorage.setItem(this._todoKey(), JSON.stringify((items||[]).slice(0, 200))); } catch {}
+  }
+  _formatLongDateTime(d) {
+    const dt = d instanceof Date ? d : new Date(d);
+    const locale = this._hass?.locale?.language || this._hass?.language || undefined;
+    const tz = this._hass?.config?.time_zone || undefined;
+    try {
+      return new Intl.DateTimeFormat(locale, { timeZone: tz, weekday:'long', year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit' }).format(dt);
+    } catch {
+      return dt.toLocaleString();
+    }
+  }
+  _windowSummary(w) {
+    const start = w.start || '?'; const stop = w.stop || '?'; const mode = w.mode || (Number(w.power||0)<0?'charge':Number(w.power||0)>0?'discharge':'off');
+    const p = w.power ?? 0; return `${start}-${stop} ${mode} ${p}%`;
+  }
+  _pushTodoHistory(entry) {
+    const items = this._loadTodoHistory();
+    items.unshift(entry);
+    // keep 7 days
+    const cutoff = Date.now() - 7*24*3600*1000;
+    const pruned = items.filter(it => new Date(it.ts||0).getTime() >= cutoff).slice(0, 200);
+    this._saveTodoHistory(pruned);
+    this._renderTodoList();
+  }
+  _renderTodoList() {
+    const el = this.shadowRoot?.querySelector('#todoList');
+    if (!el) return;
+    const todayWindows = this._withPlan ? this._withPlan('today', () => this._collectWindows()).slice(0,4) : [];
+    const tomorrowWindows = this._withPlan ? this._withPlan('tomorrow', () => this._collectWindows()).slice(0,4) : [];
+    const now = new Date();
+    const pending = todayWindows.concat(tomorrowWindows);
+    const history = this._loadTodoHistory();
+    const cutoff = Date.now() - 7*24*3600*1000;
+    const recent = history.filter(it => new Date(it.ts||0).getTime() >= cutoff);
+    const fmt = (it) => {
+      const when = this._formatLongDateTime(it.ts);
+      const wins = (it.windows||[]).map(w=>this._windowSummary(w)).join(' | ') || '-';
+      const mode = it.mode ? ` [${it.mode}]` : '';
+      return `<div class="todo-meta">${when}${mode}</div><div>${wins}</div>`;
+    };
+    const pendingHtml = pending.length ? `<div class="todo-item"><div class="todo-meta">${this._formatLongDateTime(now)} [pending]</div><div>${pending.map(w=>this._windowSummary(w)).join(' | ')}</div></div>` : `<div class="todo-item"><div class="todo-meta">${this._formatLongDateTime(now)}</div><div>-</div></div>`;
+    const histHtml = recent.map(it => `<div class="todo-item todo-old">${fmt(it)}</div>`).join('');
+    el.innerHTML = `<h4>Todo / inverter-instellingen</h4>${pendingHtml}${histHtml ? `<h4 style="margin-top:8px">Historie (7 dagen)</h4>${histHtml}` : ''}`;
+  }
+
   async _applyToday() {
     const mode = this.shadowRoot?.querySelector('#apply_mode')?.value || 'm1';
     const prev = this.shadowRoot?.querySelector('#apply_today')?.textContent || '';
@@ -4956,6 +5018,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         await this._callService('goodwe_tou', 'stage_tomorrow', { windows: tomorrowWindows, reason });
       }
       await this._callService('goodwe_tou', 'set_windows', { windows: todayWindows.concat(tomorrowWindows), reason });
+      this._pushTodoHistory({ ts: new Date().toISOString(), mode, windows: todayWindows.concat(tomorrowWindows), scope: 'today+tomorrow' });
       this._setApplyStatus('OK');
       setTimeout(() => this._setApplyStatus(''), 2000);
     } catch (err) {
@@ -5057,6 +5120,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._optApplied = true;
       this._applying = false;
       this._applyStep = 2;
+      this._pushTodoHistory({ ts: new Date().toISOString(), mode, windows: allWindows, scope: 'today+tomorrow' });
       this._renderBoth();
       if (opt) { opt.textContent = this._t("restoreScheme") || "Restore scheme"; opt.disabled = this._writeBlocked(); opt.style.display = ""; }
       this._applyChecks("✓ ✓ ✓");
