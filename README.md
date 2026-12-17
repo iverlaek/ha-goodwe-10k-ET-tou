@@ -25,6 +25,13 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
+## Current status (v3.1.0)
+
+- Release: `v3.1.0` (manifest/tag aligned).
+- Settings: use the official HA integration options flow (grouped steps + tooltips). The old custom settings HTML page was removed.
+- Language: follows HA user profile (`nl/en/de`); UI texts are being moved to translation tables (`translations/*.json`, `i18n.py`, `www/goodwe-tou-i18n.js`).
+- Planning screenshots below are the main UI reference; some screenshots may still show mixed-language remnants while translation cleanup continues.
+
 ## Screenshots (v3.1.0)
 
 ### Planning (belangrijkste pagina)
@@ -173,7 +180,7 @@ your own instance.
 | Host | `192.168.20.13` | IP address of the GoodWe Wi-Fi/LAN dongle |
 | UDP port | `8899` | GoodWe local protocol port |
 | Modbus address | `247` | Communication address of the inverter |
-| Language | the HA language, else `Nederlands` | The language the integration speaks (Dutch or English) |
+| Language | HA user profile language (fallback: Nederlands) | UI language (Dutch, English, German). Follows the Home Assistant user profile automatically. |
 
 The flow probes the inverter before creating the entry, so a wrong host or a
 dongle that is offline is reported immediately.
