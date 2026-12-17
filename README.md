@@ -27,6 +27,14 @@ automate them from scripts, automations and dashboards.
 
 ## Screenshots (v3.1.0)
 
+### Planning (belangrijkste pagina)
+
+| EN | NL | DE |
+|---|---|---|
+| ![Planning EN](docs/screenshots/3.1.0/planning-en.png) | ![Planning NL](docs/screenshots/3.1.0/planning-nl.png) | ![Planning DE](docs/screenshots/3.1.0/planning-de.png) |
+
+### Overzicht
+
 | EN | NL | DE |
 |---|---|---|
 | ![TOU EN](docs/screenshots/3.1.0/tou-en-full.png) | ![TOU NL](docs/screenshots/3.1.0/tou-nl-full.png) | ![TOU DE](docs/screenshots/3.1.0/tou-de-full.png) |
