@@ -2000,7 +2000,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ver = str((_json.loads((_Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")) or {}).get("version") or "unknown")
         except Exception:
             ver = "unknown"
-        return {"checks": checks, "integration_version": ver, "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))}
+        return {"checks": checks, "integration_version": ver, "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC)), "target_soc": int(self._option(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))}
 
     async def async_get_prerequisites(self) -> dict[str, Any]:
         return self.prerequisites()

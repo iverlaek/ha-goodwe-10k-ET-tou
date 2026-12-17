@@ -50,10 +50,11 @@ class TouEcoSwitch(GoodweTouEntity, SwitchEntity):
         super().__init__(
             coordinator,
             "eco_mode",
-            coordinator._t("entity.eco_mode"),
+            None,
             "mdi:leaf",
             domain="switch",
             object_id="eco_mode",
+            translation_key="eco_mode",
         )
 
     @property
@@ -83,10 +84,11 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
         super().__init__(
             coordinator,
             "auto_replan",
-            coordinator._t("entity.auto_replan"),
+            None,
             "mdi:autorenew",
             domain="switch",
             object_id="auto_herberekening",
+            translation_key="auto_replan",
         )
 
     @property
@@ -139,10 +141,11 @@ class TouBlockWriteSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
         super().__init__(
             coordinator,
             "block_write",
-            coordinator._t("entity.block_write"),
+            None,
             "mdi:lock-outline",
             domain="switch",
             object_id="block_write",
+            translation_key="block_write",
         )
 
     @property
@@ -183,10 +186,11 @@ class TouChargeCalibrationSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
         super().__init__(
             coordinator,
             "charge_calibration",
-            coordinator._t("entity.charge_calibration_switch"),
+            None,
             "mdi:battery-sync",
             domain="switch",
             object_id="charge_calibration",
+            translation_key="charge_calibration_switch",
         )
 
     @property

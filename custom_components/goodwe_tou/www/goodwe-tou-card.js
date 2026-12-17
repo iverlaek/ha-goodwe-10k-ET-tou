@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.167";
+const CARD_VERSION = "3.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -104,7 +104,7 @@ const svgEl = (tag, attrs) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { user-select: text; -webkit-user-select: text; padding: 16px; }
+  ha-card { padding: 16px; }
   .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .title { font-size: 1.1rem; font-weight: 600; color: var(--primary-text-color); }
 
@@ -268,7 +268,6 @@ class GoodweTouCard extends HTMLElement {
   // Card `language:` override, else the language the integration speaks (on the
   // activity sensor), else Home Assistant's own language, else Dutch.
   _resolveLang(hass) {
-    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
     const activity = this._state(this._entity("sensor", "activity_log"));
     const attr = activity && activity.attributes && activity.attributes.language;

@@ -1826,13 +1826,12 @@ def build_slot_match_plan(
                 req -= take
                 comp.append(f"{future[ci].time.strftime('%H:%M')}->{future[di].time.strftime('%H:%M')} {take:.2f}kWh")
 
-    # Precharge: fill buffer in cheap slots before expensive periods.
-    # Use median price (not narrow 30%-spread band) so small spreads still
-    # pre-charge before expensive hours; today+tomorrow use same horizon.
+    # Precharge: only fill what is needed (deficits already covered above).
+    # No forced 80% buffer in normal spread mode; minimum cost = charge only when useful.
     median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
     cheap_threshold = median_buy
     cheap_block = [i for i in range(len(future)) if buy[i] <= cheap_threshold]
-    buffer_target_kwh = cap * min(100.0, max(float(target_soc), 80.0)) / 100.0
+    buffer_target_kwh = target_kwh
     need_buf = max(0.0, buffer_target_kwh - (soc_kwh + planned_charge_delivered))
     precharge_order = sorted(cheap_block, key=lambda i: (buy[i], i)) if cheap_block else cheap
     for ci in precharge_order:

@@ -94,6 +94,7 @@ SERVICE_GET_COST_SERIES = "get_cost_series"
 SERVICE_GET_PLAN_HISTORY = "get_plan_history"
 SERVICE_GET_PREREQUISITES = "get_prerequisites"
 SERVICE_SET_MIN_SOC = "set_min_soc"
+SERVICE_SET_TARGET_SOC = "set_target_soc"
 SERVICE_LOAD_SUPPLIER_PROFILE = "load_supplier_profile"
 SERVICE_LOAD_TAX_PROFILE = "load_tax_profile"
 SERVICE_GET_PROFILE = "get_profile"
@@ -333,6 +334,9 @@ SERVICE_GET_PREREQUISITES_SCHEMA = vol.Schema({})
 SERVICE_SET_MIN_SOC_SCHEMA = vol.Schema({
     vol.Required("min_soc"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
 })
+SERVICE_SET_TARGET_SOC_SCHEMA = vol.Schema({
+    vol.Required("target_soc"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+})
 
 SERVICE_LOAD_SUPPLIER_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string})
 SERVICE_LOAD_TAX_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string, vol.Optional("slot"): cv.string, vol.Optional("switchover_date"): cv.string})
@@ -392,7 +396,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
                 requires_auth = False
                 async def get(self, request):
                     from aiohttp import web
-                    raise web.HTTPFound("/goodwe_tou/instellingen/configuration-settings.html")
+                    raise web.HTTPFound("/config/integrations/integration/goodwe_tou")
             http.register_view(_InstellingenRedirect)
         except Exception:
             _LOGGER.debug("Could not register instellingen redirect")
@@ -1056,6 +1060,25 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_SET_MIN_SOC,
             _handle_set_min_soc,
             schema=SERVICE_SET_MIN_SOC_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_TARGET_SOC):
+
+        async def _handle_set_target_soc(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            coord = coordinators[0]
+            target_soc = int(call.data["target_soc"])
+            new_options = {**coord.entry.options, CONF_TARGET_SOC: target_soc}
+            hass.config_entries.async_update_entry(coord.entry, options=new_options)
+            coord._publish(coord.data)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_TARGET_SOC,
+            _handle_set_target_soc,
+            schema=SERVICE_SET_TARGET_SOC_SCHEMA,
         )
 
     async def _load_profile(kind: str, profile: str, slot: str = '') -> dict[str, Any]:

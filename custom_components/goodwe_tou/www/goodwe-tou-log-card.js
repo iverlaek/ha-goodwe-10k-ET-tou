@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "3.0.167";
+const CARD_VERSION = "3.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -65,7 +65,7 @@ const touchesWindow = (entry, number) => {
 
 const STYLES = `
   :host { display: block; user-select: text; -webkit-user-select: text; }
-  ha-card { padding: 16px 18px; user-select: text; -webkit-user-select: text; }
+  ha-card { background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); padding: 16px 18px; user-select: text; -webkit-user-select: text; }
   .head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; gap: 8px; }
   .title { font-size: 1.15rem; font-weight: 650; color: var(--primary-text-color); letter-spacing: .01em; }
   .count { font-size: .8rem; color: var(--secondary-text-color); background: var(--secondary-background-color); padding: 2px 10px; border-radius: 999px; }

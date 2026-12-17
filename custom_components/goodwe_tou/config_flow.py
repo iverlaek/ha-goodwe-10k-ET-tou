@@ -41,6 +41,7 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_MIN_SPREAD,
+    CONF_FIXED_PRICE,
     CONF_LOW_SPREAD_BUFFER_ENABLED,
     CONF_LOW_SPREAD_BUFFER_THRESHOLD,
     CONF_HIGH_PRICE_THRESHOLD,
@@ -130,6 +131,7 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
+    DEFAULT_FIXED_PRICE,
     DEFAULT_LOW_SPREAD_BUFFER_ENABLED,
     DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD,
     DEFAULT_HIGH_PRICE_THRESHOLD,
@@ -353,24 +355,31 @@ class GoodweTouOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict | None = None) -> ConfigFlowResult:
         self._options = dict(self.config_entry.options)
-        return self.async_show_menu(step_id="init", menu_options=["general", "taxes", "supplier"])
+        return self.async_show_menu(step_id="init", menu_options=["planning", "battery", "pv_profile", "prices", "taxes", "supplier"])
 
-    async def async_step_general(self, user_input: dict | None = None) -> ConfigFlowResult:
+    async def async_step_planning(self, user_input: dict | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self._save(user_input)
         d = self._d
-        weather_default = d(CONF_WEATHER_ENTITY, "weather.home")
-        if self.hass.states.get(str(weather_default)) is None:
-            weather_default = self._first_existing(str(weather_default), "weather.home", "weather.openweathermap", "weather.forecast_home") or weather_default
         schema = vol.Schema({
-            vol.Optional(CONF_LANGUAGE, default=resolve_language(d(CONF_LANGUAGE, DEFAULT_LANGUAGE))): _language_selector(),
-            vol.Optional(CONF_SCAN_INTERVAL, default=d(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): vol.All(int, vol.Range(min=0, max=3600)),
-            vol.Optional(CONF_SOC_ENTITY, default=d(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
-            vol.Optional(CONF_PV_ENTITY, default=d(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
-            vol.Optional(CONF_PV_POWER_ENTITY, default=d(CONF_PV_POWER_ENTITY, "sensor.goodwe_pv_power")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
-            vol.Optional(CONF_LOAD_ENTITY, default=d(CONF_LOAD_ENTITY, "sensor.p1_meter_active_power")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
-            vol.Optional(CONF_P1_POWER_ENTITY, default=d(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
-            vol.Optional(CONF_WEATHER_ENTITY, default=weather_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
+            vol.Optional(CONF_TARGET_SOC, default=d(CONF_TARGET_SOC, DEFAULT_TARGET_SOC)): vol.All(int, vol.Range(min=0, max=100)),
+            vol.Optional(CONF_MIN_SOC, default=d(CONF_MIN_SOC, DEFAULT_MIN_SOC)): vol.All(int, vol.Range(min=0, max=100)),
+            vol.Optional(CONF_RECHECK_MINUTES, default=d(CONF_RECHECK_MINUTES, DEFAULT_RECHECK_MINUTES)): vol.In(RECHECK_CHOICES),
+            vol.Optional(CONF_CHARGE_WINDOWS, default=d(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
+            vol.Optional(CONF_DISCHARGE_WINDOWS, default=d(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
+            vol.Optional(CONF_WINDOW_POWER, default=d(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER)): vol.All(int, vol.Range(min=1, max=100)),
+            vol.Optional(CONF_MANUAL_WINDOW, default=d(CONF_MANUAL_WINDOW, DEFAULT_MANUAL_WINDOW)): vol.All(int, vol.Range(min=1, max=8)),
+            vol.Optional(CONF_END_TIME_INCLUSIVE_FIX, default=d(CONF_END_TIME_INCLUSIVE_FIX, DEFAULT_END_TIME_INCLUSIVE_FIX)): bool,
+            vol.Optional(CONF_LOW_SPREAD_BUFFER_ENABLED, default=d(CONF_LOW_SPREAD_BUFFER_ENABLED, DEFAULT_LOW_SPREAD_BUFFER_ENABLED)): bool,
+            vol.Optional(CONF_LOW_SPREAD_BUFFER_THRESHOLD, default=d(CONF_LOW_SPREAD_BUFFER_THRESHOLD, DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+        })
+        return self.async_show_form(step_id="planning", data_schema=schema)
+
+    async def async_step_battery(self, user_input: dict | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input)
+        d = self._d
+        schema = vol.Schema({
             vol.Optional(CONF_INVERTER_COUNT, default=d(CONF_INVERTER_COUNT, DEFAULT_INVERTER_COUNT)): vol.All(int, vol.Range(min=1, max=8)),
             vol.Optional(CONF_INVERTER_RATED_KW, default=d(CONF_INVERTER_RATED_KW, DEFAULT_INVERTER_RATED_KW)): vol.All(vol.Coerce(float), vol.Range(min=1, max=100)),
             vol.Optional(CONF_CALIBRATION_CAP_PERCENT, default=d(CONF_CALIBRATION_CAP_PERCENT, DEFAULT_CALIBRATION_CAP_PERCENT)): vol.All(int, vol.Range(min=1, max=100)),
@@ -388,25 +397,29 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_CHARGE_KW, default=d(CONF_CHARGE_KW, DEFAULT_CHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
             vol.Optional(CONF_DISCHARGE_KW, default=d(CONF_DISCHARGE_KW, DEFAULT_DISCHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
             vol.Optional(CONF_STANDBY_KW, default=d(CONF_STANDBY_KW, DEFAULT_STANDBY_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=50)),
-            vol.Optional(CONF_EXPORT_HOURS, default=d(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
-            vol.Optional(CONF_EXPORT_MIN_SPREAD, default=d(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
-            vol.Optional(CONF_LOW_SPREAD_BUFFER_ENABLED, default=d(CONF_LOW_SPREAD_BUFFER_ENABLED, DEFAULT_LOW_SPREAD_BUFFER_ENABLED)): bool,
-            vol.Optional(CONF_LOW_SPREAD_BUFFER_THRESHOLD, default=d(CONF_LOW_SPREAD_BUFFER_THRESHOLD, DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
-            vol.Optional(CONF_HIGH_PRICE_THRESHOLD, default=d(CONF_HIGH_PRICE_THRESHOLD, DEFAULT_HIGH_PRICE_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
-            vol.Optional(CONF_EXPORT_LIMIT, default=d(CONF_EXPORT_LIMIT, DEFAULT_EXPORT_LIMIT)): vol.All(int, vol.Range(min=0, max=50000)),
-            vol.Optional(CONF_TARGET_SOC, default=d(CONF_TARGET_SOC, DEFAULT_TARGET_SOC)): vol.All(int, vol.Range(min=0, max=100)),
-            vol.Optional(CONF_MIN_SOC, default=d(CONF_MIN_SOC, DEFAULT_MIN_SOC)): vol.All(int, vol.Range(min=0, max=100)),
-            vol.Optional(CONF_PV_FACTOR, default=d(CONF_PV_FACTOR, DEFAULT_PV_FACTOR)): vol.All(vol.Coerce(float), vol.Range(min=0, max=2)),
             vol.Optional(CONF_RTE, default=d(CONF_RTE, DEFAULT_RTE)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1)),
-            vol.Optional(CONF_BATTERY_COST_PER_KWH, default=d(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
-            vol.Optional(CONF_CHARGE_WINDOWS, default=d(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
-            vol.Optional(CONF_DISCHARGE_WINDOWS, default=d(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
-            vol.Optional(CONF_WINDOW_POWER, default=d(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER)): vol.All(int, vol.Range(min=1, max=100)),
-            vol.Optional(CONF_MANUAL_WINDOW, default=d(CONF_MANUAL_WINDOW, DEFAULT_MANUAL_WINDOW)): vol.All(int, vol.Range(min=1, max=8)),
-            vol.Optional(CONF_RECHECK_MINUTES, default=d(CONF_RECHECK_MINUTES, DEFAULT_RECHECK_MINUTES)): vol.In(RECHECK_CHOICES),
-            vol.Optional(CONF_LOG_SIZE, default=d(CONF_LOG_SIZE, DEFAULT_LOG_SIZE)): vol.All(int, vol.Range(min=10, max=10000)),
             vol.Optional(CONF_MIN_CELL_VOLTAGE, default=round((d(CONF_MIN_CELL_VOLTAGE, 3.15) if float(d(CONF_MIN_CELL_VOLTAGE, 3.15)) <= 10 else float(d(CONF_MIN_CELL_VOLTAGE, 3150))/1000), 3)): vol.All(vol.Coerce(float), vol.Range(min=2.5, max=3.6)),
-            vol.Optional(CONF_END_TIME_INCLUSIVE_FIX, default=d(CONF_END_TIME_INCLUSIVE_FIX, DEFAULT_END_TIME_INCLUSIVE_FIX)): bool,
+        })
+        return self.async_show_form(step_id="battery", data_schema=schema)
+
+    async def async_step_pv_profile(self, user_input: dict | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input)
+        d = self._d
+        weather_default = d(CONF_WEATHER_ENTITY, "weather.home")
+        if self.hass.states.get(str(weather_default)) is None:
+            weather_default = self._first_existing(str(weather_default), "weather.home", "weather.openweathermap", "weather.forecast_home") or weather_default
+        schema = vol.Schema({
+            vol.Optional(CONF_LANGUAGE, default=resolve_language(d(CONF_LANGUAGE, DEFAULT_LANGUAGE))): _language_selector(),
+            vol.Optional(CONF_SCAN_INTERVAL, default=d(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): vol.All(int, vol.Range(min=0, max=3600)),
+            vol.Optional(CONF_SOC_ENTITY, default=d(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_PV_ENTITY, default=d(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_PV_POWER_ENTITY, default=d(CONF_PV_POWER_ENTITY, "sensor.goodwe_pv_power")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_LOAD_ENTITY, default=d(CONF_LOAD_ENTITY, "sensor.p1_meter_active_power")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_P1_POWER_ENTITY, default=d(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+            vol.Optional(CONF_WEATHER_ENTITY, default=weather_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
+            vol.Optional(CONF_PV_FACTOR, default=d(CONF_PV_FACTOR, DEFAULT_PV_FACTOR)): vol.All(vol.Coerce(float), vol.Range(min=0, max=2)),
+            vol.Optional(CONF_LOG_SIZE, default=d(CONF_LOG_SIZE, DEFAULT_LOG_SIZE)): vol.All(int, vol.Range(min=10, max=10000)),
             vol.Optional(CONF_PROFILE_ENABLED, default=d(CONF_PROFILE_ENABLED, DEFAULT_PROFILE_ENABLED)): bool,
             vol.Optional(CONF_PROFILE_DAYS, default=d(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS)): vol.All(int, vol.Range(min=0, max=3650)),
             vol.Optional(CONF_PROFILE_LOAD_ENTITY, default=d(CONF_PROFILE_LOAD_ENTITY, DEFAULT_PROFILE_LOAD_ENTITY)): str,
@@ -415,7 +428,21 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_PROFILE_TEMP_ENTITY, default=d(CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY)): str,
             vol.Optional(CONF_PROFILE_TEMP_FALLBACK, default=d(CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK)): str,
         })
-        return self.async_show_form(step_id="general", data_schema=schema)
+        return self.async_show_form(step_id="pv_profile", data_schema=schema)
+
+    async def async_step_prices(self, user_input: dict | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save(user_input)
+        d = self._d
+        schema = vol.Schema({
+            vol.Optional(CONF_FIXED_PRICE, default=d(CONF_FIXED_PRICE, DEFAULT_FIXED_PRICE)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_HIGH_PRICE_THRESHOLD, default=d(CONF_HIGH_PRICE_THRESHOLD, DEFAULT_HIGH_PRICE_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_BATTERY_COST_PER_KWH, default=d(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_EXPORT_HOURS, default=d(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
+            vol.Optional(CONF_EXPORT_MIN_SPREAD, default=d(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
+            vol.Optional(CONF_EXPORT_LIMIT, default=d(CONF_EXPORT_LIMIT, DEFAULT_EXPORT_LIMIT)): vol.All(int, vol.Range(min=0, max=50000)),
+        })
+        return self.async_show_form(step_id="prices", data_schema=schema)
 
     async def async_step_taxes(self, user_input: dict | None = None) -> ConfigFlowResult:
         if user_input is not None:

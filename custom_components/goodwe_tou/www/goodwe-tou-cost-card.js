@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "3.0.167";
+const CARD_VERSION = "3.1.0";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -130,7 +130,7 @@ const expandDays = (text) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { user-select: text; -webkit-user-select: text; padding: 14px 16px 16px; }
+  ha-card { background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); user-select: text; -webkit-user-select: text; padding: 14px 16px 16px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
   .version { font-size: .7rem; color: var(--secondary-text-color); }

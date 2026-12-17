@@ -15,5 +15,7 @@
 
 ## Vertalingen / publicatie-check (verplicht)
 - Taalkeuze is **niet** manueel: UI volgt automatisch het HA-gebruikersprofiel (`hass.locale/language` / HA user language). Geen taal-selector voor eindgebruikers toevoegen.
+- **Geen hardcoded UI-teksten.** Alle gebruikerszichtbare teksten moeten via vertaaltabellen lopen (HA: `translations/{en,nl,de}.json` + `translation_key`; backend: `i18n.py`; frontend: `goodwe-tou-i18n.js`). Geen nieuwe strings direct in Python/JS/HTML.
 - Vertaalbronnen (beperk tot deze): `custom_components/goodwe_tou/translations/{en,nl,de}.json` (HA config/entities), `custom_components/goodwe_tou/i18n.py` (backend), `custom_components/goodwe_tou/www/goodwe-tou-i18n.js` (frontend cards). Nieuwe taal = deze 3 bestanden uitbreiden.
+- Bij omzetten van hardcoded tekst: noteer brontaal in inventaris (`docs/hardcoded-texts-tou.md`) zodat woordvolgorde/nuance per taal correct blijft.
 - **Verplicht bij elke iteratie die naar GitHub wordt gepubliceerd:** neem screenshots per taal (nl/de/en) van alle TOU-kaarten/tabs op 20.112, voer OCR + DOM-tekst taalconflict-check uit, en verhelp gemengde teksten vóór tag/push. Bewaar bewijs (PDF/PNG’s) lokaal.

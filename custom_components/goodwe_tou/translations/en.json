@@ -36,7 +36,11 @@
         "menu_options": {
           "general": "General",
           "taxes": "Taxes (same for all suppliers)",
-          "supplier": "Supplier prices & fees"
+          "supplier": "Supplier prices & fees",
+          "planning": "Planning & SOC",
+          "battery": "Battery & inverter",
+          "pv_profile": "PV, load & profile",
+          "prices": "Prices & costs"
         }
       },
       "general": {
@@ -71,7 +75,7 @@
           "low_spread_buffer_threshold": "Low-spread threshold (€/kWh, 0 disables when equal)",
           "high_price_threshold": "High price threshold (€/kWh)",
           "export_limit": "Grid export limit (W)",
-          "target_soc": "Target state of charge (%)",
+          "target_soc": "Target SOC (%)",
           "min_soc": "Minimum state of charge (%)",
           "pv_factor": "PV credit factor (0-1)",
           "rte": "Battery round-trip efficiency (0.1-1)",
@@ -88,7 +92,26 @@
           "profile_grid_entity": "Grid power sensor (import/export profile)",
           "profile_grid_invert": "Invert the grid sign (positive = import)",
           "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
-          "profile_temp_fallback": "Fallback outdoor temperature sensor"
+          "profile_temp_fallback": "Fallback outdoor temperature sensor",
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+        },
+        "data_description": {
+          "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
+          "min_soc": "Minimum SOC reserve (%) that the planner must keep available. Below this level the battery is treated as protected reserve (no planned discharge below it). Higher = safer margin, but less usable capacity.",
+          "fixed_price_kwh": "Fixed comparison tariff in €/kWh (all-in). Used only for the dynamic-vs-fixed comparison chart/card, not for real TOU optimization.",
+          "high_price_threshold": "Price threshold (€/kWh) used by planning logic to treat slots as expensive. Lower = more slots considered expensive.",
+          "battery_cost_per_kwh": "Estimated battery degradation/cycle cost per kWh throughput. Used by the optimizer to avoid charging/discharging when the price spread is too small to be worth it.",
+          "rte": "Round-trip efficiency of the battery (0-1). Used to account for energy lost during charge/discharge when comparing costs.",
+          "pv_factor": "Correction factor for PV forecast (0-2). Lower values make solar expectations more conservative.",
+          "export_hours": "Maximum number of hours per day the battery may export at full power. Limits how much energy can be sold/exported.",
+          "export_min_spread": "Minimum price spread (€/kWh) required before export/discharge is considered worthwhile.",
+          "export_limit": "Grid export power limit in W. 0 means no limit configured here.",
+          "charge_windows": "Maximum number of charge windows the planner may create.",
+          "discharge_windows": "Maximum number of discharge windows the planner may create.",
+          "window_power": "Default power percentage for planned windows.",
+          "recheck_minutes": "How often the planner rechecks prices/forecast and may update the plan.",
+          "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
+          "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates."
         }
       },
       "taxes": {
@@ -126,6 +149,294 @@
           "supplier_monthly_next_year_eur": "New supplier fixed cost (€/month, from switchover)",
           "tariff_profile_file": "Tariff profile file (YAML)"
         }
+      },
+      "planning": {
+        "title": "Planning & SOC",
+        "description": "Set planning target, reserve, windows and recheck behavior.",
+        "data": {
+          "language": "Language",
+          "scan_interval": "Poll interval (seconds, 0 to disable)",
+          "soc_entity": "Battery state of charge entity",
+          "pv_entity": "Remaining PV forecast entity",
+          "pv_power_entity": "PV power entity (forecast-error tracking)",
+          "load_entity": "House consumption entity (actual use)",
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
+          "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
+          "inverter_count": "Number of inverters",
+          "inverter_charge_kw": "Max charge power per inverter (kW)",
+          "inverter_discharge_kw": "Max discharge power per inverter (kW)",
+          "battery_count": "Number of batteries",
+          "battery_capacity_kwh": "Capacity per battery (kWh)",
+          "battery_charge_kw": "Max charge power per battery (kW)",
+          "battery_discharge_kw": "Max discharge power per battery (kW)",
+          "battery_chemistry": "Battery chemistry",
+          "battery_coupled": "Battery coupling",
+          "battery_phases": "Number of phases",
+          "capacity_kwh": "Battery capacity (kWh, legacy)",
+          "power_kw": "Charge/discharge power (kW, legacy)",
+          "charge_kw": "Max charge power (kW, legacy)",
+          "discharge_kw": "Max discharge power (kW, legacy)",
+          "standby_kw": "House standby consumption (kW)",
+          "export_hours": "Max export duration at full power (hours)",
+          "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
+          "low_spread_buffer_enabled": "Keep battery full on low-spread days (grid-outage buffer)",
+          "low_spread_buffer_threshold": "Low-spread threshold (€/kWh, 0 disables when equal)",
+          "high_price_threshold": "High price threshold (€/kWh)",
+          "export_limit": "Grid export limit (W)",
+          "target_soc": "Target SOC (%)",
+          "min_soc": "Minimum state of charge (%)",
+          "pv_factor": "PV credit factor (0-1)",
+          "rte": "Battery round-trip efficiency (0.1-1)",
+          "charge_windows": "Number of charge windows (0-4)",
+          "discharge_windows": "Number of discharge windows (0-4)",
+          "window_power": "Power of planned windows (%)",
+          "manual_window": "Window for the manual charge/discharge buttons (1-4)",
+          "recheck_minutes": "Re-check interval (minutes)",
+          "log_size": "Activity log size (entries)",
+          "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
+          "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
+          "profile_days": "Profile window (days)",
+          "profile_load_entity": "House consumption sensor (load profile)",
+          "profile_grid_entity": "Grid power sensor (import/export profile)",
+          "profile_grid_invert": "Invert the grid sign (positive = import)",
+          "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
+          "profile_temp_fallback": "Fallback outdoor temperature sensor",
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+        },
+        "data_description": {
+          "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
+          "min_soc": "Minimum SOC reserve (%) that the planner must keep available. Below this level the battery is treated as protected reserve (no planned discharge below it). Higher = safer margin, but less usable capacity.",
+          "fixed_price_kwh": "Fixed comparison tariff in €/kWh (all-in). Used only for the dynamic-vs-fixed comparison chart/card, not for real TOU optimization.",
+          "high_price_threshold": "Price threshold (€/kWh) used by planning logic to treat slots as expensive. Lower = more slots considered expensive.",
+          "battery_cost_per_kwh": "Estimated battery degradation/cycle cost per kWh throughput. Used by the optimizer to avoid charging/discharging when the price spread is too small to be worth it.",
+          "rte": "Round-trip efficiency of the battery (0-1). Used to account for energy lost during charge/discharge when comparing costs.",
+          "pv_factor": "Correction factor for PV forecast (0-2). Lower values make solar expectations more conservative.",
+          "export_hours": "Maximum number of hours per day the battery may export at full power. Limits how much energy can be sold/exported.",
+          "export_min_spread": "Minimum price spread (€/kWh) required before export/discharge is considered worthwhile.",
+          "export_limit": "Grid export power limit in W. 0 means no limit configured here.",
+          "charge_windows": "Maximum number of charge windows the planner may create.",
+          "discharge_windows": "Maximum number of discharge windows the planner may create.",
+          "window_power": "Default power percentage for planned windows.",
+          "recheck_minutes": "How often the planner rechecks prices/forecast and may update the plan.",
+          "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
+          "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates."
+        }
+      },
+      "battery": {
+        "title": "Battery & inverter",
+        "description": "Battery/inverter capacity, power and efficiency settings.",
+        "data": {
+          "language": "Language",
+          "scan_interval": "Poll interval (seconds, 0 to disable)",
+          "soc_entity": "Battery state of charge entity",
+          "pv_entity": "Remaining PV forecast entity",
+          "pv_power_entity": "PV power entity (forecast-error tracking)",
+          "load_entity": "House consumption entity (actual use)",
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
+          "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
+          "inverter_count": "Number of inverters",
+          "inverter_charge_kw": "Max charge power per inverter (kW)",
+          "inverter_discharge_kw": "Max discharge power per inverter (kW)",
+          "battery_count": "Number of batteries",
+          "battery_capacity_kwh": "Capacity per battery (kWh)",
+          "battery_charge_kw": "Max charge power per battery (kW)",
+          "battery_discharge_kw": "Max discharge power per battery (kW)",
+          "battery_chemistry": "Battery chemistry",
+          "battery_coupled": "Battery coupling",
+          "battery_phases": "Number of phases",
+          "capacity_kwh": "Battery capacity (kWh, legacy)",
+          "power_kw": "Charge/discharge power (kW, legacy)",
+          "charge_kw": "Max charge power (kW, legacy)",
+          "discharge_kw": "Max discharge power (kW, legacy)",
+          "standby_kw": "House standby consumption (kW)",
+          "export_hours": "Max export duration at full power (hours)",
+          "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
+          "low_spread_buffer_enabled": "Keep battery full on low-spread days (grid-outage buffer)",
+          "low_spread_buffer_threshold": "Low-spread threshold (€/kWh, 0 disables when equal)",
+          "high_price_threshold": "High price threshold (€/kWh)",
+          "export_limit": "Grid export limit (W)",
+          "target_soc": "Target SOC (%)",
+          "min_soc": "Minimum state of charge (%)",
+          "pv_factor": "PV credit factor (0-1)",
+          "rte": "Battery round-trip efficiency (0.1-1)",
+          "charge_windows": "Number of charge windows (0-4)",
+          "discharge_windows": "Number of discharge windows (0-4)",
+          "window_power": "Power of planned windows (%)",
+          "manual_window": "Window for the manual charge/discharge buttons (1-4)",
+          "recheck_minutes": "Re-check interval (minutes)",
+          "log_size": "Activity log size (entries)",
+          "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
+          "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
+          "profile_days": "Profile window (days)",
+          "profile_load_entity": "House consumption sensor (load profile)",
+          "profile_grid_entity": "Grid power sensor (import/export profile)",
+          "profile_grid_invert": "Invert the grid sign (positive = import)",
+          "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
+          "profile_temp_fallback": "Fallback outdoor temperature sensor",
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+        },
+        "data_description": {
+          "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
+          "min_soc": "Minimum SOC reserve (%) that the planner must keep available. Below this level the battery is treated as protected reserve (no planned discharge below it). Higher = safer margin, but less usable capacity.",
+          "fixed_price_kwh": "Fixed comparison tariff in €/kWh (all-in). Used only for the dynamic-vs-fixed comparison chart/card, not for real TOU optimization.",
+          "high_price_threshold": "Price threshold (€/kWh) used by planning logic to treat slots as expensive. Lower = more slots considered expensive.",
+          "battery_cost_per_kwh": "Estimated battery degradation/cycle cost per kWh throughput. Used by the optimizer to avoid charging/discharging when the price spread is too small to be worth it.",
+          "rte": "Round-trip efficiency of the battery (0-1). Used to account for energy lost during charge/discharge when comparing costs.",
+          "pv_factor": "Correction factor for PV forecast (0-2). Lower values make solar expectations more conservative.",
+          "export_hours": "Maximum number of hours per day the battery may export at full power. Limits how much energy can be sold/exported.",
+          "export_min_spread": "Minimum price spread (€/kWh) required before export/discharge is considered worthwhile.",
+          "export_limit": "Grid export power limit in W. 0 means no limit configured here.",
+          "charge_windows": "Maximum number of charge windows the planner may create.",
+          "discharge_windows": "Maximum number of discharge windows the planner may create.",
+          "window_power": "Default power percentage for planned windows.",
+          "recheck_minutes": "How often the planner rechecks prices/forecast and may update the plan.",
+          "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
+          "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates."
+        }
+      },
+      "pv_profile": {
+        "title": "PV, load & profile",
+        "description": "Entities and load-profile settings used for forecasting.",
+        "data": {
+          "language": "Language",
+          "scan_interval": "Poll interval (seconds, 0 to disable)",
+          "soc_entity": "Battery state of charge entity",
+          "pv_entity": "Remaining PV forecast entity",
+          "pv_power_entity": "PV power entity (forecast-error tracking)",
+          "load_entity": "House consumption entity (actual use)",
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
+          "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
+          "inverter_count": "Number of inverters",
+          "inverter_charge_kw": "Max charge power per inverter (kW)",
+          "inverter_discharge_kw": "Max discharge power per inverter (kW)",
+          "battery_count": "Number of batteries",
+          "battery_capacity_kwh": "Capacity per battery (kWh)",
+          "battery_charge_kw": "Max charge power per battery (kW)",
+          "battery_discharge_kw": "Max discharge power per battery (kW)",
+          "battery_chemistry": "Battery chemistry",
+          "battery_coupled": "Battery coupling",
+          "battery_phases": "Number of phases",
+          "capacity_kwh": "Battery capacity (kWh, legacy)",
+          "power_kw": "Charge/discharge power (kW, legacy)",
+          "charge_kw": "Max charge power (kW, legacy)",
+          "discharge_kw": "Max discharge power (kW, legacy)",
+          "standby_kw": "House standby consumption (kW)",
+          "export_hours": "Max export duration at full power (hours)",
+          "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
+          "low_spread_buffer_enabled": "Keep battery full on low-spread days (grid-outage buffer)",
+          "low_spread_buffer_threshold": "Low-spread threshold (€/kWh, 0 disables when equal)",
+          "high_price_threshold": "High price threshold (€/kWh)",
+          "export_limit": "Grid export limit (W)",
+          "target_soc": "Target SOC (%)",
+          "min_soc": "Minimum state of charge (%)",
+          "pv_factor": "PV credit factor (0-1)",
+          "rte": "Battery round-trip efficiency (0.1-1)",
+          "charge_windows": "Number of charge windows (0-4)",
+          "discharge_windows": "Number of discharge windows (0-4)",
+          "window_power": "Power of planned windows (%)",
+          "manual_window": "Window for the manual charge/discharge buttons (1-4)",
+          "recheck_minutes": "Re-check interval (minutes)",
+          "log_size": "Activity log size (entries)",
+          "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
+          "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
+          "profile_days": "Profile window (days)",
+          "profile_load_entity": "House consumption sensor (load profile)",
+          "profile_grid_entity": "Grid power sensor (import/export profile)",
+          "profile_grid_invert": "Invert the grid sign (positive = import)",
+          "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
+          "profile_temp_fallback": "Fallback outdoor temperature sensor",
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+        },
+        "data_description": {
+          "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
+          "min_soc": "Minimum SOC reserve (%) that the planner must keep available. Below this level the battery is treated as protected reserve (no planned discharge below it). Higher = safer margin, but less usable capacity.",
+          "fixed_price_kwh": "Fixed comparison tariff in €/kWh (all-in). Used only for the dynamic-vs-fixed comparison chart/card, not for real TOU optimization.",
+          "high_price_threshold": "Price threshold (€/kWh) used by planning logic to treat slots as expensive. Lower = more slots considered expensive.",
+          "battery_cost_per_kwh": "Estimated battery degradation/cycle cost per kWh throughput. Used by the optimizer to avoid charging/discharging when the price spread is too small to be worth it.",
+          "rte": "Round-trip efficiency of the battery (0-1). Used to account for energy lost during charge/discharge when comparing costs.",
+          "pv_factor": "Correction factor for PV forecast (0-2). Lower values make solar expectations more conservative.",
+          "export_hours": "Maximum number of hours per day the battery may export at full power. Limits how much energy can be sold/exported.",
+          "export_min_spread": "Minimum price spread (€/kWh) required before export/discharge is considered worthwhile.",
+          "export_limit": "Grid export power limit in W. 0 means no limit configured here.",
+          "charge_windows": "Maximum number of charge windows the planner may create.",
+          "discharge_windows": "Maximum number of discharge windows the planner may create.",
+          "window_power": "Default power percentage for planned windows.",
+          "recheck_minutes": "How often the planner rechecks prices/forecast and may update the plan.",
+          "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
+          "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates."
+        }
+      },
+      "prices": {
+        "title": "Prices & costs",
+        "description": "Price thresholds, fixed comparison price and battery/export cost settings.",
+        "data": {
+          "language": "Language",
+          "scan_interval": "Poll interval (seconds, 0 to disable)",
+          "soc_entity": "Battery state of charge entity",
+          "pv_entity": "Remaining PV forecast entity",
+          "pv_power_entity": "PV power entity (forecast-error tracking)",
+          "load_entity": "House consumption entity (actual use)",
+          "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
+          "weather_entity": "Weather entity (outdoor temperature, humidity, wind)",
+          "inverter_count": "Number of inverters",
+          "inverter_charge_kw": "Max charge power per inverter (kW)",
+          "inverter_discharge_kw": "Max discharge power per inverter (kW)",
+          "battery_count": "Number of batteries",
+          "battery_capacity_kwh": "Capacity per battery (kWh)",
+          "battery_charge_kw": "Max charge power per battery (kW)",
+          "battery_discharge_kw": "Max discharge power per battery (kW)",
+          "battery_chemistry": "Battery chemistry",
+          "battery_coupled": "Battery coupling",
+          "battery_phases": "Number of phases",
+          "capacity_kwh": "Battery capacity (kWh, legacy)",
+          "power_kw": "Charge/discharge power (kW, legacy)",
+          "charge_kw": "Max charge power (kW, legacy)",
+          "discharge_kw": "Max discharge power (kW, legacy)",
+          "standby_kw": "House standby consumption (kW)",
+          "export_hours": "Max export duration at full power (hours)",
+          "export_min_spread": "Minimum export spread over the purchase price (€/kWh)",
+          "low_spread_buffer_enabled": "Keep battery full on low-spread days (grid-outage buffer)",
+          "low_spread_buffer_threshold": "Low-spread threshold (€/kWh, 0 disables when equal)",
+          "high_price_threshold": "High price threshold (€/kWh)",
+          "export_limit": "Grid export limit (W)",
+          "target_soc": "Target SOC (%)",
+          "min_soc": "Minimum state of charge (%)",
+          "pv_factor": "PV credit factor (0-1)",
+          "rte": "Battery round-trip efficiency (0.1-1)",
+          "charge_windows": "Number of charge windows (0-4)",
+          "discharge_windows": "Number of discharge windows (0-4)",
+          "window_power": "Power of planned windows (%)",
+          "manual_window": "Window for the manual charge/discharge buttons (1-4)",
+          "recheck_minutes": "Re-check interval (minutes)",
+          "log_size": "Activity log size (entries)",
+          "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
+          "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
+          "profile_days": "Profile window (days)",
+          "profile_load_entity": "House consumption sensor (load profile)",
+          "profile_grid_entity": "Grid power sensor (import/export profile)",
+          "profile_grid_invert": "Invert the grid sign (positive = import)",
+          "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
+          "profile_temp_fallback": "Fallback outdoor temperature sensor",
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+        },
+        "data_description": {
+          "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
+          "min_soc": "Minimum SOC reserve (%) that the planner must keep available. Below this level the battery is treated as protected reserve (no planned discharge below it). Higher = safer margin, but less usable capacity.",
+          "fixed_price_kwh": "Fixed comparison tariff in €/kWh (all-in). Used only for the dynamic-vs-fixed comparison chart/card, not for real TOU optimization.",
+          "high_price_threshold": "Price threshold (€/kWh) used by planning logic to treat slots as expensive. Lower = more slots considered expensive.",
+          "battery_cost_per_kwh": "Estimated battery degradation/cycle cost per kWh throughput. Used by the optimizer to avoid charging/discharging when the price spread is too small to be worth it.",
+          "rte": "Round-trip efficiency of the battery (0-1). Used to account for energy lost during charge/discharge when comparing costs.",
+          "pv_factor": "Correction factor for PV forecast (0-2). Lower values make solar expectations more conservative.",
+          "export_hours": "Maximum number of hours per day the battery may export at full power. Limits how much energy can be sold/exported.",
+          "export_min_spread": "Minimum price spread (€/kWh) required before export/discharge is considered worthwhile.",
+          "export_limit": "Grid export power limit in W. 0 means no limit configured here.",
+          "charge_windows": "Maximum number of charge windows the planner may create.",
+          "discharge_windows": "Maximum number of discharge windows the planner may create.",
+          "window_power": "Default power percentage for planned windows.",
+          "recheck_minutes": "How often the planner rechecks prices/forecast and may update the plan.",
+          "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
+          "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates."
+        }
       }
     }
   },
@@ -158,16 +469,210 @@
   "entity": {
     "number": {
       "fixed_price_kwh": {
-        "name": "Price chart color threshold (€/kWh)"
+        "name": "Fixed comparison price (€/kWh)"
       },
       "inverter_rated_kw": {
         "name": "Inverter rated power (kW @100%)"
       },
       "charge_control_cap_percent": {
-        "name": "Usable charge/discharge power (%)"
+        "name": "Usable inverter power for charge/discharge (%)"
       },
       "export_hours": {
-        "name": "Max export duration at full power (hours/day)"
+        "name": "Max export duration at full power (h/day)"
+      },
+      "export_min_spread": {
+        "name": "Minimum export spread"
+      },
+      "target_soc": {
+        "name": "Target SOC (%)"
+      },
+      "battery_cost": {
+        "name": "Battery cost (€/kWh)"
+      },
+      "import_fee_per_kwh": {
+        "name": "Import surcharge (€/kWh)"
+      },
+      "export_fee_per_kwh": {
+        "name": "Export surcharge (€/kWh)"
+      },
+      "sell_fee_per_kwh": {
+        "name": "Feed-in fee (€/kWh)"
+      },
+      "post_saldering_export_adjustment_per_kwh": {
+        "name": "Post-netting export adjustment (€/kWh)"
+      },
+      "energy_tax_this_year_per_kwh": {
+        "name": "Energy tax this year (€/kWh)"
+      },
+      "energy_tax_next_year_per_kwh": {
+        "name": "Energy tax next year (€/kWh)"
+      },
+      "vat_percent": {
+        "name": "VAT on energy tax (%)"
+      },
+      "network_monthly_eur": {
+        "name": "Network costs per month (€)"
+      },
+      "supplier_monthly_eur": {
+        "name": "Supplier fixed cost per month (€)"
+      },
+      "import_fee_next_year_per_kwh": {
+        "name": "Import surcharge next year (€/kWh)"
+      },
+      "export_fee_next_year_per_kwh": {
+        "name": "Export surcharge next year (€/kWh)"
+      },
+      "sell_fee_next_year_per_kwh": {
+        "name": "Feed-in fee next year (€/kWh)"
+      },
+      "network_monthly_next_year_eur": {
+        "name": "Network costs per month next year (€)"
+      },
+      "supplier_monthly_next_year_eur": {
+        "name": "Supplier fixed cost per month next year (€)"
+      },
+      "systembeheer_per_day_eur": {
+        "name": "System management cost per day (€)"
+      },
+      "vaste_levering_per_month_eur": {
+        "name": "Fixed delivery cost per month (€)"
+      },
+      "vermindering_eb_per_day_eur": {
+        "name": "Energy tax reduction per day (€)"
+      },
+      "rte": {
+        "name": "Battery round-trip efficiency (RTE)"
+      },
+      "charge_control_kw_per_percent": {
+        "name": "kW per 1% window power"
+      },
+      "grid_limit_kw": {
+        "name": "Grid connection limit (kW)"
+      },
+      "inverter_count": {
+        "name": "Number of inverters"
+      },
+      "inverter_charge_kw": {
+        "name": "Max inverter charge power (kW)"
+      },
+      "inverter_discharge_kw": {
+        "name": "Max inverter discharge power (kW)"
+      },
+      "battery_count": {
+        "name": "Number of batteries"
+      },
+      "battery_capacity_kwh": {
+        "name": "Capacity per battery (kWh)"
+      },
+      "battery_charge_kw": {
+        "name": "Max charge power per battery (kW)"
+      },
+      "battery_discharge_kw": {
+        "name": "Max discharge power per battery (kW)"
+      },
+      "battery_phases": {
+        "name": "Number of phases"
+      },
+      "profile_days": {
+        "name": "Profile history days (0=unlimited)"
+      },
+      "window_power": {
+        "name": "Window {n} power"
+      }
+    },
+    "sensor": {
+      "activity_log": {
+        "name": "Activity log"
+      },
+      "min_cell_voltage": {
+        "name": "Lowest cell voltage"
+      },
+      "plan": {
+        "name": "Plan"
+      },
+      "deviation": {
+        "name": "Deviation"
+      },
+      "retries": {
+        "name": "Retries"
+      },
+      "profile": {
+        "name": "Consumption profile"
+      },
+      "trust": {
+        "name": "Forecast trust"
+      },
+      "prices": {
+        "name": "Energy prices"
+      },
+      "charge_control": {
+        "name": "Charge control"
+      },
+      "trust_source": {
+        "name": "Planner trust · {source}"
+      },
+      "battery_discharge_meter": {
+        "name": "Battery discharge (month)"
+      }
+    },
+    "switch": {
+      "eco_mode": {
+        "name": "ECO mode"
+      },
+      "auto_replan": {
+        "name": "Auto re-check"
+      },
+      "block_write": {
+        "name": "Block write to inverter"
+      },
+      "charge_calibration_switch": {
+        "name": "Battery power test"
+      }
+    },
+    "button": {
+      "charge_calibration_button": {
+        "name": "Run battery power test"
+      },
+      "read": {
+        "name": "Read from inverter"
+      },
+      "apply": {
+        "name": "Apply to inverter"
+      },
+      "cheapest_hours": {
+        "name": "Set cheapest hours"
+      },
+      "auto_eco": {
+        "name": "Auto/ECO mode"
+      },
+      "manual_override": {
+        "name": "Manual override"
+      },
+      "remove_schedule": {
+        "name": "Remove schedule (manual)"
+      },
+      "manual_charge": {
+        "name": "Manual charge"
+      },
+      "manual_discharge": {
+        "name": "Manual discharge"
+      },
+      "copy_today_to_tomorrow": {
+        "name": "Copy today to tomorrow"
+      },
+      "copy_tomorrow_to_today": {
+        "name": "Copy tomorrow to today"
+      }
+    },
+    "select": {
+      "battery_chemistry": {
+        "name": "Battery chemistry"
+      },
+      "battery_coupled": {
+        "name": "Battery coupling"
+      },
+      "price_source": {
+        "name": "Price source"
       }
     }
   }

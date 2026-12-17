@@ -24,6 +24,13 @@ automate them from scripts, automations and dashboards.
   </a>
 </p>
 
+
+## Screenshots (v3.1.0)
+
+| EN | NL | DE |
+|---|---|---|
+| ![TOU EN](docs/screenshots/3.1.0/tou-en-full.png) | ![TOU NL](docs/screenshots/3.1.0/tou-nl-full.png) | ![TOU DE](docs/screenshots/3.1.0/tou-de-full.png) |
+
 ## Features
 
 - The 4 Time-of-Use windows as entities: **start time**, **stop time**, a

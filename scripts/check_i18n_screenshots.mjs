@@ -18,9 +18,9 @@ const paths = [
   {name:'weer-radar', url:'/goodwe-tou/weer-radar'},
 ];
 const bad = {
-  nl: [/\bHeute\b/i,/\bMorgenpreis\b/i,/\bLeistung\b/i,/\bStromkosten\b/i,/\bEinstellungen\b/i,/\bEntladen\b(?!ing)/i,/\bSonnig\b/i,/\bKumuliert\b/i,/\bSpeicher\b/i,/\bErsparnis\b/i],
-  de: [/\bVandaag\b/i,/\bInstellingen\b/i,/\bLaadvermogen\b/i,/\bOntlaad/i,/\bBatterijkoppeling\b/i,/\bBruikbaar\b/i,/\bTeruglever/i,/\bZonnig\b/i,/\bBesparing\b/i,/\bOpbrengst\b/i,/\bHuisverbruik\b/i],
-  en: [/\bVandaag\b/i,/\bInstellingen\b/i,/\bVerbruik\b/i,/\bBatterij\b/i,/\bBesparing\b/i,/\bZonnig\b/i]
+  nl: [/\bHeute\b/i,/\bMorgenpreis\b/i,/\bLeistung\b/i,/\bStromkosten\b/i,/\bEinstellungen\b/i,/\bEntladen\b(?!ing)/i,/\bSonnig\b/i,/\bKumuliert\b/i,/\bSpeicher\b/i,/\bErsparnis\b/i,/\bGeplant\b/i,/\bErwartung\b/i,/\bWetterdiagramm\b/i,/\bLogbuch\b/i,/\bZuverlässigkeit\b/i,/\bPreis\b/i,/\bKosten pro\b/i,/\bKeine Daten\b/i,/\bAktuell\b/i],
+  de: [/\bVandaag\b/i,/\bInstellingen\b/i,/\bLaadvermogen\b/i,/\bOntlaad/i,/\bBatterijkoppeling\b/i,/\bBruikbaar\b/i,/\bTeruglever/i,/\bZonnig\b/i,/\bBesparing\b/i,/\bOpbrengst\b/i,/\bHuisverbruik\b/i,/\bToon\b/i,/\bGepland\b/i,/\bVandaag\b/i,/\bMorgen\b(?!preis)/i,/\bKosten\b/i,/\bgeen gegevens\b/i,/\bActueel\b/i,/\bZonvoorspelling\b/i,/\bvertrouwen\b/i,/\bWeer\b/i,/\bPrijzen\b/i],
+  en: [/\bVandaag\b/i,/\bInstellingen\b/i,/\bVerbruik\b/i,/\bBatterij\b/i,/\bBesparing\b/i,/\bZonnig\b/i,/\bToon\b/i,/\bLogbuch\b/i,/\bGeplant\b/i,/\bKosten\b/i,/\bErsparnis\b/i,/\bStromkosten\b/i,/\bErwartung\b/i,/\bWetterdiagramm\b/i,/\bZonvoorspelling\b/i,/\bvertrouwen\b/i,/\bWeer\b/i,/\bPrijzen\b/i,/\bHeute\b/i,/\bMorgen\b(?!\s)/i,/\bLaden\b/i,/\bEntladen\b/i,/\bKeine\b/i,/\bAktuell\b/i,/\bKumulativ/i,/\bPrognos/i,/\bGerapporteerde\b/i,/\bEffectieve\b/i]
 };
 function hassTokens(tok){ return {hassUrl:base,access_token:tok.access_token,refresh_token:tok.refresh_token,token_type:tok.token_type||'Bearer',expires_in:tok.expires_in||1800,expires:Date.now()+(tok.expires_in||1800)*1000,clientId:base+'/',ha_auth_provider:'homeassistant'}; }
 

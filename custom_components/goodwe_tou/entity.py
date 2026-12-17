@@ -25,15 +25,19 @@ class GoodweTouEntity(CoordinatorEntity[GoodweTouCoordinator]):
         self,
         coordinator: GoodweTouCoordinator,
         key: str,
-        name: str,
+        name: str | None,
         icon: str | None = None,
         *,
         domain: str,
         object_id: str,
+        translation_key: str | None = None,
     ) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
-        self._attr_name = name
+        if translation_key:
+            self._attr_translation_key = translation_key
+        elif name is not None:
+            self._attr_name = name
         if icon is not None:
             self._attr_icon = icon
         # Pin the entity id: the translated name would otherwise change it.

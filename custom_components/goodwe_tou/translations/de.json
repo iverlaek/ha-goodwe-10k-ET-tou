@@ -6,19 +6,19 @@
         "description": "Verbinde mit dem GoodWe Wi-Fi/LAN-Dongle, der mit dem Wechselrichter kommuniziert.",
         "data": {
           "host": "Host",
-          "port": "UDP port",
-          "comm_addr": "Modbus address",
-          "language": "Language",
+          "port": "UDP-Port",
+          "comm_addr": "Kommunikationsadresse (1-255)",
+          "language": "Sprache",
           "inverter_type": "Wechselrichtertyp (für Kalibrierungsdatei, z. B. ET 10K)",
           "inverter_serial": "Seriennummer Wechselrichter (für Kalibrierungsdatei)",
           "charge_calibration_mode": "Laden control test",
-          "charge_calibration_window": "Test window HH:MM-HH:MM",
+          "charge_calibration_window": "Testfenster HH:MM-HH:MM",
           "charge_calibration_power_entity": "Batterie power sensor used by the test",
           "charge_control_kw_per_percent": "Assumed kW per 1% window power",
           "charge_control_cap_percent": "Nutzbare Lade-/Entladeleistung (%) (70% bei 10 kW = 7 kW)",
-          "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)",
-          "p1_power_entity": "P1 meter power sensor (grid Import/Export, W)",
-          "inverter_rated_kw": "Wechselrichter-Nennleistung (kW @100%)"
+          "grid_limit_kw": "Netzanschlusslimit (kW, 3x25A = 17.25)",
+          "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
+          "inverter_rated_kw": "Nennleistung Wechselrichter (kW)"
         }
       }
     },
@@ -36,60 +36,82 @@
         "menu_options": {
           "general": "Allgemein",
           "taxes": "Taxes (same for all suppliers)",
-          "supplier": "Supplier Preiss & fees"
+          "supplier": "Supplier Preiss & fees",
+          "planning": "Planung & SOC",
+          "battery": "Batterie & Wechselrichter",
+          "pv_profile": "PV, Verbrauch & Profil",
+          "prices": "Preise & Kosten"
         }
       },
       "general": {
         "title": "Allgemein",
         "data": {
-          "language": "Language",
-          "scan_interval": "Poll interval (seconds, 0 to disable)",
-          "soc_entity": "Batterie state of laden Entität",
-          "pv_entity": "Remaining PV forecast Entität",
-          "pv_power_entity": "PV power Entität (forecast-error tracking)",
-          "load_entity": "House consumption Entität (actual use)",
-          "p1_power_entity": "P1 meter power sensor (grid Import/Export, W)",
-          "weather_entity": "Wetter-Entität (Außentemperatur, humidity, wind)",
+          "language": "Sprache",
+          "scan_interval": "Abfrageintervall (Sekunden, 0 = aus)",
+          "soc_entity": "SOC-Sensor",
+          "pv_entity": "PV-Produktionssensor (kWh heute verbleibend)",
+          "pv_power_entity": "PV-Leistungs-Sensor (W oder kW)",
+          "load_entity": "Hausverbrauchs-Sensor (W oder kW)",
+          "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
+          "weather_entity": "Wetter-Entität",
           "inverter_count": "Anzahl Wechselrichter",
-          "inverter_charge_kw": "Max. Ladeleistung pro Wechselrichter (kW)",
-          "inverter_discharge_kw": "Max. Entladeleistung pro Wechselrichter (kW)",
-          "battery_count": "Number of batteries",
-          "battery_capacity_kwh": "Kapazität per Batterie (kWh)",
-          "battery_charge_kw": "Max laden power per Batterie (kW)",
-          "battery_discharge_kw": "Max disladen power per Batterie (kW)",
-          "battery_chemistry": "Batterie chemistry",
+          "inverter_charge_kw": "Max. Ladeleistung Wechselrichter (kW)",
+          "inverter_discharge_kw": "Max. Entladeleistung Wechselrichter (kW)",
+          "battery_count": "Anzahl Batterien",
+          "battery_capacity_kwh": "Batteriekapazität pro Batterie (kWh)",
+          "battery_charge_kw": "Max. Ladeleistung pro Batterie (kW)",
+          "battery_discharge_kw": "Max. Entladeleistung pro Batterie (kW)",
+          "battery_chemistry": "Batteriechemie",
           "battery_coupled": "Batteriekopplung",
-          "battery_phases": "Number of phases",
-          "capacity_kwh": "Batterie capacity (kWh, legacy)",
-          "power_kw": "Laden/disladen power (kW, legacy)",
-          "charge_kw": "Max laden power (kW, legacy)",
-          "discharge_kw": "Max disladen power (kW, legacy)",
-          "standby_kw": "House standby consumption (kW)",
-          "export_hours": "Max. Rückeinspeisedauer bei voller Leistung (Std/Tag)",
-          "export_min_spread": "Minimale Rückeinspeise-Spanne über dem Einkaufspreis (€/kWh)",
-          "low_spread_buffer_enabled": "Batterie an Tagen mit geringer Preisspanne voll halten (Netzausfall-Puffer)",
-          "low_spread_buffer_threshold": "Schwelle geringe Preisspanne (€/kWh, 0 = aus bei Gleichheit)",
-          "high_price_threshold": "High Preis threshold (€/kWh)",
-          "export_limit": "Rückeinspeisegrenze (W)",
-          "target_soc": "Target state of laden (%)",
-          "min_soc": "Minimum state of laden (%)",
-          "pv_factor": "PV credit factor (0-1)",
-          "rte": "Batterie round-trip efficiency (0.1-1)",
-          "charge_windows": "Number of laden windows (0-4)",
-          "discharge_windows": "Number of disladen windows (0-4)",
-          "window_power": "Leistung of planned windows (%)",
-          "manual_window": "Fenster for the manual laden/disladen buttons (1-4)",
-          "recheck_minutes": "Re-check interval (Minuten)",
-          "log_size": "Activity log size (entries)",
-          "min_cell_voltage": "Low-cell stop threshold (mV, 0 = off)",
-          "profile_enabled": "Use the measured consumption profile (kW per quarter hour)",
-          "profile_days": "Profile window (days)",
-          "profile_load_entity": "House consumption sensor (load profile)",
-          "profile_grid_entity": "Grid power sensor (Import/Export profile)",
-          "profile_grid_invert": "Invert the grid sign (positive = Import)",
-          "profile_temp_entity": "Außentemperatur sensor (profile binning)",
-          "profile_temp_fallback": "Fallback Außentemperatur sensor",
-          "fixed_price_kwh": "Farbgrenze Preisdiagramm (€/kWh)"
+          "battery_phases": "Anzahl Phasen",
+          "capacity_kwh": "Gesamte nutzbare Kapazität (kWh)",
+          "power_kw": "Max. Leistung (kW)",
+          "charge_kw": "Ladeleistung (kW)",
+          "discharge_kw": "Entladeleistung (kW)",
+          "standby_kw": "Haus-Standby-Verbrauch (kW)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "manual_window": "Manuelles Fenster (1-8)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "log_size": "Größe Aktivitätenlog (Einträge)",
+          "min_cell_voltage": "Zellspannungs-Untergrenze (mV, 0 = aus)",
+          "profile_enabled": "Gemessenes Verbrauchsprofil verwenden (kW pro Viertelstunde)",
+          "profile_days": "Profilzeitraum (Tage)",
+          "profile_load_entity": "Last-Sensor (kW) für Profil",
+          "profile_grid_entity": "Netz-Sensor (alternativ, W oder kW)",
+          "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
+          "profile_temp_entity": "Außentemperatur-Sensor",
+          "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+        },
+        "data_description": {
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
         }
       },
       "taxes": {
@@ -97,10 +119,10 @@
         "data": {
           "energy_tax_this_year_per_kwh": "Energie tax current (€/kWh, Import)",
           "energy_tax_next_year_per_kwh": "Energie tax new (€/kWh, Import, from switchover)",
-          "vat_percent": "VAT on energy tax (%)",
+          "vat_percent": "MwSt. auf Energiesteuer (%)",
           "net_exporter": "Net Exporter (annual surplus: no energy tax+VAT refund on Exported surplus, 2026 rule)",
-          "saldering_end_date": "Saldering end date (legacy, use switchover date)",
-          "pricing_switchover_date": "Switchover date: use new Preiss/taxes from this date (YYYY-MM-DD)",
+          "saldering_end_date": "Saldierungs-Enddatum (Alt, nutze Umschaltdatum)",
+          "pricing_switchover_date": "Umschaltdatum Preise/Steuern (JJJJ-MM-TT)",
           "post_saldering_export_adjustment_per_kwh": "Post-saldering Export adjustment (€/kWh, when no Export Entität)",
           "vermindering_eb_per_day_eur": "Energie tax reduction (€/day, excl. VAT, usually negative)",
           "zonneplan_method": "Zonneplan method 2027 (correct double energy tax for Batterie grid round-trip)"
@@ -109,23 +131,311 @@
       "supplier": {
         "title": "Supplier Preiss & fees",
         "data": {
-          "supplier_name": "Supplier name (e.g. Tibber)",
+          "supplier_name": "Anbietername (z. B. Tibber)",
           "price_source": "Preis source for the planner (ENTSO-e/Preis Entität, Tibber, or EnerPreis)",
-          "price_entity": "Preis Entität (quarter-hourly forecast)",
-          "export_price_entity": "Export Preis Entität (optional, quarter-hourly)",
-          "import_fee_per_kwh": "Import fee/surladen (€/kWh, added to Import Preis)",
-          "export_fee_per_kwh": "Export surladen (€/kWh, added to Export Preis)",
-          "sell_fee_per_kwh": "Sell fee (€/kWh, subtracted from Export Preis)",
-          "network_monthly_eur": "Network fixed cost (€/month, reporting)",
-          "supplier_monthly_eur": "Supplier fixed cost (€/month, reporting)",
+          "price_entity": "Strompreis-Sensor",
+          "export_price_entity": "Exportpreis-Sensor",
+          "import_fee_per_kwh": "Einkaufsaufschlag (€/kWh)",
+          "export_fee_per_kwh": "Exportaufschlag (€/kWh)",
+          "sell_fee_per_kwh": "Verkaufsgebühr (€/kWh)",
+          "network_monthly_eur": "Netzkosten (€/Monat)",
+          "supplier_monthly_eur": "Anbieter-Fixkosten (€/Monat)",
           "systembeheer_per_day_eur": "System management cost (€/day, excl. VAT)",
           "vaste_levering_per_month_eur": "Fixed delivery cost (€/month, excl. VAT)",
           "import_fee_next_year_per_kwh": "New Import fee/surladen (€/kWh, from switchover)",
           "export_fee_next_year_per_kwh": "New Export surladen (€/kWh, from switchover)",
           "sell_fee_next_year_per_kwh": "New sell fee (€/kWh, from switchover)",
           "network_monthly_next_year_eur": "New network fixed cost (€/month, from switchover)",
-          "supplier_monthly_next_year_eur": "New supplier fixed cost (€/month, from switchover)",
+          "supplier_monthly_next_year_eur": "Neuer fixer Anbieterbetrag (€/Monat, ab Umschaltung)",
           "tariff_profile_file": "Tariff profile file (YAML)"
+        }
+      },
+      "planning": {
+        "title": "Planung & SOC",
+        "description": "Planungsziel, Reserve, Fenster und Neuplanung.",
+        "data": {
+          "language": "Sprache",
+          "scan_interval": "Abfrageintervall (Sekunden, 0 = aus)",
+          "soc_entity": "SOC-Sensor",
+          "pv_entity": "PV-Produktionssensor (kWh heute verbleibend)",
+          "pv_power_entity": "PV-Leistungs-Sensor (W oder kW)",
+          "load_entity": "Hausverbrauchs-Sensor (W oder kW)",
+          "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
+          "weather_entity": "Wetter-Entität",
+          "inverter_count": "Anzahl Wechselrichter",
+          "inverter_charge_kw": "Max. Ladeleistung Wechselrichter (kW)",
+          "inverter_discharge_kw": "Max. Entladeleistung Wechselrichter (kW)",
+          "battery_count": "Anzahl Batterien",
+          "battery_capacity_kwh": "Batteriekapazität pro Batterie (kWh)",
+          "battery_charge_kw": "Max. Ladeleistung pro Batterie (kW)",
+          "battery_discharge_kw": "Max. Entladeleistung pro Batterie (kW)",
+          "battery_chemistry": "Batteriechemie",
+          "battery_coupled": "Batteriekopplung",
+          "battery_phases": "Anzahl Phasen",
+          "capacity_kwh": "Gesamte nutzbare Kapazität (kWh)",
+          "power_kw": "Max. Leistung (kW)",
+          "charge_kw": "Ladeleistung (kW)",
+          "discharge_kw": "Entladeleistung (kW)",
+          "standby_kw": "Haus-Standby-Verbrauch (kW)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "manual_window": "Manuelles Fenster (1-8)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "log_size": "Größe Aktivitätenlog (Einträge)",
+          "min_cell_voltage": "Zellspannungs-Untergrenze (mV, 0 = aus)",
+          "profile_enabled": "Gemessenes Verbrauchsprofil verwenden (kW pro Viertelstunde)",
+          "profile_days": "Profilzeitraum (Tage)",
+          "profile_load_entity": "Last-Sensor (kW) für Profil",
+          "profile_grid_entity": "Netz-Sensor (alternativ, W oder kW)",
+          "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
+          "profile_temp_entity": "Außentemperatur-Sensor",
+          "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+        },
+        "data_description": {
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+        }
+      },
+      "battery": {
+        "title": "Batterie & Wechselrichter",
+        "description": "Kapazität, Leistung und Effizienz von Batterie/Wechselrichter.",
+        "data": {
+          "language": "Sprache",
+          "scan_interval": "Abfrageintervall (Sekunden, 0 = aus)",
+          "soc_entity": "SOC-Sensor",
+          "pv_entity": "PV-Produktionssensor (kWh heute verbleibend)",
+          "pv_power_entity": "PV-Leistungs-Sensor (W oder kW)",
+          "load_entity": "Hausverbrauchs-Sensor (W oder kW)",
+          "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
+          "weather_entity": "Wetter-Entität",
+          "inverter_count": "Anzahl Wechselrichter",
+          "inverter_charge_kw": "Max. Ladeleistung Wechselrichter (kW)",
+          "inverter_discharge_kw": "Max. Entladeleistung Wechselrichter (kW)",
+          "battery_count": "Anzahl Batterien",
+          "battery_capacity_kwh": "Batteriekapazität pro Batterie (kWh)",
+          "battery_charge_kw": "Max. Ladeleistung pro Batterie (kW)",
+          "battery_discharge_kw": "Max. Entladeleistung pro Batterie (kW)",
+          "battery_chemistry": "Batteriechemie",
+          "battery_coupled": "Batteriekopplung",
+          "battery_phases": "Anzahl Phasen",
+          "capacity_kwh": "Gesamte nutzbare Kapazität (kWh)",
+          "power_kw": "Max. Leistung (kW)",
+          "charge_kw": "Ladeleistung (kW)",
+          "discharge_kw": "Entladeleistung (kW)",
+          "standby_kw": "Haus-Standby-Verbrauch (kW)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "manual_window": "Manuelles Fenster (1-8)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "log_size": "Größe Aktivitätenlog (Einträge)",
+          "min_cell_voltage": "Zellspannungs-Untergrenze (mV, 0 = aus)",
+          "profile_enabled": "Gemessenes Verbrauchsprofil verwenden (kW pro Viertelstunde)",
+          "profile_days": "Profilzeitraum (Tage)",
+          "profile_load_entity": "Last-Sensor (kW) für Profil",
+          "profile_grid_entity": "Netz-Sensor (alternativ, W oder kW)",
+          "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
+          "profile_temp_entity": "Außentemperatur-Sensor",
+          "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+        },
+        "data_description": {
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+        }
+      },
+      "pv_profile": {
+        "title": "PV, Verbrauch & Profil",
+        "description": "Entitäten und Lastprofil-Einstellungen für Prognosen.",
+        "data": {
+          "language": "Sprache",
+          "scan_interval": "Abfrageintervall (Sekunden, 0 = aus)",
+          "soc_entity": "SOC-Sensor",
+          "pv_entity": "PV-Produktionssensor (kWh heute verbleibend)",
+          "pv_power_entity": "PV-Leistungs-Sensor (W oder kW)",
+          "load_entity": "Hausverbrauchs-Sensor (W oder kW)",
+          "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
+          "weather_entity": "Wetter-Entität",
+          "inverter_count": "Anzahl Wechselrichter",
+          "inverter_charge_kw": "Max. Ladeleistung Wechselrichter (kW)",
+          "inverter_discharge_kw": "Max. Entladeleistung Wechselrichter (kW)",
+          "battery_count": "Anzahl Batterien",
+          "battery_capacity_kwh": "Batteriekapazität pro Batterie (kWh)",
+          "battery_charge_kw": "Max. Ladeleistung pro Batterie (kW)",
+          "battery_discharge_kw": "Max. Entladeleistung pro Batterie (kW)",
+          "battery_chemistry": "Batteriechemie",
+          "battery_coupled": "Batteriekopplung",
+          "battery_phases": "Anzahl Phasen",
+          "capacity_kwh": "Gesamte nutzbare Kapazität (kWh)",
+          "power_kw": "Max. Leistung (kW)",
+          "charge_kw": "Ladeleistung (kW)",
+          "discharge_kw": "Entladeleistung (kW)",
+          "standby_kw": "Haus-Standby-Verbrauch (kW)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "manual_window": "Manuelles Fenster (1-8)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "log_size": "Größe Aktivitätenlog (Einträge)",
+          "min_cell_voltage": "Zellspannungs-Untergrenze (mV, 0 = aus)",
+          "profile_enabled": "Gemessenes Verbrauchsprofil verwenden (kW pro Viertelstunde)",
+          "profile_days": "Profilzeitraum (Tage)",
+          "profile_load_entity": "Last-Sensor (kW) für Profil",
+          "profile_grid_entity": "Netz-Sensor (alternativ, W oder kW)",
+          "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
+          "profile_temp_entity": "Außentemperatur-Sensor",
+          "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+        },
+        "data_description": {
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+        }
+      },
+      "prices": {
+        "title": "Preise & Kosten",
+        "description": "Preisschwellen, fester Vergleichspreis und Batterie-/Exportkosten.",
+        "data": {
+          "language": "Sprache",
+          "scan_interval": "Abfrageintervall (Sekunden, 0 = aus)",
+          "soc_entity": "SOC-Sensor",
+          "pv_entity": "PV-Produktionssensor (kWh heute verbleibend)",
+          "pv_power_entity": "PV-Leistungs-Sensor (W oder kW)",
+          "load_entity": "Hausverbrauchs-Sensor (W oder kW)",
+          "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
+          "weather_entity": "Wetter-Entität",
+          "inverter_count": "Anzahl Wechselrichter",
+          "inverter_charge_kw": "Max. Ladeleistung Wechselrichter (kW)",
+          "inverter_discharge_kw": "Max. Entladeleistung Wechselrichter (kW)",
+          "battery_count": "Anzahl Batterien",
+          "battery_capacity_kwh": "Batteriekapazität pro Batterie (kWh)",
+          "battery_charge_kw": "Max. Ladeleistung pro Batterie (kW)",
+          "battery_discharge_kw": "Max. Entladeleistung pro Batterie (kW)",
+          "battery_chemistry": "Batteriechemie",
+          "battery_coupled": "Batteriekopplung",
+          "battery_phases": "Anzahl Phasen",
+          "capacity_kwh": "Gesamte nutzbare Kapazität (kWh)",
+          "power_kw": "Max. Leistung (kW)",
+          "charge_kw": "Ladeleistung (kW)",
+          "discharge_kw": "Entladeleistung (kW)",
+          "standby_kw": "Haus-Standby-Verbrauch (kW)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "manual_window": "Manuelles Fenster (1-8)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "log_size": "Größe Aktivitätenlog (Einträge)",
+          "min_cell_voltage": "Zellspannungs-Untergrenze (mV, 0 = aus)",
+          "profile_enabled": "Gemessenes Verbrauchsprofil verwenden (kW pro Viertelstunde)",
+          "profile_days": "Profilzeitraum (Tage)",
+          "profile_load_entity": "Last-Sensor (kW) für Profil",
+          "profile_grid_entity": "Netz-Sensor (alternativ, W oder kW)",
+          "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
+          "profile_temp_entity": "Außentemperatur-Sensor",
+          "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+        },
+        "data_description": {
+          "target_soc": "Ziel-SOC (%)",
+          "min_soc": "Minimale SOC-Reserve (%)",
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
+          "rte": "Round-Trip-Effizienz (0-1)",
+          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
+          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
+          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "charge_windows": "Max. Ladefenster",
+          "discharge_windows": "Max. Entladefenster",
+          "window_power": "Fensterleistung (%)",
+          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
         }
       }
     }
@@ -140,7 +450,7 @@
       "description": "Work out the cheapest charging and most expensive discharging Stunden from the Preis forecast and return the plan with the reasoning behind every window, without writing to the inverter."
     },
     "set_windows": {
-      "name": "Set windows",
+      "name": "Fenster setzen",
       "description": "Write an explicit list of Time-of-Use windows to the inverter (start, stop, signed power and days)."
     },
     "forecast_soc": {
@@ -148,7 +458,7 @@
       "description": "Project the Batterie state of laden from now until the end of tomorrow, following the Time-of-Use windows that are currently on the inverter. Returns a list of time/soc points."
     },
     "get_activity": {
-      "name": "Get activity log",
+      "name": "Activiteitenlog ophalen",
       "description": "Return the log of modifications sent to the inverter, newest first, optionally filtered by window and result."
     },
     "run_charge_calibration": {
@@ -159,16 +469,219 @@
   "entity": {
     "number": {
       "fixed_price_kwh": {
-        "name": "Farbgrenze Preisdiagramm (€/kWh)"
+        "name": "Fester Vergleichstarif (€/kWh)"
       },
       "inverter_rated_kw": {
-        "name": "Wechselrichter-Nennleistung (kW @100%)"
+        "name": "Nennleistung Wechselrichter (kW @100%)"
       },
       "charge_control_cap_percent": {
-        "name": "Nutzbare Lade-/Entladeleistung (%)"
+        "name": "Nutzbare Wechselrichterleistung Laden/Entladen (%)"
       },
       "export_hours": {
-        "name": "Max. Rückeinspeisedauer bei voller Leistung (Std/Tag)"
+        "name": "Max. Exportdauer bei Vollleistung (Std/Tag)"
+      },
+      "export_min_spread": {
+        "name": "Mindest-Export-Spread"
+      },
+      "target_soc": {
+        "name": "Ziel-SOC (%)"
+      },
+      "battery_cost": {
+        "name": "Batteriekosten (€/kWh)"
+      },
+      "import_fee_per_kwh": {
+        "name": "Importaufschlag (€/kWh)"
+      },
+      "export_fee_per_kwh": {
+        "name": "Exportaufschlag (€/kWh)"
+      },
+      "sell_fee_per_kwh": {
+        "name": "Einspeisegebühr (€/kWh)"
+      },
+      "post_saldering_export_adjustment_per_kwh": {
+        "name": "Exportkorrektur nach Saldierung (€/kWh)"
+      },
+      "energy_tax_this_year_per_kwh": {
+        "name": "Energiesteuer dieses Jahr (€/kWh)"
+      },
+      "energy_tax_next_year_per_kwh": {
+        "name": "Energiesteuer nächstes Jahr (€/kWh)"
+      },
+      "vat_percent": {
+        "name": "MwSt. auf Energiesteuer (%)"
+      },
+      "network_monthly_eur": {
+        "name": "Netzkosten pro Monat (€)"
+      },
+      "supplier_monthly_eur": {
+        "name": "Anbieter-Fixkosten pro Monat (€)"
+      },
+      "import_fee_next_year_per_kwh": {
+        "name": "Importaufschlag nächstes Jahr (€/kWh)"
+      },
+      "export_fee_next_year_per_kwh": {
+        "name": "Exportaufschlag nächstes Jahr (€/kWh)"
+      },
+      "sell_fee_next_year_per_kwh": {
+        "name": "Einspeisegebühr nächstes Jahr (€/kWh)"
+      },
+      "network_monthly_next_year_eur": {
+        "name": "Netzkosten pro Monat nächstes Jahr (€)"
+      },
+      "supplier_monthly_next_year_eur": {
+        "name": "Anbieter-Fixkosten pro Monat nächstes Jahr (€)"
+      },
+      "systembeheer_per_day_eur": {
+        "name": "Systemverwaltungskosten pro Tag (€)"
+      },
+      "vaste_levering_per_month_eur": {
+        "name": "Feste Lieferkosten pro Monat (€)"
+      },
+      "vermindering_eb_per_day_eur": {
+        "name": "Energiesteuerermäßigung pro Tag (€)"
+      },
+      "rte": {
+        "name": "Batterie-Round-Trip-Effizienz (RTE)"
+      },
+      "charge_control_kw_per_percent": {
+        "name": "kW pro 1% Fensterleistung"
+      },
+      "grid_limit_kw": {
+        "name": "Netzanschlusslimit (kW)"
+      },
+      "inverter_count": {
+        "name": "Anzahl Wechselrichter"
+      },
+      "inverter_charge_kw": {
+        "name": "Max. Ladeleistung Wechselrichter (kW)"
+      },
+      "inverter_discharge_kw": {
+        "name": "Max. Entladeleistung Wechselrichter (kW)"
+      },
+      "battery_count": {
+        "name": "Anzahl Batterien"
+      },
+      "battery_capacity_kwh": {
+        "name": "Kapazität pro Batterie (kWh)"
+      },
+      "battery_charge_kw": {
+        "name": "Max. Ladeleistung pro Batterie (kW)"
+      },
+      "battery_discharge_kw": {
+        "name": "Max. Entladeleistung pro Batterie (kW)"
+      },
+      "battery_phases": {
+        "name": "Anzahl Phasen"
+      },
+      "profile_days": {
+        "name": "Profil-Historie Tage (0=unbegrenzt)"
+      },
+      "window_power": {
+        "name": "Leistung Fenster {n}"
+      }
+    },
+    "sensor": {
+      "activity_log": {
+        "name": "Aktivitätenprotokoll"
+      },
+      "min_cell_voltage": {
+        "name": "Niedrigste Zellspannung"
+      },
+      "plan": {
+        "name": "Plan"
+      },
+      "deviation": {
+        "name": "Abweichung"
+      },
+      "retries": {
+        "name": "Wiederholungen"
+      },
+      "profile": {
+        "name": "Verbrauchsprofil"
+      },
+      "trust": {
+        "name": "Prognosevertrauen"
+      },
+      "trust_source": {
+        "name": "Prognosevertrauen · {source}"
+      },
+      "prices": {
+        "name": "Strompreise"
+      },
+      "charge_control": {
+        "name": "Ladesteuerung"
+      },
+      "battery_discharge_meter": {
+        "name": "Batterieentladung (Monat)"
+      }
+    },
+    "switch": {
+      "eco_mode": {
+        "name": "ECO-Modus"
+      },
+      "auto_replan": {
+        "name": "Automatische Neuplanung"
+      },
+      "block_write": {
+        "name": "Schreiben zum Wechselrichter blockieren"
+      },
+      "charge_calibration_switch": {
+        "name": "Batterieleistungstest"
+      },
+      "grid_export": {
+        "name": "Netzexport erlauben"
+      },
+      "profile_enabled": {
+        "name": "Verbrauchsprofil verwenden"
+      }
+    },
+    "button": {
+      "charge_calibration_button": {
+        "name": "Batterieleistungstest ausführen"
+      },
+      "read": {
+        "name": "Vom Wechselrichter lesen"
+      },
+      "apply": {
+        "name": "Auf Wechselrichter anwenden"
+      },
+      "cheapest_hours": {
+        "name": "Günstigste Stunden"
+      },
+      "auto_eco": {
+        "name": "Auto ECO"
+      },
+      "manual_override": {
+        "name": "Manuelle Übersteuerung"
+      },
+      "remove_schedule": {
+        "name": "Zeitplan entfernen"
+      },
+      "manual_charge": {
+        "name": "Manuell laden"
+      },
+      "manual_discharge": {
+        "name": "Manuell entladen"
+      },
+      "copy_today_to_tomorrow": {
+        "name": "Heute nach morgen kopieren"
+      },
+      "copy_tomorrow_to_today": {
+        "name": "Morgen nach heute kopieren"
+      },
+      "unforce": {
+        "name": "Erzwungenen Modus aufheben"
+      }
+    },
+    "select": {
+      "battery_chemistry": {
+        "name": "Batteriechemie"
+      },
+      "battery_coupled": {
+        "name": "Batteriekopplung"
+      },
+      "price_source": {
+        "name": "Preisquelle"
       }
     }
   }

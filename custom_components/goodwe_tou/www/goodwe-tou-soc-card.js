@@ -10,12 +10,12 @@
  *   title: Batterij SOC                          # optional
  */
 
-const CARD_VERSION = "3.0.167";
+const CARD_VERSION = "3.1.0";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 
 const STYLES = `
   :host { display: block; }
-  ha-card { user-select: text; -webkit-user-select: text; padding: 14px 16px 12px; }
+  ha-card { background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); user-select: text; -webkit-user-select: text; padding: 14px 16px 12px; }
   .row { display: flex; align-items: center; gap: 10px; }
   .label { display: flex; align-items: center; gap: 8px; min-width: 104px; }
   .label ha-icon { color: var(--primary-color); --mdc-icon-size: 28px; }

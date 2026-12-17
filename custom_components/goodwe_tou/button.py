@@ -40,10 +40,11 @@ class TouReadButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "read",
-            coordinator._t("entity.read"),
+            None,
             "mdi:download",
             domain="button",
             object_id="read_from_inverter",
+            translation_key="read",
         )
 
     async def async_press(self) -> None:
@@ -57,10 +58,11 @@ class TouApplyButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "apply",
-            coordinator._t("entity.apply"),
+            None,
             "mdi:upload",
             domain="button",
             object_id="apply_to_inverter",
+            translation_key="apply",
         )
 
     async def async_press(self) -> None:
@@ -74,10 +76,11 @@ class TouCheapestHoursButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "cheapest_hours",
-            coordinator._t("entity.cheapest_hours"),
+            None,
             "mdi:cash-clock",
             domain="button",
             object_id="set_cheapest_hours",
+            translation_key="cheapest_hours",
         )
 
     async def async_press(self) -> None:
@@ -91,10 +94,11 @@ class TouAutoEcoButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "auto_eco",
-            coordinator._t("entity.auto_eco"),
+            None,
             "mdi:leaf-circle",
             domain="button",
             object_id="auto_eco_mode",
+            translation_key="auto_eco",
         )
 
     async def async_press(self) -> None:
@@ -108,10 +112,11 @@ class TouManualOverrideButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "manual_override",
-            coordinator._t("entity.manual_override"),
+            None,
             "mdi:hand-back-right",
             domain="button",
             object_id="manual_override",
+            translation_key="manual_override",
         )
 
     async def async_press(self) -> None:
@@ -125,10 +130,11 @@ class TouRemoveScheduleButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "remove_schedule",
-            coordinator._t("entity.remove_schedule"),
+            None,
             "mdi:calendar-remove",
             domain="button",
             object_id="remove_schedule",
+            translation_key="remove_schedule",
         )
 
     async def async_press(self) -> None:
@@ -142,10 +148,11 @@ class TouManualChargeButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "manual_charge",
-            coordinator._t("entity.manual_charge"),
+            None,
             "mdi:battery-arrow-up",
             domain="button",
             object_id="manual_charge",
+            translation_key="manual_charge",
         )
 
     async def async_press(self) -> None:
@@ -159,10 +166,11 @@ class TouManualDischargeButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "manual_discharge",
-            coordinator._t("entity.manual_discharge"),
+            None,
             "mdi:battery-arrow-down",
             domain="button",
             object_id="manual_discharge",
+            translation_key="manual_discharge",
         )
 
     async def async_press(self) -> None:
@@ -176,10 +184,11 @@ class TouChargeCalibrationButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "charge_calibration",
-            coordinator._t("entity.charge_calibration_button"),
+            None,
             "mdi:battery-sync",
             domain="button",
             object_id="charge_calibration",
+            translation_key="charge_calibration_button",
         )
 
     async def async_press(self) -> None:
@@ -191,10 +200,11 @@ class TouCopyTodayToTomorrowButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "copy_today_to_tomorrow",
-            coordinator._t("entity.copy_today_to_tomorrow"),
+            None,
             "mdi:content-copy",
             domain="button",
             object_id="copy_today_to_tomorrow",
+            translation_key="copy_today_to_tomorrow",
         )
 
     async def async_press(self) -> None:
@@ -207,10 +217,11 @@ class TouCopyTomorrowToTodayButton(GoodweTouEntity, ButtonEntity):
         super().__init__(
             coordinator,
             "copy_tomorrow_to_today",
-            coordinator._t("entity.copy_tomorrow_to_today"),
+            None,
             "mdi:content-paste",
             domain="button",
             object_id="copy_tomorrow_to_today",
+            translation_key="copy_tomorrow_to_today",
         )
 
     async def async_press(self) -> None:

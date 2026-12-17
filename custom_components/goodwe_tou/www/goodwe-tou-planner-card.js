@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "3.0.167";
+const CARD_VERSION = "3.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -138,7 +138,7 @@ const expandDays = (text) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { position: relative; padding: 16px; user-select: text; -webkit-user-select: text; }
+  ha-card { background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); position: relative; padding: 16px; user-select: text; -webkit-user-select: text; }
   button, input, select, textarea, .handle, .modebtn, .rw-indicator, .addbtn, .delbtn { user-select: none; -webkit-user-select: none; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
@@ -536,6 +536,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     if (!this._built) this._build();
     if (!this._built) return;
+    // embedded energy-cost cards (today/tomorrow)
+    const _ecCards = {};
+    for (const key of ["today", "tomorrow"]) { const ec = this.shadowRoot?.querySelector(`#ecost-${key}`); if (ec) _ecCards[key]=ec; }
+    if (!this._ecScale) this._ecScale = {};
+    for (const key of ["today", "tomorrow"]) {
+      const ec = _ecCards[key];
+      if (ec) {
+        if (!ec._cfgSet) { ec.setConfig({ day: key, sharedScale: this._ecScale, peerCards: _ecCards }); ec._cfgSet = true; }
+        ec.hass = hass;
+      }
+    }
 
     this._now = new Date();
     this._todayIdx = weekdayIndex(this._now);
@@ -758,13 +769,13 @@ class GoodweTouPlannerCard extends HTMLElement {
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
-            <div class="prices" id="prices-${key}">
-              <div class="yaxis" id="yaxis-${key}"></div>
-              <div class="plot" id="priceplot-${key}"></div>
-              <div class="yaxis right" id="yaxis-soc-${key}"></div>
-              <div class="tooltip" id="ptip-${key}"></div>
+            <div class="prices" id="prices-${key}" style="display:block">
+              <div class="yaxis" id="yaxis-${key}" style="display:none"></div>
+              <div class="plot" id="priceplot-${key}" style="grid-column:1/-1;height:auto;min-height:320px;overflow:visible;background:transparent"><goodwe-tou-energy-cost-card id="ecost-${key}"></goodwe-tou-energy-cost-card></div>
+              <div class="yaxis right" id="yaxis-soc-${key}" style="display:none"></div>
+              <div class="tooltip" id="ptip-${key}" style="display:none"></div>
             </div>
-            <div class="band" id="band-${key}"></div>
+            <div class="band" id="band-${key}" style="margin-top:260px"></div>
             <div class="bandcap" id="bandcap-${key}"></div>
             <div class="daycost" id="daycost-${key}"></div>
             <div class="addrow" style="display:none"></div>
@@ -2305,7 +2316,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           if (sm && sm !== "off" && sm !== "auto") { mode = sm; pct = 1; }
         }
         if (mode === "discharge" || ["charge","extra_charge","protective_charge"].includes(mode)) {
-          const houseKwh = Math.max(0, Number(loadArr[idx] || 0)) * 0.25;
+          const houseKwh = Math.max(0, Number(loadArr[idx] || 0)); // kWh per 15-min slot
           const net = mode === "discharge"
             ? (houseKwh - dischargeKw * pct * 0.25)
             : (houseKwh + chargeKw * pct * 0.25);
@@ -2329,7 +2340,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const y = futureCost - futureExport;
     // Expected house consumption (profile) for the day.
     let consumptionKwh = 0;
-    for (let i = 0; i < 96; i++) consumptionKwh += Math.max(0, Number(loadArr[i] || 0)) * 0.25;
+    for (let i = 0; i < 96; i++) consumptionKwh += Math.max(0, Number(loadArr[i] || 0)); // kWh per 15-min slot
     return { cost: x + y, used: x, expected: y, hasPrices: slots.length > 0, slots: slots.length, estimatedPrices, consumptionKwh };
     } catch (e) { console.error("dayCostSummary failed", e); return { cost: 0, used: 0, expected: 0, hasPrices: false, slots: 0, estimatedPrices: false, consumptionKwh: 0 }; }
   }
@@ -3022,6 +3033,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderPrices() {
+    // Replaced by embedded goodwe-tou-energy-cost-card (today/tomorrow).
+    return;
     const host = this._pricesEl;
     const plot = this._plotEl;
     const axis = this._axisEl;
@@ -3210,25 +3223,53 @@ class GoodweTouPlannerCard extends HTMLElement {
     );
     const fixedPriceRaw = Number(_planState?.attributes?.fixed_price);
     const colorThreshold = (Number.isFinite(fixedPriceRaw) && fixedPriceRaw > 0 ? fixedPriceRaw : 0.50); // EUR/kWh: below = blue/orange, above = orange/red
+    // Load profile (kW per 15 min) for cost-per-kWh visualization
+    const _prof = this._state(this._config.profile_entity || `sensor.${this._prefix}_verbruiksprofiel`);
+    const _loadArr = (Array.isArray(_prof?.attributes?.load) && _prof.attributes.load.length === 96) ? _prof.attributes.load.map(v=>Number(v)||0) : null;
+    const _pvArr = (() => {
+      if (pvRefIso && this._pvDayCache && Array.isArray(this._pvDayCache[pvRefIso]) && this._pvDayCache[pvRefIso].length===96) return this._pvDayCache[pvRefIso].map(v=>Number(v)||0);
+      const fc = this._pvForecastSlots(dayStart, isTomorrow ? 'tomorrow' : 'today');
+      return (fc && fc.length===96) ? fc.map(v=>Number(v)||0) : null;
+    })();
     for (const slot of visible) {
       const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
+      const qi = Math.floor(minutes / 15);
+      const loadKwh = _loadArr ? Math.max(0, _loadArr[qi] || 0) : null; // kWh per 15-min slot
+      const pvKwh = _pvArr ? Math.max(0, _pvArr[qi] || 0) : null;
+      const pvUsed = (loadKwh != null && pvKwh != null) ? Math.min(loadKwh, pvKwh) : 0;
+      const pvShare = (loadKwh && loadKwh > 0.0001) ? Math.min(1, pvUsed / loadKwh) : 0;
+      const gridKwh = (loadKwh != null) ? Math.max(0, loadKwh - pvUsed) : null;
       const bar = document.createElement("div");
       bar.className = "pbar";
       bar.style.left = `${(minutes / DAY_MINUTES) * 100}%`;
       bar.style.width = `${Math.max(0.2, (this._slot / DAY_MINUTES) * 100)}%`;
-      bar.style.height = `${Math.max(1, yPct(slot.price))}%`;
+      const h = Math.max(1, yPct(slot.price));
+      bar.style.height = `${h}%`;
+      let baseColor;
       if (grayTomorrow) {
         const t = Math.min(1, Math.max(0, (slot.price - axisLow) / Math.max(range, 0.01)));
-        bar.style.background = `hsl(0, 0%, ${58 - t * 22}%)`; // no real tomorrow prices yet
-        bar.style.opacity = "0.85";
+        baseColor = `hsl(0, 0%, ${58 - t * 22}%)`; bar.style.opacity = "0.85";
       } else if (slot.price < colorThreshold) {
         const t = Math.min(1, Math.max(0, (colorThreshold - slot.price) / Math.max(range, colorThreshold * 0.5, 0.01)));
-        bar.style.background = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`; // blue/orange (cheap)
+        baseColor = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`;
       } else {
         const t = Math.min(1, Math.max(0, (slot.price - colorThreshold) / Math.max(range, colorThreshold * 0.5, 0.01)));
-        bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
+        baseColor = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`;
       }
-      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${grayTomorrow ? ` (${this._t('estimated') || 'estimate'})` : ""}`;
+      bar.style.background = baseColor;
+      if (pvShare > 0.001) {
+        const solar = document.createElement('div');
+        solar.style.cssText = `position:absolute;left:0;right:0;top:0;height:${(pvShare*100).toFixed(1)}%;background:rgba(255,214,0,0.85);border-radius:2px 2px 0 0;`;
+        bar.style.position = 'absolute';
+        bar.appendChild(solar);
+      }
+      const cost = (loadKwh != null) ? (loadKwh * slot.price) : null;
+      const solarSaved = (loadKwh != null) ? (pvUsed * slot.price) : null;
+      const gridCost = (loadKwh != null) ? (gridKwh * slot.price) : null;
+      bar.title = `${hm(slot.t)} · ${slot.price.toFixed(3)}`
+        + (loadKwh != null ? ` | load ${loadKwh.toFixed(2)} kWh (€${cost.toFixed(2)})` : '')
+        + (pvShare > 0 ? ` | sun ${pvUsed.toFixed(2)} kWh saved €${solarSaved.toFixed(2)} | grid ${gridKwh.toFixed(2)} kWh €${gridCost.toFixed(2)}` : '')
+        + `${grayTomorrow ? ` (${this._t('estimated') || 'estimate'})` : ""}`;
       plot.appendChild(bar);
     }
 
@@ -3571,7 +3612,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         if (sm && sm !== "off" && sm !== "auto") { mode = sm; pct = 1; }
       }
       if (!mode) return base;
-      const houseKwh = Math.max(0, Number(loadArr[idx] || 0)) * 0.25;
+      const houseKwh = Math.max(0, Number(loadArr[idx] || 0)); // kWh per 15-min slot
       if (mode === "discharge") return houseKwh - dischargeKw * pct * 0.25;
       if (["charge", "extra_charge", "protective_charge"].includes(mode)) return houseKwh + chargeKw * pct * 0.25;
       return base;
@@ -3845,7 +3886,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           const m = s.t.getHours() * 60 + s.t.getMinutes();
           if (m < startMin || m >= stopMin) continue;
           const idx = Math.floor(m / 15);
-          const houseKwh = Math.max(0, Number(loadArr[idx] || 0)) * 0.25;
+          const houseKwh = Math.max(0, Number(loadArr[idx] || 0)); // kWh per 15-min slot
           const isPast = isToday && s.t < now;
           let net = 0;
           if (isPast) {

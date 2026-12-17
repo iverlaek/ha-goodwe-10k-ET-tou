@@ -44,10 +44,6 @@ views:
         charge_kw: 6
         discharge_kw: 6
 
-      - type: custom:goodwe-tou-card
-        title: Goodwe Time-Of-Use optimiser
-        soc_entity: sensor.goodwe_effective_soc
-        hours_back: 24
 
       # Battery state of charge over the last two days. A built-in card, so no
       # extra resources are needed.

@@ -36,7 +36,11 @@
         "menu_options": {
           "general": "Algemeen",
           "taxes": "Belastingen (zelfde voor alle leveranciers)",
-          "supplier": "Leverancier prijzen & kosten"
+          "supplier": "Leverancier prijzen & kosten",
+          "planning": "Planning & SOC",
+          "battery": "Batterij & omvormer",
+          "pv_profile": "PV, verbruik & profiel",
+          "prices": "Prijzen & kosten"
         }
       },
       "general": {
@@ -71,7 +75,7 @@
           "low_spread_buffer_threshold": "Drempel klein prijsverschil (€/kWh, 0 = uit bij gelijk aan minimum)",
           "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
           "export_limit": "Terugleverlimiet (W)",
-          "target_soc": "Doel-laadstatus (%)",
+          "target_soc": "Doel-SOC (%)",
           "min_soc": "Minimale laadstatus (%)",
           "pv_factor": "PV-kortingsfactor (0-1)",
           "rte": "Rendement batterij rondreis (0,1-1)",
@@ -88,7 +92,26 @@
           "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
-          "profile_temp_fallback": "Reserve buitentemperatuursensor"
+          "profile_temp_fallback": "Reserve buitentemperatuursensor",
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+        },
+        "data_description": {
+          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
+          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
+          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
+          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
+          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
+          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
+          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
+          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
+          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
+          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
         }
       },
       "taxes": {
@@ -126,6 +149,294 @@
           "supplier_monthly_next_year_eur": "Nieuwe leverancierskosten vast (€/maand, vanaf omschakeling)",
           "tariff_profile_file": "Tariefprofiel bestand (YAML)"
         }
+      },
+      "planning": {
+        "title": "Planning & SOC",
+        "description": "Stel planningsdoel, reserve, vensters en herberekening in.",
+        "data": {
+          "language": "Taal",
+          "scan_interval": "Poll-interval (seconden, 0 = uit)",
+          "soc_entity": "Entiteit batterij-laadstatus",
+          "pv_entity": "Entiteit resterende PV-verwachting",
+          "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
+          "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
+          "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
+          "inverter_count": "Aantal omvormers",
+          "inverter_charge_kw": "Max. laadvermogen per omvormer (kW)",
+          "inverter_discharge_kw": "Max. ontlaadvermogen per omvormer (kW)",
+          "battery_count": "Aantal batterijen",
+          "battery_capacity_kwh": "Capaciteit per batterij (kWh)",
+          "battery_charge_kw": "Max. laadvermogen per batterij (kW)",
+          "battery_discharge_kw": "Max. ontlaadvermogen per batterij (kW)",
+          "battery_chemistry": "Batterijchemie",
+          "battery_coupled": "Batterijkoppeling",
+          "battery_phases": "Aantal fasen",
+          "capacity_kwh": "Batterijcapaciteit (kWh, legacy)",
+          "power_kw": "Laad-/ontlaadvermogen (kW, legacy)",
+          "charge_kw": "Max. laadvermogen (kW, legacy)",
+          "discharge_kw": "Max. ontlaadvermogen (kW, legacy)",
+          "standby_kw": "Standby-verbruik van het huis (kW)",
+          "export_hours": "Max. terugleverduur op vol vermogen (uur)",
+          "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
+          "low_spread_buffer_enabled": "Batterij vol houden op dagen met weinig prijsverschil (buffer bij netuitval)",
+          "low_spread_buffer_threshold": "Drempel klein prijsverschil (€/kWh, 0 = uit bij gelijk aan minimum)",
+          "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
+          "export_limit": "Terugleverlimiet (W)",
+          "target_soc": "Doel-SOC (%)",
+          "min_soc": "Minimale laadstatus (%)",
+          "pv_factor": "PV-kortingsfactor (0-1)",
+          "rte": "Rendement batterij rondreis (0,1-1)",
+          "charge_windows": "Aantal laadvensters (0-4)",
+          "discharge_windows": "Aantal ontlaadvensters (0-4)",
+          "window_power": "Vermogen van geplande vensters (%)",
+          "manual_window": "Venster voor de knoppen handmatig laden/ontladen (1-4)",
+          "recheck_minutes": "Herberekeningsinterval (minuten)",
+          "log_size": "Grootte activiteitenlogboek (regels)",
+          "min_cell_voltage": "Stopdrempel lage celspanning (mV, 0 = uit)",
+          "profile_enabled": "Gebruik het gemeten verbruiksprofiel (kW per kwartier)",
+          "profile_days": "Profielvenster (dagen)",
+          "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
+          "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
+          "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
+          "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
+          "profile_temp_fallback": "Reserve buitentemperatuursensor",
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+        },
+        "data_description": {
+          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
+          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
+          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
+          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
+          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
+          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
+          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
+          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
+          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
+          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+        }
+      },
+      "battery": {
+        "title": "Batterij & omvormer",
+        "description": "Capaciteit, vermogen en efficiëntie van batterij/omvormer.",
+        "data": {
+          "language": "Taal",
+          "scan_interval": "Poll-interval (seconden, 0 = uit)",
+          "soc_entity": "Entiteit batterij-laadstatus",
+          "pv_entity": "Entiteit resterende PV-verwachting",
+          "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
+          "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
+          "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
+          "inverter_count": "Aantal omvormers",
+          "inverter_charge_kw": "Max. laadvermogen per omvormer (kW)",
+          "inverter_discharge_kw": "Max. ontlaadvermogen per omvormer (kW)",
+          "battery_count": "Aantal batterijen",
+          "battery_capacity_kwh": "Capaciteit per batterij (kWh)",
+          "battery_charge_kw": "Max. laadvermogen per batterij (kW)",
+          "battery_discharge_kw": "Max. ontlaadvermogen per batterij (kW)",
+          "battery_chemistry": "Batterijchemie",
+          "battery_coupled": "Batterijkoppeling",
+          "battery_phases": "Aantal fasen",
+          "capacity_kwh": "Batterijcapaciteit (kWh, legacy)",
+          "power_kw": "Laad-/ontlaadvermogen (kW, legacy)",
+          "charge_kw": "Max. laadvermogen (kW, legacy)",
+          "discharge_kw": "Max. ontlaadvermogen (kW, legacy)",
+          "standby_kw": "Standby-verbruik van het huis (kW)",
+          "export_hours": "Max. terugleverduur op vol vermogen (uur)",
+          "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
+          "low_spread_buffer_enabled": "Batterij vol houden op dagen met weinig prijsverschil (buffer bij netuitval)",
+          "low_spread_buffer_threshold": "Drempel klein prijsverschil (€/kWh, 0 = uit bij gelijk aan minimum)",
+          "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
+          "export_limit": "Terugleverlimiet (W)",
+          "target_soc": "Doel-SOC (%)",
+          "min_soc": "Minimale laadstatus (%)",
+          "pv_factor": "PV-kortingsfactor (0-1)",
+          "rte": "Rendement batterij rondreis (0,1-1)",
+          "charge_windows": "Aantal laadvensters (0-4)",
+          "discharge_windows": "Aantal ontlaadvensters (0-4)",
+          "window_power": "Vermogen van geplande vensters (%)",
+          "manual_window": "Venster voor de knoppen handmatig laden/ontladen (1-4)",
+          "recheck_minutes": "Herberekeningsinterval (minuten)",
+          "log_size": "Grootte activiteitenlogboek (regels)",
+          "min_cell_voltage": "Stopdrempel lage celspanning (mV, 0 = uit)",
+          "profile_enabled": "Gebruik het gemeten verbruiksprofiel (kW per kwartier)",
+          "profile_days": "Profielvenster (dagen)",
+          "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
+          "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
+          "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
+          "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
+          "profile_temp_fallback": "Reserve buitentemperatuursensor",
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+        },
+        "data_description": {
+          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
+          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
+          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
+          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
+          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
+          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
+          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
+          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
+          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
+          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+        }
+      },
+      "pv_profile": {
+        "title": "PV, verbruik & profiel",
+        "description": "Entiteiten en verbruiksprofiel-instellingen voor voorspelling.",
+        "data": {
+          "language": "Taal",
+          "scan_interval": "Poll-interval (seconden, 0 = uit)",
+          "soc_entity": "Entiteit batterij-laadstatus",
+          "pv_entity": "Entiteit resterende PV-verwachting",
+          "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
+          "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
+          "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
+          "inverter_count": "Aantal omvormers",
+          "inverter_charge_kw": "Max. laadvermogen per omvormer (kW)",
+          "inverter_discharge_kw": "Max. ontlaadvermogen per omvormer (kW)",
+          "battery_count": "Aantal batterijen",
+          "battery_capacity_kwh": "Capaciteit per batterij (kWh)",
+          "battery_charge_kw": "Max. laadvermogen per batterij (kW)",
+          "battery_discharge_kw": "Max. ontlaadvermogen per batterij (kW)",
+          "battery_chemistry": "Batterijchemie",
+          "battery_coupled": "Batterijkoppeling",
+          "battery_phases": "Aantal fasen",
+          "capacity_kwh": "Batterijcapaciteit (kWh, legacy)",
+          "power_kw": "Laad-/ontlaadvermogen (kW, legacy)",
+          "charge_kw": "Max. laadvermogen (kW, legacy)",
+          "discharge_kw": "Max. ontlaadvermogen (kW, legacy)",
+          "standby_kw": "Standby-verbruik van het huis (kW)",
+          "export_hours": "Max. terugleverduur op vol vermogen (uur)",
+          "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
+          "low_spread_buffer_enabled": "Batterij vol houden op dagen met weinig prijsverschil (buffer bij netuitval)",
+          "low_spread_buffer_threshold": "Drempel klein prijsverschil (€/kWh, 0 = uit bij gelijk aan minimum)",
+          "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
+          "export_limit": "Terugleverlimiet (W)",
+          "target_soc": "Doel-SOC (%)",
+          "min_soc": "Minimale laadstatus (%)",
+          "pv_factor": "PV-kortingsfactor (0-1)",
+          "rte": "Rendement batterij rondreis (0,1-1)",
+          "charge_windows": "Aantal laadvensters (0-4)",
+          "discharge_windows": "Aantal ontlaadvensters (0-4)",
+          "window_power": "Vermogen van geplande vensters (%)",
+          "manual_window": "Venster voor de knoppen handmatig laden/ontladen (1-4)",
+          "recheck_minutes": "Herberekeningsinterval (minuten)",
+          "log_size": "Grootte activiteitenlogboek (regels)",
+          "min_cell_voltage": "Stopdrempel lage celspanning (mV, 0 = uit)",
+          "profile_enabled": "Gebruik het gemeten verbruiksprofiel (kW per kwartier)",
+          "profile_days": "Profielvenster (dagen)",
+          "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
+          "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
+          "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
+          "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
+          "profile_temp_fallback": "Reserve buitentemperatuursensor",
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+        },
+        "data_description": {
+          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
+          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
+          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
+          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
+          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
+          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
+          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
+          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
+          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
+          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+        }
+      },
+      "prices": {
+        "title": "Prijzen & kosten",
+        "description": "Prijsdrempels, vast vergelijkingstarief en batterij/export-kosten.",
+        "data": {
+          "language": "Taal",
+          "scan_interval": "Poll-interval (seconden, 0 = uit)",
+          "soc_entity": "Entiteit batterij-laadstatus",
+          "pv_entity": "Entiteit resterende PV-verwachting",
+          "pv_power_entity": "PV-vermogenssensor (fout in de PV-prognose)",
+          "load_entity": "Sensor huisverbruik (werkelijk gebruik)",
+          "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
+          "weather_entity": "Weerentiteit (buitentemperatuur, luchtvochtigheid, wind)",
+          "inverter_count": "Aantal omvormers",
+          "inverter_charge_kw": "Max. laadvermogen per omvormer (kW)",
+          "inverter_discharge_kw": "Max. ontlaadvermogen per omvormer (kW)",
+          "battery_count": "Aantal batterijen",
+          "battery_capacity_kwh": "Capaciteit per batterij (kWh)",
+          "battery_charge_kw": "Max. laadvermogen per batterij (kW)",
+          "battery_discharge_kw": "Max. ontlaadvermogen per batterij (kW)",
+          "battery_chemistry": "Batterijchemie",
+          "battery_coupled": "Batterijkoppeling",
+          "battery_phases": "Aantal fasen",
+          "capacity_kwh": "Batterijcapaciteit (kWh, legacy)",
+          "power_kw": "Laad-/ontlaadvermogen (kW, legacy)",
+          "charge_kw": "Max. laadvermogen (kW, legacy)",
+          "discharge_kw": "Max. ontlaadvermogen (kW, legacy)",
+          "standby_kw": "Standby-verbruik van het huis (kW)",
+          "export_hours": "Max. terugleverduur op vol vermogen (uur)",
+          "export_min_spread": "Minimale teruglever-spread boven de inkoopprijs (€/kWh)",
+          "low_spread_buffer_enabled": "Batterij vol houden op dagen met weinig prijsverschil (buffer bij netuitval)",
+          "low_spread_buffer_threshold": "Drempel klein prijsverschil (€/kWh, 0 = uit bij gelijk aan minimum)",
+          "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
+          "export_limit": "Terugleverlimiet (W)",
+          "target_soc": "Doel-SOC (%)",
+          "min_soc": "Minimale laadstatus (%)",
+          "pv_factor": "PV-kortingsfactor (0-1)",
+          "rte": "Rendement batterij rondreis (0,1-1)",
+          "charge_windows": "Aantal laadvensters (0-4)",
+          "discharge_windows": "Aantal ontlaadvensters (0-4)",
+          "window_power": "Vermogen van geplande vensters (%)",
+          "manual_window": "Venster voor de knoppen handmatig laden/ontladen (1-4)",
+          "recheck_minutes": "Herberekeningsinterval (minuten)",
+          "log_size": "Grootte activiteitenlogboek (regels)",
+          "min_cell_voltage": "Stopdrempel lage celspanning (mV, 0 = uit)",
+          "profile_enabled": "Gebruik het gemeten verbruiksprofiel (kW per kwartier)",
+          "profile_days": "Profielvenster (dagen)",
+          "profile_load_entity": "Huisverbruiksensor (verbruiksprofiel)",
+          "profile_grid_entity": "Netvermogensensor (inkoop-/verkoopprofiel)",
+          "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
+          "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
+          "profile_temp_fallback": "Reserve buitentemperatuursensor",
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+        },
+        "data_description": {
+          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
+          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
+          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
+          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
+          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
+          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
+          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
+          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
+          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
+          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+        }
       }
     }
   },
@@ -158,16 +469,210 @@
   "entity": {
     "number": {
       "fixed_price_kwh": {
-        "name": "Kleurgrens prijsgrafiek (€/kWh)"
+        "name": "Vast vergelijkingstarief (€/kWh)"
       },
       "inverter_rated_kw": {
-        "name": "Omvormer nominaal vermogen (kW @100%)"
+        "name": "Omvormer vermogen (kW, 100%)"
       },
       "charge_control_cap_percent": {
-        "name": "Bruikbaar vermogen laden/ontladen (%)"
+        "name": "Bruikbaar omvormervermogen laden/ontladen (%)"
       },
       "export_hours": {
         "name": "Max. terugleverduur op vol vermogen (uur/dag)"
+      },
+      "export_min_spread": {
+        "name": "Minimale export-spread"
+      },
+      "target_soc": {
+        "name": "Doel-SOC (%)"
+      },
+      "battery_cost": {
+        "name": "Batterijkosten (€/kWh)"
+      },
+      "import_fee_per_kwh": {
+        "name": "Inkoopopslag import (€/kWh)"
+      },
+      "export_fee_per_kwh": {
+        "name": "Exportopslag (€/kWh)"
+      },
+      "sell_fee_per_kwh": {
+        "name": "Terugleverfee (€/kWh)"
+      },
+      "post_saldering_export_adjustment_per_kwh": {
+        "name": "Exportcorrectie na saldering (€/kWh)"
+      },
+      "energy_tax_this_year_per_kwh": {
+        "name": "Energiebelasting huidig jaar (€/kWh)"
+      },
+      "energy_tax_next_year_per_kwh": {
+        "name": "Energiebelasting volgend jaar (€/kWh)"
+      },
+      "vat_percent": {
+        "name": "BTW op energiebelasting (%)"
+      },
+      "network_monthly_eur": {
+        "name": "Netwerkkosten per maand (€)"
+      },
+      "supplier_monthly_eur": {
+        "name": "Leverancierskosten per maand (€)"
+      },
+      "import_fee_next_year_per_kwh": {
+        "name": "Inkoopopslag import volgend jaar (€/kWh)"
+      },
+      "export_fee_next_year_per_kwh": {
+        "name": "Exportopslag volgend jaar (€/kWh)"
+      },
+      "sell_fee_next_year_per_kwh": {
+        "name": "Terugleverfee volgend jaar (€/kWh)"
+      },
+      "network_monthly_next_year_eur": {
+        "name": "Netwerkkosten per maand volgend jaar (€)"
+      },
+      "supplier_monthly_next_year_eur": {
+        "name": "Leverancierskosten per maand volgend jaar (€)"
+      },
+      "systembeheer_per_day_eur": {
+        "name": "Systeembeheerkosten per dag (€)"
+      },
+      "vaste_levering_per_month_eur": {
+        "name": "Vaste leveringskosten per maand (€)"
+      },
+      "vermindering_eb_per_day_eur": {
+        "name": "Vermindering energiebelasting per dag (€)"
+      },
+      "rte": {
+        "name": "Batterijrendement (RTE)"
+      },
+      "charge_control_kw_per_percent": {
+        "name": "kW per 1% venstervermogen"
+      },
+      "grid_limit_kw": {
+        "name": "Aansluitlimiet net (kW)"
+      },
+      "inverter_count": {
+        "name": "Aantal omvormers"
+      },
+      "inverter_charge_kw": {
+        "name": "Max. laadvermogen omvormer (kW)"
+      },
+      "inverter_discharge_kw": {
+        "name": "Max. ontlaadvermogen omvormer (kW)"
+      },
+      "battery_count": {
+        "name": "Aantal batterijen"
+      },
+      "battery_capacity_kwh": {
+        "name": "Capaciteit per batterij (kWh)"
+      },
+      "battery_charge_kw": {
+        "name": "Max. laadvermogen per batterij (kW)"
+      },
+      "battery_discharge_kw": {
+        "name": "Max. ontlaadvermogen per batterij (kW)"
+      },
+      "battery_phases": {
+        "name": "Aantal fasen"
+      },
+      "profile_days": {
+        "name": "Dagen historie profielen (0=onbeperkt)"
+      },
+      "window_power": {
+        "name": "Venster {n} vermogen"
+      }
+    },
+    "sensor": {
+      "activity_log": {
+        "name": "Activiteitenlogboek"
+      },
+      "min_cell_voltage": {
+        "name": "Laagste celspanning"
+      },
+      "plan": {
+        "name": "Plan"
+      },
+      "deviation": {
+        "name": "Afwijking"
+      },
+      "retries": {
+        "name": "Herpogingen"
+      },
+      "profile": {
+        "name": "Verbruiksprofiel"
+      },
+      "trust": {
+        "name": "Betrouwbaarheid"
+      },
+      "prices": {
+        "name": "Stroomprijzen"
+      },
+      "charge_control": {
+        "name": "Laadregeling"
+      },
+      "trust_source": {
+        "name": "Betrouwbaarheid · {source}"
+      },
+      "battery_discharge_meter": {
+        "name": "Batterij-ontlading (maand)"
+      }
+    },
+    "switch": {
+      "eco_mode": {
+        "name": "ECO-modus"
+      },
+      "auto_replan": {
+        "name": "Auto-herberekening"
+      },
+      "block_write": {
+        "name": "Schrijven naar omvormer blokkeren"
+      },
+      "charge_calibration_switch": {
+        "name": "Batterijvermogen testen"
+      }
+    },
+    "button": {
+      "charge_calibration_button": {
+        "name": "Batterijvermogen test uitvoeren"
+      },
+      "read": {
+        "name": "Lezen van omvormer"
+      },
+      "apply": {
+        "name": "Toepassen op omvormer"
+      },
+      "cheapest_hours": {
+        "name": "Optimale prijzen berekenen"
+      },
+      "auto_eco": {
+        "name": "Auto/ECO-modus"
+      },
+      "manual_override": {
+        "name": "Handmatige override"
+      },
+      "remove_schedule": {
+        "name": "Verwijder schema (handmatig)"
+      },
+      "manual_charge": {
+        "name": "Handmatig laden"
+      },
+      "manual_discharge": {
+        "name": "Handmatig ontladen"
+      },
+      "copy_today_to_tomorrow": {
+        "name": "Kopieer vandaag naar morgen"
+      },
+      "copy_tomorrow_to_today": {
+        "name": "Kopieer morgen naar vandaag"
+      }
+    },
+    "select": {
+      "battery_chemistry": {
+        "name": "Batterijchemie"
+      },
+      "battery_coupled": {
+        "name": "Batterijkoppeling"
+      },
+      "price_source": {
+        "name": "Prijsbron"
       }
     }
   }

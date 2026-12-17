@@ -81,10 +81,11 @@ class TouActivitySensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "activity_log",
-            coordinator._t("entity.activity_log"),
+            None,
             "mdi:history",
             domain="sensor",
             object_id="activity_log",
+            translation_key="activity_log",
         )
 
     @property
@@ -123,10 +124,11 @@ class TouCellVoltageSensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "min_cell_voltage",
-            coordinator._t("entity.min_cell_voltage"),
+            None,
             "mdi:battery-heart",
             domain="sensor",
             object_id="laagste_celspanning",
+            translation_key="min_cell_voltage",
         )
 
     @property
@@ -163,10 +165,11 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "plan",
-            coordinator._t("entity.plan"),
+            None,
             "mdi:calendar-clock",
             domain="sensor",
             object_id="plan",
+            translation_key="plan",
         )
 
     @property
@@ -221,10 +224,11 @@ class TouChargeControlSensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "charge_control",
-            coordinator._t("entity.charge_control"),
+            None,
             "mdi:battery-arrow-up-down",
             domain="sensor",
             object_id="charge_control",
+            translation_key="charge_control",
         )
 
     @property
@@ -256,10 +260,11 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "profile",
-            coordinator._t("entity.profile"),
+            None,
             "mdi:chart-bell-curve-cumulative",
             domain="sensor",
             object_id="verbruiksprofiel",
+            translation_key="profile",
         )
 
     @property
@@ -311,15 +316,17 @@ class TouTrustSensor(GoodweTouEntity, SensorEntity):
     ) -> None:
         self._source = source
         suffix = "" if source is None else f"_{source}"
-        name = coordinator._t("entity.trust")
         super().__init__(
             coordinator,
             f"trust{suffix}",
-            name if source is None else f"{name} \u00b7 {source}",
+            None,
             "mdi:target",
             domain="sensor",
             object_id=f"vertrouwen{suffix}",
+            translation_key="trust" if source is None else "trust_source",
         )
+        if source is not None:
+            self._attr_translation_placeholders = {"source": source}
 
     @property
     def native_value(self) -> float | None:
@@ -358,10 +365,11 @@ class TouRetrySensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "retries",
-            coordinator._t("entity.retries"),
+            None,
             "mdi:backup-restore",
             domain="sensor",
             object_id="herpogingen",
+            translation_key="retries",
         )
 
     @property
@@ -406,7 +414,8 @@ class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
     ) -> None:
         super().__init__(prices)
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_tibber_prices"
-        self._attr_name = coordinator._t("entity.prices")
+        self._attr_has_entity_name = True
+        self._attr_translation_key = "prices"
         # Pin the entity id so translating the name never moves it.
         self.entity_id = f"sensor.{DEVICE_SLUG}_stroomprijzen"
         self._attr_device_info = DeviceInfo(
@@ -450,10 +459,11 @@ class TouBatteryDischargeMeterSensor(GoodweTouEntity, SensorEntity):
         super().__init__(
             coordinator,
             "battery_discharge_meter",
-            "Battery discharge (month)",
+            None,
             "mdi:battery-arrow-down-outline",
             domain="sensor",
             object_id="battery_discharge_meter",
+            translation_key="battery_discharge_meter",
         )
         self._attrs: dict[str, Any] = {}
 
