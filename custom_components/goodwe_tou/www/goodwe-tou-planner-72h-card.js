@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.2.4";
+const CARD_VERSION = "4.2.5";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2389,7 +2389,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   async _loadProfile(kind) {
     const def = kind === 'taxes' ? 'nl_2026.yaml' : 'tibber.yaml';
-    const name = window.prompt(`Load ${kind} profile (YAML filename in /config/www/goodwe_tou_tariffs/${kind}/):`, def);
+    const name = window.prompt(`Load ${kind} profile (YAML filename in /config/goodwe_tou_tariffs/${kind}/):`, def);
     if (!name) return;
     const service = kind === 'taxes' ? 'load_tax_profile' : 'load_supplier_profile';
     try {

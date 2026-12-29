@@ -671,7 +671,7 @@ get_invoice:
 
 load_supplier_profile:
   name: Load supplier profile
-  description: Load supplier/price-fee settings from a YAML file in /config/www/goodwe_tou_tariffs/supplier/.
+  description: Load supplier/price-fee settings from a YAML file in /config/goodwe_tou_tariffs/supplier/.
   fields:
     profile:
       name: Profile
@@ -682,7 +682,7 @@ load_supplier_profile:
 
 load_tax_profile:
   name: Load tax profile
-  description: Load tax settings from a YAML file in /config/www/goodwe_tou_tariffs/taxes/.
+  description: Load tax settings from a YAML file in /config/goodwe_tou_tariffs/taxes/.
   fields:
     profile:
       name: Profile

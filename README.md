@@ -25,11 +25,12 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.2.4)
+## Current status (v4.2.5)
 
-- Release: `v4.2.4` (manifest/tag aligned).
+- Release: `v4.2.5` (manifest/tag aligned).
 - Added aggressive `$$` planner mode, integration-owned monthly P1 CSV files in `/config/goodwe_tou`, and refreshed UI/translations.
-- Configure forms now show descriptive help with a suggested value below every field. The Jeroen.nl token can be entered directly in a masked field; the legacy `/config/.jeroen_token` path is still accepted as a fallback.
+- Configure forms now show descriptive help with a suggested value below every field.
+- Tariff profile YAML files are loaded from private `/config/goodwe_tou_tariffs/` (the legacy `/config/www/goodwe_tou_tariffs/` path remains a fallback). The Jeroen.nl token can be entered directly in a masked field; the legacy `/config/.jeroen_token` path is still accepted as a fallback.
 - Planner: temperature-matched load prediction, manual/permanent calculation mode, 100% charge target, battery budget with standby charge windows, tomorrow-price fallback and automatic recalculation, and PV forecast with actual GoodWe history for current/past slots.
 - Price sources: ENTSO-e/price entity, Tibber, EnerPrice and Jeroen.nl API; with Jeroen the planner shows a 6-day forecast horizon with planning-only charge hints (not written to the inverter).
 - PV accounting: PV first offsets house load, excess PV charges the battery before export, and costs/savings use import/export prices accordingly.

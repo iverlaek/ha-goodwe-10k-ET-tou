@@ -1199,7 +1199,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
             name += '.yaml'
         # search locations
         candidates = []
-        for base in [Path(hass.config.path('www/goodwe_tou_tariffs')), Path(hass.config.path('goodwe_tou_tariffs'))]:
+        for base in [Path(hass.config.path('goodwe_tou_tariffs')), Path(hass.config.path('www/goodwe_tou_tariffs'))]:
             candidates.append(base / kind / name)
             candidates.append(base / name)
         path = next((p for p in candidates if p.is_file()), None)

@@ -12,7 +12,7 @@ Heuristic scan. Includes likely UI-facing hardcoded strings; excludes obvious te
 | custom_components/goodwe_tou/__init__.py | 466 | mixed/unknown | tou status |
 | custom_components/goodwe_tou/__init__.py | 500 | mixed/unknown | planning using day ahead |
 | custom_components/goodwe_tou/__init__.py | 536 | mixed/unknown | GoodWe TOU |
-| custom_components/goodwe_tou/__init__.py | 1097 | en | Profile not found: {name} (looked in config/www/goodwe_tou_tariffs/{kind}/) |
+| custom_components/goodwe_tou/__init__.py | 1097 | en | Profile not found: {name} (looked in config/goodwe_tou_tariffs/{kind}/) |
 | custom_components/goodwe_tou/__init__.py | 1100 | mixed/unknown | Profile YAML must be a mapping |
 | custom_components/goodwe_tou/__init__.py | 1132 | en | No applicable keys found in {path.name} |
 | custom_components/goodwe_tou/button.py | 1 | en | Button entities: read from, apply to, and optimise the inverter. |
