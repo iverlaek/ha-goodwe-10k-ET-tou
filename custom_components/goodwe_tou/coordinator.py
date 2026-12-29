@@ -427,8 +427,9 @@ class _JeroenRateLimited(Exception):
 class JeroenPriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetch the Jeroen.nl dynamic prices for the price card and planner.
 
-    The API key is read from a local file (default ``/config/.jeroen_token``)
-    so it never has to be duplicated into the config entry or the dashboard.
+    The API token is entered directly in the masked options field. For backward
+    compatibility a value that points to an existing local token file (for
+    example ``/config/.jeroen_token``) is still read from that file.
     Day-ahead prices are static once published, so today/tomorrow are only
     requested when missing and the result is cached across restarts. Prices for
     the rest of the week come from Jeroen.nl's public forecast page, which needs
@@ -528,13 +529,20 @@ class JeroenPriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         raw = str(self.api_key_file or "").strip()
         if not raw:
             return None
+        # The option normally contains the API token itself. Accept an existing
+        # file path as a legacy fallback so installs configured before the field
+        # changed keep working without re-entering the secret.
         path = Path(raw).expanduser()
         if not path.is_absolute():
             path = Path(self.hass.config.config_dir) / path
         try:
-            return path.read_text(encoding="utf-8").strip() or None
+            if path.is_file():
+                text = path.read_text(encoding="utf-8").strip()
+                if text:
+                    return text
         except OSError:
-            return None
+            pass
+        return raw
 
     async def _fetch_period(
         self, session: Any, key: str, period: str
@@ -625,10 +633,7 @@ class JeroenPriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         key = await self.hass.async_add_executor_job(self._read_api_key)
         if not key:
-            _LOGGER.debug(
-                "Jeroen.nl API key file is missing or empty: %s",
-                self.api_key_file,
-            )
+            _LOGGER.debug("Jeroen.nl API token is missing or empty")
             errors.append("missing_key")
             periods = []
 

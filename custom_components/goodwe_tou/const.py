@@ -173,7 +173,7 @@ PRICE_SOURCES: Final = (
     PRICE_SOURCE_ENERPRICE,
     PRICE_SOURCE_JEROEN,
 )
-#: Jeroen.nl API key file and endpoints.
+#: Jeroen.nl API token option (legacy file path still accepted) and endpoints.
 DEFAULT_JEROEN_API_KEY_FILE: Final = "/config/.jeroen_token"
 JEROEN_API_URL: Final = "https://jeroen.nl/api/dynamische-energieprijzen/v2/"
 JEROEN_FORECAST_URL: Final = (

@@ -20,7 +20,11 @@
           "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
           "inverter_rated_kw": "Nennleistung Wechselrichter (kW)",
           "price_source": "Preisquelle für den Planer (ENTSO-e/Preis-Entität, Tibber, Jeroen.nl API oder EnerPrice)",
-          "jeroen_api_key_file": "Jeroen.nl API-Schlüsseldatei (Standard /config/.jeroen_token)"
+          "jeroen_api_key_file": "Jeroen.nl API-Schlüssel (Token)"
+        },
+        "data_description": {
+          "jeroen_api_key_file": "Jeroen.nl API-Token, direkt in dieses maskierte Feld eingetragen. Auf ha20.112 wurde das Token bisher aus /config/.jeroen_token gelesen; dieser alte Pfad wird weiterhin als Rückfall akzeptiert, damit bestehende Installationen funktionieren. Nur leer lassen, wenn Jeroen.nl nicht genutzt wird.",
+          "price_source": "Quelle, die der Planer für Viertelstundenpreise nutzt: entsoe/Preis-Entität, Tibber, Jeroen.nl API oder EnerPrice. Mit Jeroen.nl kann der Planer den vollen Prognosehorizont nutzen; nur Fenster für heute/morgen werden geschrieben. Vorgeschlagener Wert auf ha20.112: jeroen (Jeroen.nl API)."
         }
       }
     },
@@ -43,7 +47,9 @@
           "battery": "Batterie & Wechselrichter",
           "pv_profile": "PV, Verbrauch & Profil",
           "prices": "Preise & Kosten"
-        }
+        },
+        "data": {},
+        "data_description": {}
       },
       "general": {
         "title": "Allgemein",
@@ -98,22 +104,55 @@
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
         },
         "data_description": {
-          "target_soc": "Ziel-SOC (%)",
-          "min_soc": "Minimale SOC-Reserve (%)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
-          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "target_soc": "Planungsziel für den Batterie-SOC in Prozent. Der Planer darf bis zu diesem Wert laden; unabhängig von der Mindestreserve des Wechselrichters. Vorgeschlagener Wert auf ha20.112: 80 %.",
+          "min_soc": "Mindest-SOC-Reserve in Prozent, die der Planer freihalten muss. Unterhalb dieses Werts wird die Batterie geschützt und nicht weiter entladen; höher bedeutet mehr Sicherheitsreserve, aber weniger nutzbare Energie. Vorgeschlagener Wert auf ha20.112: 0 %.",
+          "fixed_price_kwh": "Fester Vergleichstarif in €/kWh all-in. Nur für Vergleichsdiagramme/-karten gegenüber dynamischen Preisen, nicht für die echte TOU-Optimierung. Vorgeschlagener Wert auf ha20.112: 0,50 €/kWh.",
+          "high_price_threshold": "Preisschwelle in €/kWh, ab der Zeitfenster von der Planungslogik als teuer behandelt werden. Niedrigere Werte stufen mehr Zeitfenster als teuer ein. Vorgeschlagener Wert auf ha20.112: 0,30 €/kWh.",
           "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
-          "rte": "Round-Trip-Effizienz (0-1)",
-          "pv_factor": "PV-Gutschriftfaktor (0-1)",
-          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
-          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
-          "export_limit": "Exportlimit (W, 0 = kein Limit)",
-          "charge_windows": "Max. Ladefenster",
-          "discharge_windows": "Max. Entladefenster",
-          "window_power": "Fensterleistung (%)",
-          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "rte": "Round-Trip-Wirkungsgrad der Batterie als Bruchteil zwischen 0 und 1. Er modelliert Energieverluste beim Laden/Entladen im Kostenvergleich; 0,95 bedeutet 95 % Wirkungsgrad. Vorgeschlagener Wert auf ha20.112: 0,95.",
+          "pv_factor": "Korrekturfaktor für die PV-Prognose zwischen 0 und 2. Niedrigere Werte machen die Solarerwartung vorsichtiger; 0,5 zählt die Hälfte der Prognose als Abzug. Vorgeschlagener Wert auf ha20.112: 0,5.",
+          "export_hours": "Maximale Stunden pro Tag, in denen die Batterie mit voller Leistung einspeisen darf. Der Planer begrenzt den täglichen Batterie-Export mit diesem Budget; 0 deaktiviert die Grenze. Vorgeschlagener Wert auf ha20.112: 1 Stunde.",
+          "export_min_spread": "Mindest-Preisabstand in €/kWh über dem um Batteriekosten erhöhten Einkaufspreis, bevor Batterie-Export/Entladen erlaubt ist. 0 bedeutet jeder profitable Export zählt. Vorgeschlagener Wert auf ha20.112: 0,00 €/kWh.",
+          "export_limit": "Netzeinspeisegrenze des Wechselrichters in Watt; 0 bedeutet hier keine Grenze konfiguriert. Wird genutzt, um die Einspeisung zu begrenzen und den Netzanschluss nicht zu überschreiten. Vorgeschlagener Wert auf ha20.112: 19000 W.",
+          "charge_windows": "Maximale Anzahl an Ladefenstern, die der Planer erzeugen darf. Mehr Fenster erlauben mehrere getrennte günstige Zeiträume, belegen aber die vier Fensterplätze des Wechselrichters. Vorgeschlagener Wert auf ha20.112: 2.",
+          "discharge_windows": "Maximale Anzahl an Entlade-/Einspeisefenstern, die der Planer erzeugen darf. Höhere Werte erlauben getrennte teure Spitzen, lassen aber weniger Fensterplätze zum Laden übrig. Vorgeschlagener Wert auf ha20.112: 2.",
+          "window_power": "Leistungsprozent, das in geplante Lade-/Entladefenster geschrieben wird. 100 % nutzt die volle eingestellte Leistung; niedrigere Werte schonen Wechselrichter/Batterie und können den Plan glätten. Vorgeschlagener Wert auf ha20.112: 100 %.",
+          "recheck_minutes": "Intervall in Minuten für die Neuberechnung von Preisen, Prognose und Plan. Ein kleineres Intervall reagiert schneller auf Preisänderungen, benötigt aber mehr CPU und Wechselrichterabfragen; 15 Minuten passt zu den Viertelstundenpreisen. Vorgeschlagener Wert auf ha20.112: 15 Minuten.",
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
-          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "language": "Sprache für Integrationsentitäten, Planungsbegründungen, Aktivitätsprotokoll und Texte der mitgelieferten Karten. Folgt standardmäßig dem Home-Assistant-Benutzerprofil. Vorgeschlagener Wert auf ha20.112: nl (Niederländisch).",
+          "scan_interval": "Abfrageintervall zum Auslesen des Wechselrichters in Sekunden; 0 deaktiviert die Abfrage. Ein kürzeres Intervall aktualisiert Leistung und SOC schneller, belastet aber den Dongle stärker. Vorgeschlagener Wert auf ha20.112: 60 Sekunden.",
+          "soc_entity": "Batterie-SOC-Sensor für Planer und Karten. Er muss Prozent liefern und in dieser Home-Assistant-Instanz existieren; eine abgeleitete Hilfsentität wie sensor.goodwe_effective_soc wird nicht automatisch erstellt. Vorgeschlagener Wert auf ha20.112: sensor.goodwe_effective_soc.",
+          "pv_entity": "Sensor mit der verbleibenden PV-Produktionsprognose für heute in kWh. Wird als Abzug vom künftigen Netzbezug genutzt; über den Selektor einen vorhandenen Sensor dieser Instanz wählen. Vorgeschlagener Wert auf ha20.112: sensor.energy_production_today_remaining.",
+          "pv_power_entity": "Aktueller PV-Leistungssensor in W oder kW zur Verfolgung von Prognosefehlern und Historienvergleich. Den Sensor wählen, der die aktuelle Solarproduktion dieser Instanz meldet. Vorgeschlagener Wert auf ha20.112: sensor.pv_power.",
+          "load_entity": "Sensor für den tatsächlichen Hausverbrauch in W oder kW für Vergleich und Kostenberechnung. Er muss die reale Hauslast dieser Instanz anzeigen. Vorgeschlagener Wert auf ha20.112: sensor.house_consumption.",
+          "p1_power_entity": "P1-Zähler-Wirkleistungssensor in W für Netzimport/-export (positiv oder negativ je nach Zähler). Wird für Netzrichtung und Bilanz genutzt. Vorgeschlagener Wert auf ha20.112: sensor.p1_meter_power.",
+          "weather_entity": "Wetterentität für Außentemperatur, Luftfeuchtigkeit und Wind für temperaturangepasste Verbrauchsprofile und PV-Kontext. Eine Wetterentität wählen, die in dieser Instanz existiert. Vorgeschlagener Wert auf ha20.112: weather.forecast_home.",
+          "inverter_count": "Anzahl paralleler Wechselrichter, die Lade-/Entladeleistung beisteuern. Der Planer multipliziert die Grenzwerte pro Wechselrichter mit dieser Anzahl. Vorgeschlagener Wert auf ha20.112: 1.",
+          "inverter_charge_kw": "Maximale Ladeleistung pro Wechselrichter in kW. Die effektive Ladeleistung des Planers ist das Minimum aus Wechselrichter- und Batteriegrenzen, Leistungsobergrenze und Netzgrenze. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "inverter_discharge_kw": "Maximale Entladeleistung pro Wechselrichter in kW. Die effektive Entladeleistung des Planers wird durch Wechselrichter- und Batteriegrenzen, Leistungsobergrenze und Netzgrenze begrenzt. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "battery_count": "Anzahl der Batteriemodule oder -stränge. Batteriekapazität und Batterieleistung nutzen diese Anzahl, sofern die Kopplung es erlaubt. Vorgeschlagener Wert auf ha20.112: 3.",
+          "battery_capacity_kwh": "Nutzbare Kapazität pro Batteriemodul in kWh. Die Gesamtkapazität des Planers ist Batterieanzahl x dieser Wert, sofern das alte Gesamtkapazitätsfeld dies nicht überschreibt. Vorgeschlagener Wert auf ha20.112: 10 kWh.",
+          "battery_charge_kw": "Maximale Ladeleistung pro Batteriemodul in kW. Der Planer begrenzt die Ladeleistung auf diesen Wert, angepasst an die Batteriekopplung. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "battery_discharge_kw": "Maximale Entladeleistung pro Batteriemodul in kW. Der Planer begrenzt die Entladeleistung auf diesen Wert, angepasst an die Batteriekopplung. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "battery_chemistry": "Batteriechemie für die Schutzlogik. LFP aktiviert den Niedrigzell-Schutz bei fast leerer Batterie; die anderen Chemien werden zur Konsistenz gespeichert. Vorgeschlagener Wert auf ha20.112: lfp (LFP).",
+          "battery_coupled": "Wie die Batterien verbunden sind. \"shared\" bedeutet an einem Anschluss gekoppelt und begrenzt die kombinierte Batterieleistung auf einen Strang; \"separate\" erlaubt jeder Batterie/Phase eigenen Beitrag. Vorgeschlagener Wert auf ha20.112: shared.",
+          "battery_phases": "Anzahl der elektrischen Phasen der Batterieanlage. Drei Phasen ist der übliche niederländische Drehstromanschluss. Vorgeschlagener Wert auf ha20.112: 3.",
+          "capacity_kwh": "Alte Gesamtbatteriekapazität in kWh. Wird noch von SOC-Prognose, Ausblick und Planattributen genutzt; daher mit Batterieanzahl x Kapazität pro Batterie konsistent halten. Vorgeschlagener Wert auf ha20.112: 30 kWh.",
+          "power_kw": "Alte kombinierte Lade-/Entladeleistung in kW. Wird nur als Rückfall genutzt, wenn die detaillierten Wechselrichter-Leistungsfelder nicht konfiguriert sind; mit den detaillierten Grenzen konsistent halten. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "charge_kw": "Alte maximale Ladeleistung in kW für Planattribute und ältere Karten. Der aktuelle Planer nutzt zuerst die detaillierten Wechselrichter-/Batteriegrenzen; damit konsistent halten. Vorgeschlagener Wert auf ha20.112: 6 kW.",
+          "discharge_kw": "Alte maximale Entladeleistung in kW für Planattribute und ältere Karten. Der aktuelle Planer nutzt zuerst die detaillierten Wechselrichter-/Batteriegrenzen; damit konsistent halten. Vorgeschlagener Wert auf ha20.112: 6 kW.",
+          "standby_kw": "Haus-Standby-Verbrauch in kW als Rückfall-Hauslast für SOC-Prognose und Planer, wenn kein gemessenes Profil verfügbar ist. Vorgeschlagener Wert auf ha20.112: 1,2 kW.",
+          "manual_window": "Welches nummerierte Time-of-Use-Fenster (1-8) die manuellen Lade-/Entladeknöpfe verwenden. Fenster 1 ist der erste Wechselrichterplatz; die Knöpfe ändern nur dieses Fenster.",
+          "log_size": "Maximale Anzahl an Aktivitätsprotokolleinträgen im Aktivitätssensor und Verlauf. Größere Werte behalten mehr Historie, vergrößern aber die Sensorattribute. Vorgeschlagener Wert auf ha20.112: 1000 Einträge.",
+          "min_cell_voltage": "Schwellwert für niedrige Zellspannung in Volt (das Formular nutzt 2,5-3,6 V; 3,0 V entspricht 3000 mV). Fällt eine Zelle darunter, schützt der Planer die Batterie und vermeidet Entladen. Vorgeschlagener Wert auf ha20.112: 3,0 V (3000 mV).",
+          "profile_enabled": "Gemessenes Viertelstunden-Verbrauchsprofil (kW pro Viertelstunde) statt flacher Standby-Last verwenden. Dadurch folgt die Lade-/Entladebemessung dem echten Tagesrhythmus. Vorgeschlagener Wert auf ha20.112: ein (true).",
+          "profile_days": "Anzahl Tage Recorder-Historie zum Aufbau des Verbrauchsprofils; 0 bedeutet das Standardfenster der Integration. Größere Fenster sind glatter, passen sich aber langsamer an. Vorgeschlagener Wert auf ha20.112: 0 Tage (Standardfenster).",
+          "profile_load_entity": "Hausverbrauchssensor speziell für den Aufbau des gemessenen Lastprofils. Kann derselbe Sensor wie die allgemeine Verbrauchsentität sein; muss in dieser Instanz existieren. Vorgeschlagener Wert auf ha20.112: sensor.house_consumption.",
+          "profile_grid_entity": "Netzleistungssensor für den Import-/Exportteil des gemessenen Profils. Einen vorhandenen Leistungssensor dieser Instanz wählen; das Vorzeichen kann mit profile_grid_invert umgekehrt werden. Vorgeschlagener Wert auf ha20.112: sensor.meter_active_power_total.",
+          "profile_grid_invert": "Vorzeichen der Netzleistung bei der Profilberechnung umkehren. Einschalten, wenn der Netzsensor positive Werte für Import meldet; ausschalten für Zähler, die beim Import negativ melden. Vorgeschlagener Wert auf ha20.112: aus (false).",
+          "profile_temp_entity": "Außentemperatursensor zur Gruppierung der Verbrauchshistorie nach Temperatur. Er muss in dieser Instanz existieren und Recorder-Historie für die beste Zuordnung haben. Vorgeschlagener Wert auf ha20.112: sensor.bresser_7in1_33868_temperature.",
+          "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert auf ha20.112: weather.forecast_home."
         }
       },
       "taxes": {
@@ -128,6 +167,17 @@
           "post_saldering_export_adjustment_per_kwh": "Exportkorrektur nach Saldierung (€/kWh, ohne Export-Entität)",
           "vermindering_eb_per_day_eur": "Energiesteuerermäßigung (€/Tag, ohne MwSt., meist negativ)",
           "zonneplan_method": "Zonneplan-Methode 2027 (doppelte Energiesteuer bei Batterie-Netz-Roundtrip korrigieren)"
+        },
+        "data_description": {
+          "energy_tax_this_year_per_kwh": "Energiesteuer für das aktuelle Jahr in €/kWh auf Netzimport. Zusammen mit MwSt. und Einkaufsaufschlag für den All-in-Einkaufspreis genutzt. Vorgeschlagener Wert auf ha20.112: 0,0916 €/kWh.",
+          "energy_tax_next_year_per_kwh": "Energiesteuer ab dem Umschaltdatum in €/kWh auf Netzimport. Wird automatisch für Monate/Zeitfenster ab dem Umschaltdatum genutzt. Vorgeschlagener Wert auf ha20.112: 0,0916 €/kWh.",
+          "vat_percent": "MwSt.-Prozentsatz auf Energiesteuer und gelieferte Preise. Wird in Rechnungsberechnungen und in der Export-MwSt.-Korrektur 2027 des aggressiven $$-Modus genutzt. Vorgeschlagener Wert auf ha20.112: 21 %.",
+          "net_exporter": "Als Netto-Einspeiser markieren, wenn der Jahresexport den Import übersteigt. Nach den Regeln 2026 deaktiviert dies die Energiesteuer- und MwSt.-Erstattung auf den eingespeisten Überschuss. Vorgeschlagener Wert auf ha20.112: aus (false).",
+          "zonneplan_method": "Zonneplan-Methode 2027 für die Korrektur doppelter Energiesteuer bei Batterie-Netz-Roundtrips aktivieren. Dies beeinflusst die Modellierung von Export-/Import- und Post-Saldierungspreisen. Vorgeschlagener Wert auf ha20.112: ein (true).",
+          "saldering_end_date": "Altes Enddatum der Saldierung im Format JJJJ-MM-TT. Für Abwärtskompatibilität behalten; wird genutzt, wenn pricing_switchover_date leer ist. Vorgeschlagener Wert auf ha20.112: 2027-01-01.",
+          "pricing_switchover_date": "Datum im Format JJJJ-MM-TT, ab dem Preise, Gebühren und Steuern des Folgejahres gelten. Wird für Rechnungen, Steuerlogik und die Export-MwSt.-Korrektur des aggressiven Modus genutzt. Vorgeschlagener Wert auf ha20.112: 2027-01-01.",
+          "post_saldering_export_adjustment_per_kwh": "Zusätzliche Exportpreiskorrektur in €/kWh nach der Saldierungsumschaltung, wenn keine Exportpreis-Entität konfiguriert ist. Positiv erhöht den Exportwert; negativ senkt ihn. Vorgeschlagener Wert auf ha20.112: 0,00 €/kWh.",
+          "vermindering_eb_per_day_eur": "Tägliche Energiesteuerermäßigung in €/Tag ohne MwSt., meist negativ als Gutschrift. Wird in Fixkosten- und Rechnungsberechnungen genutzt. Vorgeschlagener Wert auf ha20.112: -1,4242 €/Tag."
         }
       },
       "supplier": {
@@ -150,7 +200,27 @@
           "network_monthly_next_year_eur": "Neue Netzkosten fix (€/Monat, ab Umschaltung)",
           "supplier_monthly_next_year_eur": "Neuer fixer Anbieterbetrag (€/Monat, ab Umschaltung)",
           "tariff_profile_file": "Tarifprofil-Datei (YAML)",
-          "jeroen_api_key_file": "Jeroen.nl API-Schlüsseldatei (Standard /config/.jeroen_token)"
+          "jeroen_api_key_file": "Jeroen.nl API-Schlüssel (Token)"
+        },
+        "data_description": {
+          "supplier_name": "Anzeigename des Energieanbieters für Preisattribute und Rechnungen. Er ruft selbst keine Preise ab; dafür price_source nutzen. Vorgeschlagener Wert auf ha20.112: Tibber.",
+          "price_source": "Quelle, die der Planer für Viertelstundenpreise nutzt: entsoe/Preis-Entität, Tibber, Jeroen.nl API oder EnerPrice. Mit Jeroen.nl kann der Planer den vollen Prognosehorizont nutzen; nur Fenster für heute/morgen werden geschrieben. Vorgeschlagener Wert auf ha20.112: jeroen (Jeroen.nl API).",
+          "jeroen_api_key_file": "Jeroen.nl API-Token, direkt in dieses maskierte Feld eingetragen. Auf ha20.112 wurde das Token bisher aus /config/.jeroen_token gelesen; dieser alte Pfad wird weiterhin als Rückfall akzeptiert, damit bestehende Installationen funktionieren. Nur leer lassen, wenn Jeroen.nl nicht genutzt wird.",
+          "price_entity": "Sensor mit der Viertelstunden-Preisprognose für Nicht-Jeroen/Tibber-Preisquellen (ENTSO-e/Nordpool- oder EnerPrice-Stil). Die Preisquelle muss auf die passende Entität/entsoe/enerprice-Option gesetzt sein. Vorgeschlagener Wert auf ha20.112: sensor.average_electricity_price.",
+          "export_price_entity": "Optionaler Sensor mit getrennten Viertelstunden-Exportpreisen. Leer lassen, wenn der Planer den Exportwert aus Einkaufspreis und konfigurierten Gebühren/Steuern ableiten soll. Vorgeschlagener Wert auf ha20.112: leer (nicht konfiguriert).",
+          "import_fee_per_kwh": "Einkaufsaufschlag in €/kWh auf den Großhandelspreis. Wird in All-in-Preisberechnungen und Rechnungen genutzt. Vorgeschlagener Wert auf ha20.112: 0,0205 €/kWh.",
+          "export_fee_per_kwh": "Einspeiseaufschlag in €/kWh auf den Exportpreis. Wird bei der Berechnung des Einspeisewerts genutzt; 0 bedeutet kein zusätzlicher Aufschlag. Vorgeschlagener Wert auf ha20.112: 0,00 €/kWh.",
+          "sell_fee_per_kwh": "Verkaufsgebühr in €/kWh, die vom Exportpreis abgezogen wird. Sie modelliert Anbietergebühren pro eingespeister kWh; 0 bedeutet kein Abzug zusätzlich zum Exportaufschlag. Vorgeschlagener Wert auf ha20.112: 0,0205 €/kWh.",
+          "network_monthly_eur": "Feste Netzkosten pro Monat in € für Berichte und Vergleich. Sie werden nicht für die Optimierung pro Zeitfenster genutzt. Vorgeschlagener Wert auf ha20.112: 39,66 €/Monat.",
+          "supplier_monthly_eur": "Feste Anbieterkosten pro Monat in € für Berichte und Vergleich. Sie werden nicht für die Optimierung pro Zeitfenster genutzt. Vorgeschlagener Wert auf ha20.112: 6,99 €/Monat.",
+          "systembeheer_per_day_eur": "Systemverwaltungskosten pro Tag ohne MwSt. in € für Fixkosten in Rechnungen. Vorgeschlagener Wert auf ha20.112: 1,0772 €/Tag.",
+          "vaste_levering_per_month_eur": "Feste Lieferkosten pro Monat ohne MwSt. in € für Rechnungsberechnungen. Vorgeschlagener Wert auf ha20.112: 4,95 €/Monat.",
+          "import_fee_next_year_per_kwh": "Einkaufsaufschlag in €/kWh ab dem Umschaltdatum. Wird automatisch für spätere Monate/Rechnungen nach der Umschaltung genutzt. Vorgeschlagener Wert auf ha20.112: 0,0205 €/kWh.",
+          "export_fee_next_year_per_kwh": "Einspeiseaufschlag in €/kWh ab dem Umschaltdatum. Vorgeschlagener Wert auf ha20.112: 0,00 €/kWh.",
+          "sell_fee_next_year_per_kwh": "Verkaufsgebühr in €/kWh ab dem Umschaltdatum. Vorgeschlagener Wert auf ha20.112: 0,0205 €/kWh.",
+          "network_monthly_next_year_eur": "Feste Netzkosten pro Monat in € ab dem Umschaltdatum. Vorgeschlagener Wert auf ha20.112: 45,85 €/Monat.",
+          "supplier_monthly_next_year_eur": "Feste Anbieterkosten pro Monat in € ab dem Umschaltdatum. Vorgeschlagener Wert auf ha20.112: 6,99 €/Monat.",
+          "tariff_profile_file": "Pfad oder Name einer optionalen YAML-Tarifprofildatei. Leer lassen, wenn Anbietergebühren/Steuern manuell in diesem Formular eingetragen sind. Vorgeschlagener Wert auf ha20.112: leer."
         }
       },
       "planning": {
@@ -204,11 +274,12 @@
           "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "end_time_inclusive_fix": "Endzeit inklusiv (Kompatibilität)"
         },
         "data_description": {
-          "target_soc": "Ziel-SOC (%)",
-          "min_soc": "Minimale SOC-Reserve (%)",
+          "target_soc": "Planungsziel für den Batterie-SOC in Prozent. Der Planer darf bis zu diesem Wert laden; unabhängig von der Mindestreserve des Wechselrichters. Vorgeschlagener Wert auf ha20.112: 80 %.",
+          "min_soc": "Mindest-SOC-Reserve in Prozent, die der Planer freihalten muss. Unterhalb dieses Werts wird die Batterie geschützt und nicht weiter entladen; höher bedeutet mehr Sicherheitsreserve, aber weniger nutzbare Energie. Vorgeschlagener Wert auf ha20.112: 0 %.",
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
           "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
           "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
@@ -217,12 +288,14 @@
           "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
           "export_min_spread": "Mindest-Export-Spread (€/kWh)",
           "export_limit": "Exportlimit (W, 0 = kein Limit)",
-          "charge_windows": "Max. Ladefenster",
-          "discharge_windows": "Max. Entladefenster",
-          "window_power": "Fensterleistung (%)",
-          "recheck_minutes": "Neuprüfintervall (Minuten)",
+          "charge_windows": "Maximale Anzahl an Ladefenstern, die der Planer erzeugen darf. Mehr Fenster erlauben mehrere getrennte günstige Zeiträume, belegen aber die vier Fensterplätze des Wechselrichters. Vorgeschlagener Wert auf ha20.112: 2.",
+          "discharge_windows": "Maximale Anzahl an Entlade-/Einspeisefenstern, die der Planer erzeugen darf. Höhere Werte erlauben getrennte teure Spitzen, lassen aber weniger Fensterplätze zum Laden übrig. Vorgeschlagener Wert auf ha20.112: 2.",
+          "window_power": "Leistungsprozent, das in geplante Lade-/Entladefenster geschrieben wird. 100 % nutzt die volle eingestellte Leistung; niedrigere Werte schonen Wechselrichter/Batterie und können den Plan glätten. Vorgeschlagener Wert auf ha20.112: 100 %.",
+          "recheck_minutes": "Intervall in Minuten für die Neuberechnung von Preisen, Prognose und Plan. Ein kleineres Intervall reagiert schneller auf Preisänderungen, benötigt aber mehr CPU und Wechselrichterabfragen; 15 Minuten passt zu den Viertelstundenpreisen. Vorgeschlagener Wert auf ha20.112: 15 Minuten.",
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
-          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "manual_window": "Welches nummerierte Time-of-Use-Fenster (1-8) die manuellen Lade-/Entladeknöpfe verwenden. Fenster 1 ist der erste Wechselrichterplatz; die Knöpfe ändern nur dieses Fenster.",
+          "end_time_inclusive_fix": "Fenster-Endzeiten als inklusiv für Kompatibilität mit historischem Verhalten behandeln. Einschalten, außer strikte Endzeitbehandlung ist nötig. Vorgeschlagener Wert auf ha20.112: ein (true)."
         }
       },
       "battery": {
@@ -276,7 +349,9 @@
           "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "inverter_rated_kw": "Wechselrichter-Nennleistung (kW bei 100 %)",
+          "charge_control_cap_percent": "Nutzbare Lade-/Entladeleistung (%)"
         },
         "data_description": {
           "target_soc": "Ziel-SOC (%)",
@@ -284,7 +359,7 @@
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
           "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
           "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
-          "rte": "Round-Trip-Effizienz (0-1)",
+          "rte": "Round-Trip-Wirkungsgrad der Batterie als Bruchteil zwischen 0 und 1. Er modelliert Energieverluste beim Laden/Entladen im Kostenvergleich; 0,95 bedeutet 95 % Wirkungsgrad. Vorgeschlagener Wert auf ha20.112: 0,95.",
           "pv_factor": "PV-Gutschriftfaktor (0-1)",
           "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
           "export_min_spread": "Mindest-Export-Spread (€/kWh)",
@@ -294,7 +369,25 @@
           "window_power": "Fensterleistung (%)",
           "recheck_minutes": "Neuprüfintervall (Minuten)",
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
-          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "inverter_count": "Anzahl paralleler Wechselrichter, die Lade-/Entladeleistung beisteuern. Der Planer multipliziert die Grenzwerte pro Wechselrichter mit dieser Anzahl. Vorgeschlagener Wert auf ha20.112: 1.",
+          "inverter_rated_kw": "Nenn-AC-Leistung eines Wechselrichters in kW bei 100 %. Zusammen mit der nutzbaren Leistungsobergrenze bestimmt sie die Wechselrichtergrenzen. Vorgeschlagener Wert auf ha20.112: 10 kW.",
+          "charge_control_cap_percent": "Nutzbarer Anteil der Wechselrichter-Nennleistung in Prozent für Laden/Entladen. Beispiel: 10 kW x 70 % = 7 kW nutzbare Leistung. Vorgeschlagener Wert auf ha20.112: 70 %.",
+          "inverter_charge_kw": "Maximale Ladeleistung pro Wechselrichter in kW. Die effektive Ladeleistung des Planers ist das Minimum aus Wechselrichter- und Batteriegrenzen, Leistungsobergrenze und Netzgrenze. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "inverter_discharge_kw": "Maximale Entladeleistung pro Wechselrichter in kW. Die effektive Entladeleistung des Planers wird durch Wechselrichter- und Batteriegrenzen, Leistungsobergrenze und Netzgrenze begrenzt. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "battery_count": "Anzahl der Batteriemodule oder -stränge. Batteriekapazität und Batterieleistung nutzen diese Anzahl, sofern die Kopplung es erlaubt. Vorgeschlagener Wert auf ha20.112: 3.",
+          "battery_capacity_kwh": "Nutzbare Kapazität pro Batteriemodul in kWh. Die Gesamtkapazität des Planers ist Batterieanzahl x dieser Wert, sofern das alte Gesamtkapazitätsfeld dies nicht überschreibt. Vorgeschlagener Wert auf ha20.112: 10 kWh.",
+          "battery_charge_kw": "Maximale Ladeleistung pro Batteriemodul in kW. Der Planer begrenzt die Ladeleistung auf diesen Wert, angepasst an die Batteriekopplung. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "battery_discharge_kw": "Maximale Entladeleistung pro Batteriemodul in kW. Der Planer begrenzt die Entladeleistung auf diesen Wert, angepasst an die Batteriekopplung. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "battery_chemistry": "Batteriechemie für die Schutzlogik. LFP aktiviert den Niedrigzell-Schutz bei fast leerer Batterie; die anderen Chemien werden zur Konsistenz gespeichert. Vorgeschlagener Wert auf ha20.112: lfp (LFP).",
+          "battery_coupled": "Wie die Batterien verbunden sind. \"shared\" bedeutet an einem Anschluss gekoppelt und begrenzt die kombinierte Batterieleistung auf einen Strang; \"separate\" erlaubt jeder Batterie/Phase eigenen Beitrag. Vorgeschlagener Wert auf ha20.112: shared.",
+          "battery_phases": "Anzahl der elektrischen Phasen der Batterieanlage. Drei Phasen ist der übliche niederländische Drehstromanschluss. Vorgeschlagener Wert auf ha20.112: 3.",
+          "capacity_kwh": "Alte Gesamtbatteriekapazität in kWh. Wird noch von SOC-Prognose, Ausblick und Planattributen genutzt; daher mit Batterieanzahl x Kapazität pro Batterie konsistent halten. Vorgeschlagener Wert auf ha20.112: 30 kWh.",
+          "power_kw": "Alte kombinierte Lade-/Entladeleistung in kW. Wird nur als Rückfall genutzt, wenn die detaillierten Wechselrichter-Leistungsfelder nicht konfiguriert sind; mit den detaillierten Grenzen konsistent halten. Vorgeschlagener Wert auf ha20.112: 7 kW.",
+          "charge_kw": "Alte maximale Ladeleistung in kW für Planattribute und ältere Karten. Der aktuelle Planer nutzt zuerst die detaillierten Wechselrichter-/Batteriegrenzen; damit konsistent halten. Vorgeschlagener Wert auf ha20.112: 6 kW.",
+          "discharge_kw": "Alte maximale Entladeleistung in kW für Planattribute und ältere Karten. Der aktuelle Planer nutzt zuerst die detaillierten Wechselrichter-/Batteriegrenzen; damit konsistent halten. Vorgeschlagener Wert auf ha20.112: 6 kW.",
+          "standby_kw": "Haus-Standby-Verbrauch in kW als Rückfall-Hauslast für SOC-Prognose und Planer, wenn kein gemessenes Profil verfügbar ist. Vorgeschlagener Wert auf ha20.112: 1,2 kW.",
+          "min_cell_voltage": "Schwellwert für niedrige Zellspannung in Volt (das Formular nutzt 2,5-3,6 V; 3,0 V entspricht 3000 mV). Fällt eine Zelle darunter, schützt der Planer die Batterie und vermeidet Entladen. Vorgeschlagener Wert auf ha20.112: 3,0 V (3000 mV)."
         }
       },
       "pv_profile": {
@@ -357,7 +450,7 @@
           "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
           "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
           "rte": "Round-Trip-Effizienz (0-1)",
-          "pv_factor": "PV-Gutschriftfaktor (0-1)",
+          "pv_factor": "Korrekturfaktor für die PV-Prognose zwischen 0 und 2. Niedrigere Werte machen die Solarerwartung vorsichtiger; 0,5 zählt die Hälfte der Prognose als Abzug. Vorgeschlagener Wert auf ha20.112: 0,5.",
           "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
           "export_min_spread": "Mindest-Export-Spread (€/kWh)",
           "export_limit": "Exportlimit (W, 0 = kein Limit)",
@@ -366,7 +459,23 @@
           "window_power": "Fensterleistung (%)",
           "recheck_minutes": "Neuprüfintervall (Minuten)",
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
-          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "language": "Sprache für Integrationsentitäten, Planungsbegründungen, Aktivitätsprotokoll und Texte der mitgelieferten Karten. Folgt standardmäßig dem Home-Assistant-Benutzerprofil. Vorgeschlagener Wert auf ha20.112: nl (Niederländisch).",
+          "scan_interval": "Abfrageintervall zum Auslesen des Wechselrichters in Sekunden; 0 deaktiviert die Abfrage. Ein kürzeres Intervall aktualisiert Leistung und SOC schneller, belastet aber den Dongle stärker. Vorgeschlagener Wert auf ha20.112: 60 Sekunden.",
+          "soc_entity": "Batterie-SOC-Sensor für Planer und Karten. Er muss Prozent liefern und in dieser Home-Assistant-Instanz existieren; eine abgeleitete Hilfsentität wie sensor.goodwe_effective_soc wird nicht automatisch erstellt. Vorgeschlagener Wert auf ha20.112: sensor.goodwe_effective_soc.",
+          "pv_entity": "Sensor mit der verbleibenden PV-Produktionsprognose für heute in kWh. Wird als Abzug vom künftigen Netzbezug genutzt; über den Selektor einen vorhandenen Sensor dieser Instanz wählen. Vorgeschlagener Wert auf ha20.112: sensor.energy_production_today_remaining.",
+          "pv_power_entity": "Aktueller PV-Leistungssensor in W oder kW zur Verfolgung von Prognosefehlern und Historienvergleich. Den Sensor wählen, der die aktuelle Solarproduktion dieser Instanz meldet. Vorgeschlagener Wert auf ha20.112: sensor.pv_power.",
+          "load_entity": "Sensor für den tatsächlichen Hausverbrauch in W oder kW für Vergleich und Kostenberechnung. Er muss die reale Hauslast dieser Instanz anzeigen. Vorgeschlagener Wert auf ha20.112: sensor.house_consumption.",
+          "p1_power_entity": "P1-Zähler-Wirkleistungssensor in W für Netzimport/-export (positiv oder negativ je nach Zähler). Wird für Netzrichtung und Bilanz genutzt. Vorgeschlagener Wert auf ha20.112: sensor.p1_meter_power.",
+          "weather_entity": "Wetterentität für Außentemperatur, Luftfeuchtigkeit und Wind für temperaturangepasste Verbrauchsprofile und PV-Kontext. Eine Wetterentität wählen, die in dieser Instanz existiert. Vorgeschlagener Wert auf ha20.112: weather.forecast_home.",
+          "log_size": "Maximale Anzahl an Aktivitätsprotokolleinträgen im Aktivitätssensor und Verlauf. Größere Werte behalten mehr Historie, vergrößern aber die Sensorattribute. Vorgeschlagener Wert auf ha20.112: 1000 Einträge.",
+          "profile_enabled": "Gemessenes Viertelstunden-Verbrauchsprofil (kW pro Viertelstunde) statt flacher Standby-Last verwenden. Dadurch folgt die Lade-/Entladebemessung dem echten Tagesrhythmus. Vorgeschlagener Wert auf ha20.112: ein (true).",
+          "profile_days": "Anzahl Tage Recorder-Historie zum Aufbau des Verbrauchsprofils; 0 bedeutet das Standardfenster der Integration. Größere Fenster sind glatter, passen sich aber langsamer an. Vorgeschlagener Wert auf ha20.112: 0 Tage (Standardfenster).",
+          "profile_load_entity": "Hausverbrauchssensor speziell für den Aufbau des gemessenen Lastprofils. Kann derselbe Sensor wie die allgemeine Verbrauchsentität sein; muss in dieser Instanz existieren. Vorgeschlagener Wert auf ha20.112: sensor.house_consumption.",
+          "profile_grid_entity": "Netzleistungssensor für den Import-/Exportteil des gemessenen Profils. Einen vorhandenen Leistungssensor dieser Instanz wählen; das Vorzeichen kann mit profile_grid_invert umgekehrt werden. Vorgeschlagener Wert auf ha20.112: sensor.meter_active_power_total.",
+          "profile_grid_invert": "Vorzeichen der Netzleistung bei der Profilberechnung umkehren. Einschalten, wenn der Netzsensor positive Werte für Import meldet; ausschalten für Zähler, die beim Import negativ melden. Vorgeschlagener Wert auf ha20.112: aus (false).",
+          "profile_temp_entity": "Außentemperatursensor zur Gruppierung der Verbrauchshistorie nach Temperatur. Er muss in dieser Instanz existieren und Recorder-Historie für die beste Zuordnung haben. Vorgeschlagener Wert auf ha20.112: sensor.bresser_7in1_33868_temperature.",
+          "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert auf ha20.112: weather.forecast_home."
         }
       },
       "prices": {
@@ -420,25 +529,27 @@
           "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "battery_cost": "Batterieverschleißkosten (€/kWh)"
         },
         "data_description": {
           "target_soc": "Ziel-SOC (%)",
           "min_soc": "Minimale SOC-Reserve (%)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
-          "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
+          "fixed_price_kwh": "Fester Vergleichstarif in €/kWh all-in. Nur für Vergleichsdiagramme/-karten gegenüber dynamischen Preisen, nicht für die echte TOU-Optimierung. Vorgeschlagener Wert auf ha20.112: 0,50 €/kWh.",
+          "high_price_threshold": "Preisschwelle in €/kWh, ab der Zeitfenster von der Planungslogik als teuer behandelt werden. Niedrigere Werte stufen mehr Zeitfenster als teuer ein. Vorgeschlagener Wert auf ha20.112: 0,30 €/kWh.",
           "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
           "rte": "Round-Trip-Effizienz (0-1)",
           "pv_factor": "PV-Gutschriftfaktor (0-1)",
-          "export_hours": "Max. Exportdauer bei Vollleistung (Stunden/Tag)",
-          "export_min_spread": "Mindest-Export-Spread (€/kWh)",
-          "export_limit": "Exportlimit (W, 0 = kein Limit)",
+          "export_hours": "Maximale Stunden pro Tag, in denen die Batterie mit voller Leistung einspeisen darf. Der Planer begrenzt den täglichen Batterie-Export mit diesem Budget; 0 deaktiviert die Grenze. Vorgeschlagener Wert auf ha20.112: 1 Stunde.",
+          "export_min_spread": "Mindest-Preisabstand in €/kWh über dem um Batteriekosten erhöhten Einkaufspreis, bevor Batterie-Export/Entladen erlaubt ist. 0 bedeutet jeder profitable Export zählt. Vorgeschlagener Wert auf ha20.112: 0,00 €/kWh.",
+          "export_limit": "Netzeinspeisegrenze des Wechselrichters in Watt; 0 bedeutet hier keine Grenze konfiguriert. Wird genutzt, um die Einspeisung zu begrenzen und den Netzanschluss nicht zu überschreiten. Vorgeschlagener Wert auf ha20.112: 19000 W.",
           "charge_windows": "Max. Ladefenster",
           "discharge_windows": "Max. Entladefenster",
           "window_power": "Fensterleistung (%)",
           "recheck_minutes": "Neuprüfintervall (Minuten)",
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
-          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)"
+          "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
+          "battery_cost": "Batterieverschleißkosten in €/kWh Durchsatz. Werden vom Optimierer und aggressiven $$-Modus genutzt, um Laden/Entladen zu vermeiden, wenn der Preisabstand den Verschleiß nicht deckt. Vorgeschlagener Wert auf ha20.112: 0,05 €/kWh."
         }
       }
     }

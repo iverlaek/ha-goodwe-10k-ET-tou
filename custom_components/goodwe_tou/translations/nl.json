@@ -20,7 +20,11 @@
           "p1_power_entity": "P1-meter vermogenssensor (net in/uit, W)",
           "inverter_rated_kw": "Omvormer nominaal vermogen (kW @100%)",
           "price_source": "Prijsbron voor de planner (ENTSO-e/prijssensor, Tibber, Jeroen.nl API of EnerPrice)",
-          "jeroen_api_key_file": "Jeroen.nl API-sleutelbestand (standaard /config/.jeroen_token)"
+          "jeroen_api_key_file": "Jeroen.nl API-sleutel (token)"
+        },
+        "data_description": {
+          "jeroen_api_key_file": "Jeroen.nl API-token, direct ingevuld in dit afgeschermde veld. Op ha20.112 werd de token eerder uit /config/.jeroen_token gelezen; dat oude pad wordt nog steeds als fallback geaccepteerd zodat bestaande installaties blijven werken. Laat alleen leeg als je Jeroen.nl niet gebruikt.",
+          "price_source": "Bron die de planner gebruikt voor kwartierprijzen: entsoe/prijsentiteit, Tibber, Jeroen.nl API of EnerPrice. Met Jeroen.nl kan de planner de volledige prognosehorizon gebruiken; alleen vensters van vandaag/morgen worden geschreven. Suggestiewaarde op ha20.112: jeroen (Jeroen.nl API)."
         }
       }
     },
@@ -43,7 +47,9 @@
           "battery": "Batterij & omvormer",
           "pv_profile": "PV, verbruik & profiel",
           "prices": "Prijzen & kosten"
-        }
+        },
+        "data": {},
+        "data_description": {}
       },
       "general": {
         "title": "Algemeen",
@@ -98,22 +104,55 @@
           "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
         },
         "data_description": {
-          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
-          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
-          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
-          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "target_soc": "Planningsdoel voor batterij-SOC in procent. De planner mag tot dit niveau laden; dit staat los van de minimumreserve van de omvormer. Suggestiewaarde op ha20.112: 80%.",
+          "min_soc": "Minimale SOC-reserve in procent die de planner vrij moet houden. Onder dit niveau wordt de batterij beschermd en niet verder gepland ontladen; hoger geeft meer veiligheidsmarge maar minder bruikbare energie. Suggestiewaarde op ha20.112: 0%.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh all-in. Alleen gebruikt voor vergelijkingsgrafieken/-kaarten tegen dynamische prijzen, niet voor de echte TOU-optimalisatie. Suggestiewaarde op ha20.112: €0,50/kWh.",
+          "high_price_threshold": "Prijsdrempel in €/kWh waarboven slots als duur worden behandeld door de planningslogica. Lagere waarden classificeren meer slots als duur. Suggestiewaarde op ha20.112: €0,30/kWh.",
           "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
-          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
-          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
-          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
-          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
-          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
-          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
-          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
-          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
-          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "rte": "Rendement van de batterij over een volledige laad-/ontlaadcyclus als fractie tussen 0 en 1. Het modelleert energieverlies bij laden/ontladen in de kostenvergelijking; 0,95 betekent 95% rendement. Suggestiewaarde op ha20.112: 0,95.",
+          "pv_factor": "Correctiefactor voor de PV-voorspelling tussen 0 en 2. Lagere waarden maken de zonverwachting conservatiever; 0,5 telt de helft van de voorspelling als korting. Suggestiewaarde op ha20.112: 0,5.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. De planner begrenst dagelijkse batterij-export met dit budget; 0 schakelt de cap uit. Suggestiewaarde op ha20.112: 1 uur.",
+          "export_min_spread": "Minimale prijs-spread in €/kWh boven de met batterijkosten verhoogde inkoopprijs voordat batterij-export/ontladen is toegestaan. 0 betekent elke winstgevende export telt. Suggestiewaarde op ha20.112: €0,00/kWh.",
+          "export_limit": "Terugleverlimiet van de omvormer in watt; 0 betekent hier geen limiet ingesteld. Wordt gebruikt om export te begrenzen en de netaansluiting niet te overschrijden. Suggestiewaarde op ha20.112: 19000 W.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag maken. Meer vensters staan meerdere aparte goedkope periodes toe, maar gebruiken de vier vensterplaatsen van de omvormer. Suggestiewaarde op ha20.112: 2.",
+          "discharge_windows": "Maximaal aantal ontlaad-/teruglevervensters dat de planner mag maken. Hogere waarden staan aparte dure pieken toe, maar laten minder vensterplaatsen over voor laden. Suggestiewaarde op ha20.112: 2.",
+          "window_power": "Vermogenspercentage dat in geplande laad-/ontlaadvensters wordt geschreven. 100% gebruikt het volledige ingestelde vermogen; lagere waarden verminderen de belasting van omvormer/batterij en kunnen het plan vlakker maken. Suggestiewaarde op ha20.112: 100%.",
+          "recheck_minutes": "Interval in minuten waarmee prijzen, prognose en plan opnieuw worden berekend. Een lager interval reageert sneller op prijswijzigingen maar gebruikt meer CPU en omvormeruitlezingen; 15 minuten sluit aan bij de kwartierprijzen. Suggestiewaarde op ha20.112: 15 minuten.",
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
-          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
+          "language": "Taal voor de integratie-entiteiten, planningsredenen, activiteitenlog en teksten van de meegeleverde kaarten. Volgt standaard het Home Assistant-gebruikersprofiel. Suggestiewaarde op ha20.112: nl (Nederlands).",
+          "scan_interval": "Polling-interval voor het uitlezen van de omvormer in seconden; 0 schakelt polling uit. Een korter interval werkt vermogen en SOC sneller bij maar belast de dongle meer. Suggestiewaarde op ha20.112: 60 seconden.",
+          "soc_entity": "Batterij-SOC-sensor voor de planner en kaarten. Deze moet procenten rapporteren en in deze Home Assistant-instance bestaan; een afgeleide helper zoals sensor.goodwe_effective_soc wordt niet automatisch aangemaakt. Suggestiewaarde op ha20.112: sensor.goodwe_effective_soc.",
+          "pv_entity": "Sensor met de resterende PV-productieverwachting voor vandaag in kWh. Wordt gebruikt als korting op toekomstige netinkoop; kies via de selector een bestaande sensor op deze instance. Suggestiewaarde op ha20.112: sensor.energy_production_today_remaining.",
+          "pv_power_entity": "Actuele PV-vermogenssensor in W of kW voor het volgen van prognosefouten en historievergelijking. Kies de sensor die de huidige zonneproductie op deze instance rapporteert. Suggestiewaarde op ha20.112: sensor.pv_power.",
+          "load_entity": "Sensor voor het werkelijke huisverbruik in W of kW voor vergelijking en kostenberekening. Deze moet het echte huisverbruik op deze instance tonen. Suggestiewaarde op ha20.112: sensor.house_consumption.",
+          "p1_power_entity": "P1-meter actief vermogenssensor in W voor netimport/-export (positief of negatief afhankelijk van de meter). Wordt gebruikt voor netrichting en balans. Suggestiewaarde op ha20.112: sensor.p1_meter_power.",
+          "weather_entity": "Weerentiteit voor buitentemperatuur, luchtvochtigheid en wind voor temperatuurgematchte verbruiksprofielen en PV-context. Kies een weerentiteit die op deze instance bestaat. Suggestiewaarde op ha20.112: weather.forecast_home.",
+          "inverter_count": "Aantal parallelle omvormers dat laad-/ontlaadvermogen levert. De planner vermenigvuldigt de limieten per omvormer met dit aantal. Suggestiewaarde op ha20.112: 1.",
+          "inverter_charge_kw": "Maximaal laadvermogen per omvormer in kW. Het effectieve laadvermogen van de planner is het minimum van omvormer- en batterijlimieten, de vermogenscap en de netlimiet. Suggestiewaarde op ha20.112: 7 kW.",
+          "inverter_discharge_kw": "Maximaal ontlaadvermogen per omvormer in kW. Het effectieve ontlaadvermogen van de planner wordt beperkt door omvormer- en batterijlimieten, de vermogenscap en de netlimiet. Suggestiewaarde op ha20.112: 7 kW.",
+          "battery_count": "Aantal batterijmodules of -strings. Batterijcapaciteit en batterijvermogen gebruiken dit aantal waar de koppeling dit toestaat. Suggestiewaarde op ha20.112: 3.",
+          "battery_capacity_kwh": "Bruikbare capaciteit per batterijmodule in kWh. De totale plannercapaciteit is aantal batterijen x deze waarde, tenzij het legacy totaalcapaciteitveld dit overschrijft. Suggestiewaarde op ha20.112: 10 kWh.",
+          "battery_charge_kw": "Maximaal laadvermogen per batterijmodule in kW. De planner begrenst het laadvermogen op deze limiet, aangepast aan de batterijkoppeling. Suggestiewaarde op ha20.112: 7 kW.",
+          "battery_discharge_kw": "Maximaal ontlaadvermogen per batterijmodule in kW. De planner begrenst het ontlaadvermogen op deze limiet, aangepast aan de batterijkoppeling. Suggestiewaarde op ha20.112: 7 kW.",
+          "battery_chemistry": "Batterijchemie voor de beschermingslogica. LFP activeert de lage-celbeveiliging bij bijna leeg; de andere chemies worden opgeslagen voor consistentie. Suggestiewaarde op ha20.112: lfp (LFP).",
+          "battery_coupled": "Hoe de batterijen zijn gekoppeld. \"shared\" betekent gekoppeld op één aansluiting en beperkt het gecombineerde batterijvermogen tot één string; \"separate\" laat elke batterij/fase vermogen bijdragen. Suggestiewaarde op ha20.112: shared.",
+          "battery_phases": "Aantal elektrische fasen van de batterij-installatie. Drie fasen is de standaard Nederlandse driefasenaansluiting. Suggestiewaarde op ha20.112: 3.",
+          "capacity_kwh": "Legacy totale batterijcapaciteit in kWh. Wordt nog gebruikt door de SOC-voorspelling, outlook en planattributen; houd dit gelijk aan aantal batterijen x capaciteit per batterij. Suggestiewaarde op ha20.112: 30 kWh.",
+          "power_kw": "Legacy gecombineerd laad-/ontlaadvermogen in kW. Wordt alleen als fallback gebruikt wanneer de gedetailleerde omvormervermogensvelden niet zijn ingesteld; houd het gelijk aan de gedetailleerde limieten. Suggestiewaarde op ha20.112: 7 kW.",
+          "charge_kw": "Legacy maximaal laadvermogen in kW dat in planattributen en oudere kaarten staat. De huidige planner gebruikt eerst de gedetailleerde omvormer-/batterijlimieten; houd dit daarmee consistent. Suggestiewaarde op ha20.112: 6 kW.",
+          "discharge_kw": "Legacy maximaal ontlaadvermogen in kW dat in planattributen en oudere kaarten staat. De huidige planner gebruikt eerst de gedetailleerde omvormer-/batterijlimieten; houd dit daarmee consistent. Suggestiewaarde op ha20.112: 6 kW.",
+          "standby_kw": "Standby-verbruik van het huis in kW, gebruikt als fallback-huisverbruik voor de SOC-voorspelling en planner wanneer geen gemeten profiel beschikbaar is. Suggestiewaarde op ha20.112: 1,2 kW.",
+          "manual_window": "Welk genummerd Time-of-Use-venster (1-8) de knoppen handmatig laden/ontladen gebruiken. Venster 1 is de eerste omvormerplaats; de knoppen wijzigen alleen dit venster.",
+          "log_size": "Maximaal aantal activiteitenlogregels dat in de activiteitensensor en historie wordt bewaard. Grotere waarden bewaren meer historie maar maken de sensorattributen groter. Suggestiewaarde op ha20.112: 1000 regels.",
+          "min_cell_voltage": "Drempel voor lage celspanning in volt (het formulier gebruikt 2,5-3,6 V; 3,0 V is 3000 mV). Wanneer een cel hieronder komt beschermt de planner de batterij en vermijdt ontladen. Suggestiewaarde op ha20.112: 3,0 V (3000 mV).",
+          "profile_enabled": "Gebruik het gemeten kwartierverbruiksprofiel (kW per kwartier) in plaats van een vlakke standby-last. Hierdoor volgt de laad-/ontlaadgrootte het echte dagritme. Suggestiewaarde op ha20.112: aan (true).",
+          "profile_days": "Aantal dagen recorderhistorie voor het opbouwen van het verbruiksprofiel; 0 betekent het standaardvenster van de integratie. Grotere vensters zijn vlakker maar passen langzamer aan. Suggestiewaarde op ha20.112: 0 dagen (standaardvenster).",
+          "profile_load_entity": "Huisverbruiksensor die specifiek wordt gebruikt voor het gemeten verbruiksprofiel. Mag dezelfde sensor zijn als de algemene verbruiksentiteit; moet op deze instance bestaan. Suggestiewaarde op ha20.112: sensor.house_consumption.",
+          "profile_grid_entity": "Netvermogensensor voor het import-/exportdeel van het gemeten profiel. Kies een bestaande vermogenssensor op deze instance; het teken kan worden omgekeerd met profile_grid_invert. Suggestiewaarde op ha20.112: sensor.meter_active_power_total.",
+          "profile_grid_invert": "Keer het teken van het netvermogen om bij het berekenen van het profiel. Inschakelen wanneer de netsensor positieve waarden voor inkoop rapporteert; uit laten voor meters die negatief rapporteren bij inkoop. Suggestiewaarde op ha20.112: uit (false).",
+          "profile_temp_entity": "Buitentemperatuursensor om verbruikshistorie op temperatuur te groeperen. Deze moet op deze instance bestaan en recorderhistorie hebben voor de beste match. Suggestiewaarde op ha20.112: sensor.bresser_7in1_33868_temperature.",
+          "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Suggestiewaarde op ha20.112: weather.forecast_home."
         }
       },
       "taxes": {
@@ -128,6 +167,17 @@
           "post_saldering_export_adjustment_per_kwh": "Exportcorrectie na saldering (€/kWh, zonder export-entiteit)",
           "vermindering_eb_per_day_eur": "Vermindering energiebelasting (€/dag, excl. btw, meestal negatief)",
           "zonneplan_method": "Zonneplan-methode 2027 (corrigeer dubbele energiebelasting voor batterij round-trip)"
+        },
+        "data_description": {
+          "energy_tax_this_year_per_kwh": "Energiebelasting voor dit jaar in €/kWh op netimport. Samen met btw en inkoopopslag gebruikt voor de all-in inkoopprijs. Suggestiewaarde op ha20.112: €0,0916/kWh.",
+          "energy_tax_next_year_per_kwh": "Energiebelasting vanaf de omschakeldatum in €/kWh op netimport. Wordt automatisch gebruikt voor maanden/slots op of na de omschakeldatum. Suggestiewaarde op ha20.112: €0,0916/kWh.",
+          "vat_percent": "Btw-percentage op energiebelasting en aangeleverde prijzen. Wordt gebruikt in factuurberekeningen en in de 2027 export-btw-correctie van agressieve $$-modus. Suggestiewaarde op ha20.112: 21%.",
+          "net_exporter": "Markeer als netto-exporteur wanneer jaarlijkse export groter is dan import. Onder de 2026-regels schakelt dit energiebelasting- en btw-teruggaaf op het geëxporteerde overschot uit. Suggestiewaarde op ha20.112: uit (false).",
+          "zonneplan_method": "Schakel de Zonneplan-methode voor 2027 in voor correctie van dubbele energiebelasting bij batterij-net-round-trips. Dit beïnvloedt hoe export-/import- en post-salderingsprijzen worden gemodelleerd. Suggestiewaarde op ha20.112: aan (true).",
+          "saldering_end_date": "Legacy einddatum voor saldering in JJJJ-MM-DD formaat. Behouden voor compatibiliteit; indien ingesteld gebruikt wanneer pricing_switchover_date leeg is. Suggestiewaarde op ha20.112: 2027-01-01.",
+          "pricing_switchover_date": "Datum in JJJJ-MM-DD waarop de prijzen, fees en belastingen van volgend jaar ingaan. Wordt gebruikt voor facturen, belastinglogica en de export-btw-correctie van agressieve modus. Suggestiewaarde op ha20.112: 2027-01-01.",
+          "post_saldering_export_adjustment_per_kwh": "Extra exportprijscorrectie in €/kWh na de salderingsomschakeling wanneer geen exportprijsentiteit is ingesteld. Positief verhoogt de exportwaarde; negatief verlaagt deze. Suggestiewaarde op ha20.112: €0,00/kWh.",
+          "vermindering_eb_per_day_eur": "Dagelijkse vermindering energiebelasting in €/dag exclusief btw, meestal negatief omdat het een korting is. Wordt gebruikt in vaste-kosten- en factuurberekeningen. Suggestiewaarde op ha20.112: -€1,4242/dag."
         }
       },
       "supplier": {
@@ -150,7 +200,27 @@
           "network_monthly_next_year_eur": "Nieuwe netwerkkosten vast (€/maand, vanaf omschakeling)",
           "supplier_monthly_next_year_eur": "Nieuwe leverancierskosten vast (€/maand, vanaf omschakeling)",
           "tariff_profile_file": "Tariefprofiel bestand (YAML)",
-          "jeroen_api_key_file": "Jeroen.nl API-sleutelbestand (standaard /config/.jeroen_token)"
+          "jeroen_api_key_file": "Jeroen.nl API-sleutel (token)"
+        },
+        "data_description": {
+          "supplier_name": "Weergavenaam van de energieleverancier voor prijsattributen en facturen. Het haalt zelf geen prijzen op; gebruik price_source daarvoor. Suggestiewaarde op ha20.112: Tibber.",
+          "price_source": "Bron die de planner gebruikt voor kwartierprijzen: entsoe/prijsentiteit, Tibber, Jeroen.nl API of EnerPrice. Met Jeroen.nl kan de planner de volledige prognosehorizon gebruiken; alleen vensters van vandaag/morgen worden geschreven. Suggestiewaarde op ha20.112: jeroen (Jeroen.nl API).",
+          "jeroen_api_key_file": "Jeroen.nl API-token, direct ingevuld in dit afgeschermde veld. Op ha20.112 werd de token eerder uit /config/.jeroen_token gelezen; dat oude pad wordt nog steeds als fallback geaccepteerd zodat bestaande installaties blijven werken. Laat alleen leeg als je Jeroen.nl niet gebruikt.",
+          "price_entity": "Sensor met de kwartierprijsverwachting voor niet-Jeroen/Tibber-prijsbronnen (ENTSO-e/Nordpool- of EnerPrice-stijl). Prijsbron moet op de bijbehorende entiteit/entsoe/enerprice-optie staan. Suggestiewaarde op ha20.112: sensor.average_electricity_price.",
+          "export_price_entity": "Optionele sensor met aparte kwartier-exportprijzen. Laat leeg wanneer de planner de exportwaarde uit de inkoopprijs en ingestelde fees/belastingen moet afleiden. Suggestiewaarde op ha20.112: leeg (niet ingesteld).",
+          "import_fee_per_kwh": "Inkoopopslag in €/kWh opgeteld bij de groothandelsprijs. Wordt gebruikt in all-in prijsberekeningen en facturen. Suggestiewaarde op ha20.112: €0,0205/kWh.",
+          "export_fee_per_kwh": "Terugleveropslag in €/kWh opgeteld bij de exportprijs. Wordt gebruikt bij het berekenen van de terugleverwaarde; 0 betekent geen extra terugleveropslag. Suggestiewaarde op ha20.112: €0,00/kWh.",
+          "sell_fee_per_kwh": "Verkoopvergoeding in €/kWh afgetrokken van de exportprijs. Modelleert leverancierskosten per teruggeleverde kWh; 0 betekent geen aftrek naast de ingestelde exportopslag. Suggestiewaarde op ha20.112: €0,0205/kWh.",
+          "network_monthly_eur": "Vaste netwerkkosten per maand in € voor rapportage en vergelijking. Worden niet gebruikt voor optimalisatie per slot. Suggestiewaarde op ha20.112: €39,66/maand.",
+          "supplier_monthly_eur": "Vaste leverancierskosten per maand in € voor rapportage en vergelijking. Worden niet gebruikt voor optimalisatie per slot. Suggestiewaarde op ha20.112: €6,99/maand.",
+          "systembeheer_per_day_eur": "Systeembeheerkosten per dag exclusief btw in € voor vaste kosten in facturen. Suggestiewaarde op ha20.112: €1,0772/dag.",
+          "vaste_levering_per_month_eur": "Vaste leveringskosten per maand exclusief btw in € voor factuurberekeningen. Suggestiewaarde op ha20.112: €4,95/maand.",
+          "import_fee_next_year_per_kwh": "Inkoopopslag in €/kWh vanaf de omschakeldatum. Wordt automatisch gebruikt voor latere maanden/facturen na de omschakeling. Suggestiewaarde op ha20.112: €0,0205/kWh.",
+          "export_fee_next_year_per_kwh": "Terugleveropslag in €/kWh vanaf de omschakeldatum. Suggestiewaarde op ha20.112: €0,00/kWh.",
+          "sell_fee_next_year_per_kwh": "Verkoopvergoeding in €/kWh vanaf de omschakeldatum. Suggestiewaarde op ha20.112: €0,0205/kWh.",
+          "network_monthly_next_year_eur": "Vaste netwerkkosten per maand in € vanaf de omschakeldatum. Suggestiewaarde op ha20.112: €45,85/maand.",
+          "supplier_monthly_next_year_eur": "Vaste leverancierskosten per maand in € vanaf de omschakeldatum. Suggestiewaarde op ha20.112: €6,99/maand.",
+          "tariff_profile_file": "Pad of naam van een optioneel YAML-tariefprofielbestand. Laat leeg wanneer leveranciersfees/belastingen handmatig in dit formulier staan. Suggestiewaarde op ha20.112: leeg."
         }
       },
       "planning": {
@@ -204,11 +274,12 @@
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
-          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
+          "end_time_inclusive_fix": "Eindtijd inclusief (compatibiliteit)"
         },
         "data_description": {
-          "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
-          "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
+          "target_soc": "Planningsdoel voor batterij-SOC in procent. De planner mag tot dit niveau laden; dit staat los van de minimumreserve van de omvormer. Suggestiewaarde op ha20.112: 80%.",
+          "min_soc": "Minimale SOC-reserve in procent die de planner vrij moet houden. Onder dit niveau wordt de batterij beschermd en niet verder gepland ontladen; hoger geeft meer veiligheidsmarge maar minder bruikbare energie. Suggestiewaarde op ha20.112: 0%.",
           "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
           "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
           "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
@@ -217,12 +288,14 @@
           "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
           "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
           "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
-          "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
-          "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
-          "window_power": "Standaard vermogenspercentage voor geplande vensters.",
-          "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
+          "charge_windows": "Maximaal aantal laadvensters dat de planner mag maken. Meer vensters staan meerdere aparte goedkope periodes toe, maar gebruiken de vier vensterplaatsen van de omvormer. Suggestiewaarde op ha20.112: 2.",
+          "discharge_windows": "Maximaal aantal ontlaad-/teruglevervensters dat de planner mag maken. Hogere waarden staan aparte dure pieken toe, maar laten minder vensterplaatsen over voor laden. Suggestiewaarde op ha20.112: 2.",
+          "window_power": "Vermogenspercentage dat in geplande laad-/ontlaadvensters wordt geschreven. 100% gebruikt het volledige ingestelde vermogen; lagere waarden verminderen de belasting van omvormer/batterij en kunnen het plan vlakker maken. Suggestiewaarde op ha20.112: 100%.",
+          "recheck_minutes": "Interval in minuten waarmee prijzen, prognose en plan opnieuw worden berekend. Een lager interval reageert sneller op prijswijzigingen maar gebruikt meer CPU en omvormeruitlezingen; 15 minuten sluit aan bij de kwartierprijzen. Suggestiewaarde op ha20.112: 15 minuten.",
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
-          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
+          "manual_window": "Welk genummerd Time-of-Use-venster (1-8) de knoppen handmatig laden/ontladen gebruiken. Venster 1 is de eerste omvormerplaats; de knoppen wijzigen alleen dit venster.",
+          "end_time_inclusive_fix": "Behandel venstereindtijden als inclusief voor compatibiliteit met historisch gedrag. Inschakelen tenzij je strikte eindtijdverwerking nodig hebt. Suggestiewaarde op ha20.112: aan (true)."
         }
       },
       "battery": {
@@ -276,7 +349,9 @@
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
-          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
+          "inverter_rated_kw": "Omvormer nominaal vermogen (kW bij 100%)",
+          "charge_control_cap_percent": "Bruikbaar laad-/ontlaadvermogen (%)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
@@ -284,7 +359,7 @@
           "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
           "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
           "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
-          "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
+          "rte": "Rendement van de batterij over een volledige laad-/ontlaadcyclus als fractie tussen 0 en 1. Het modelleert energieverlies bij laden/ontladen in de kostenvergelijking; 0,95 betekent 95% rendement. Suggestiewaarde op ha20.112: 0,95.",
           "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
           "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
           "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
@@ -294,7 +369,25 @@
           "window_power": "Standaard vermogenspercentage voor geplande vensters.",
           "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
-          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
+          "inverter_count": "Aantal parallelle omvormers dat laad-/ontlaadvermogen levert. De planner vermenigvuldigt de limieten per omvormer met dit aantal. Suggestiewaarde op ha20.112: 1.",
+          "inverter_rated_kw": "Nominaal AC-vermogen van één omvormer in kW bij 100%. Samen met de bruikbare vermogenscap bepaalt dit de omvormerlimieten. Suggestiewaarde op ha20.112: 10 kW.",
+          "charge_control_cap_percent": "Bruikbaar deel van het nominale omvormervermogen in procent voor laden/ontladen. Voorbeeld: 10 kW x 70% = 7 kW bruikbaar vermogen. Suggestiewaarde op ha20.112: 70%.",
+          "inverter_charge_kw": "Maximaal laadvermogen per omvormer in kW. Het effectieve laadvermogen van de planner is het minimum van omvormer- en batterijlimieten, de vermogenscap en de netlimiet. Suggestiewaarde op ha20.112: 7 kW.",
+          "inverter_discharge_kw": "Maximaal ontlaadvermogen per omvormer in kW. Het effectieve ontlaadvermogen van de planner wordt beperkt door omvormer- en batterijlimieten, de vermogenscap en de netlimiet. Suggestiewaarde op ha20.112: 7 kW.",
+          "battery_count": "Aantal batterijmodules of -strings. Batterijcapaciteit en batterijvermogen gebruiken dit aantal waar de koppeling dit toestaat. Suggestiewaarde op ha20.112: 3.",
+          "battery_capacity_kwh": "Bruikbare capaciteit per batterijmodule in kWh. De totale plannercapaciteit is aantal batterijen x deze waarde, tenzij het legacy totaalcapaciteitveld dit overschrijft. Suggestiewaarde op ha20.112: 10 kWh.",
+          "battery_charge_kw": "Maximaal laadvermogen per batterijmodule in kW. De planner begrenst het laadvermogen op deze limiet, aangepast aan de batterijkoppeling. Suggestiewaarde op ha20.112: 7 kW.",
+          "battery_discharge_kw": "Maximaal ontlaadvermogen per batterijmodule in kW. De planner begrenst het ontlaadvermogen op deze limiet, aangepast aan de batterijkoppeling. Suggestiewaarde op ha20.112: 7 kW.",
+          "battery_chemistry": "Batterijchemie voor de beschermingslogica. LFP activeert de lage-celbeveiliging bij bijna leeg; de andere chemies worden opgeslagen voor consistentie. Suggestiewaarde op ha20.112: lfp (LFP).",
+          "battery_coupled": "Hoe de batterijen zijn gekoppeld. \"shared\" betekent gekoppeld op één aansluiting en beperkt het gecombineerde batterijvermogen tot één string; \"separate\" laat elke batterij/fase vermogen bijdragen. Suggestiewaarde op ha20.112: shared.",
+          "battery_phases": "Aantal elektrische fasen van de batterij-installatie. Drie fasen is de standaard Nederlandse driefasenaansluiting. Suggestiewaarde op ha20.112: 3.",
+          "capacity_kwh": "Legacy totale batterijcapaciteit in kWh. Wordt nog gebruikt door de SOC-voorspelling, outlook en planattributen; houd dit gelijk aan aantal batterijen x capaciteit per batterij. Suggestiewaarde op ha20.112: 30 kWh.",
+          "power_kw": "Legacy gecombineerd laad-/ontlaadvermogen in kW. Wordt alleen als fallback gebruikt wanneer de gedetailleerde omvormervermogensvelden niet zijn ingesteld; houd het gelijk aan de gedetailleerde limieten. Suggestiewaarde op ha20.112: 7 kW.",
+          "charge_kw": "Legacy maximaal laadvermogen in kW dat in planattributen en oudere kaarten staat. De huidige planner gebruikt eerst de gedetailleerde omvormer-/batterijlimieten; houd dit daarmee consistent. Suggestiewaarde op ha20.112: 6 kW.",
+          "discharge_kw": "Legacy maximaal ontlaadvermogen in kW dat in planattributen en oudere kaarten staat. De huidige planner gebruikt eerst de gedetailleerde omvormer-/batterijlimieten; houd dit daarmee consistent. Suggestiewaarde op ha20.112: 6 kW.",
+          "standby_kw": "Standby-verbruik van het huis in kW, gebruikt als fallback-huisverbruik voor de SOC-voorspelling en planner wanneer geen gemeten profiel beschikbaar is. Suggestiewaarde op ha20.112: 1,2 kW.",
+          "min_cell_voltage": "Drempel voor lage celspanning in volt (het formulier gebruikt 2,5-3,6 V; 3,0 V is 3000 mV). Wanneer een cel hieronder komt beschermt de planner de batterij en vermijdt ontladen. Suggestiewaarde op ha20.112: 3,0 V (3000 mV)."
         }
       },
       "pv_profile": {
@@ -357,7 +450,7 @@
           "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
           "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
           "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
-          "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
+          "pv_factor": "Correctiefactor voor de PV-voorspelling tussen 0 en 2. Lagere waarden maken de zonverwachting conservatiever; 0,5 telt de helft van de voorspelling als korting. Suggestiewaarde op ha20.112: 0,5.",
           "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
           "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
           "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
@@ -366,7 +459,23 @@
           "window_power": "Standaard vermogenspercentage voor geplande vensters.",
           "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
-          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
+          "language": "Taal voor de integratie-entiteiten, planningsredenen, activiteitenlog en teksten van de meegeleverde kaarten. Volgt standaard het Home Assistant-gebruikersprofiel. Suggestiewaarde op ha20.112: nl (Nederlands).",
+          "scan_interval": "Polling-interval voor het uitlezen van de omvormer in seconden; 0 schakelt polling uit. Een korter interval werkt vermogen en SOC sneller bij maar belast de dongle meer. Suggestiewaarde op ha20.112: 60 seconden.",
+          "soc_entity": "Batterij-SOC-sensor voor de planner en kaarten. Deze moet procenten rapporteren en in deze Home Assistant-instance bestaan; een afgeleide helper zoals sensor.goodwe_effective_soc wordt niet automatisch aangemaakt. Suggestiewaarde op ha20.112: sensor.goodwe_effective_soc.",
+          "pv_entity": "Sensor met de resterende PV-productieverwachting voor vandaag in kWh. Wordt gebruikt als korting op toekomstige netinkoop; kies via de selector een bestaande sensor op deze instance. Suggestiewaarde op ha20.112: sensor.energy_production_today_remaining.",
+          "pv_power_entity": "Actuele PV-vermogenssensor in W of kW voor het volgen van prognosefouten en historievergelijking. Kies de sensor die de huidige zonneproductie op deze instance rapporteert. Suggestiewaarde op ha20.112: sensor.pv_power.",
+          "load_entity": "Sensor voor het werkelijke huisverbruik in W of kW voor vergelijking en kostenberekening. Deze moet het echte huisverbruik op deze instance tonen. Suggestiewaarde op ha20.112: sensor.house_consumption.",
+          "p1_power_entity": "P1-meter actief vermogenssensor in W voor netimport/-export (positief of negatief afhankelijk van de meter). Wordt gebruikt voor netrichting en balans. Suggestiewaarde op ha20.112: sensor.p1_meter_power.",
+          "weather_entity": "Weerentiteit voor buitentemperatuur, luchtvochtigheid en wind voor temperatuurgematchte verbruiksprofielen en PV-context. Kies een weerentiteit die op deze instance bestaat. Suggestiewaarde op ha20.112: weather.forecast_home.",
+          "log_size": "Maximaal aantal activiteitenlogregels dat in de activiteitensensor en historie wordt bewaard. Grotere waarden bewaren meer historie maar maken de sensorattributen groter. Suggestiewaarde op ha20.112: 1000 regels.",
+          "profile_enabled": "Gebruik het gemeten kwartierverbruiksprofiel (kW per kwartier) in plaats van een vlakke standby-last. Hierdoor volgt de laad-/ontlaadgrootte het echte dagritme. Suggestiewaarde op ha20.112: aan (true).",
+          "profile_days": "Aantal dagen recorderhistorie voor het opbouwen van het verbruiksprofiel; 0 betekent het standaardvenster van de integratie. Grotere vensters zijn vlakker maar passen langzamer aan. Suggestiewaarde op ha20.112: 0 dagen (standaardvenster).",
+          "profile_load_entity": "Huisverbruiksensor die specifiek wordt gebruikt voor het gemeten verbruiksprofiel. Mag dezelfde sensor zijn als de algemene verbruiksentiteit; moet op deze instance bestaan. Suggestiewaarde op ha20.112: sensor.house_consumption.",
+          "profile_grid_entity": "Netvermogensensor voor het import-/exportdeel van het gemeten profiel. Kies een bestaande vermogenssensor op deze instance; het teken kan worden omgekeerd met profile_grid_invert. Suggestiewaarde op ha20.112: sensor.meter_active_power_total.",
+          "profile_grid_invert": "Keer het teken van het netvermogen om bij het berekenen van het profiel. Inschakelen wanneer de netsensor positieve waarden voor inkoop rapporteert; uit laten voor meters die negatief rapporteren bij inkoop. Suggestiewaarde op ha20.112: uit (false).",
+          "profile_temp_entity": "Buitentemperatuursensor om verbruikshistorie op temperatuur te groeperen. Deze moet op deze instance bestaan en recorderhistorie hebben voor de beste match. Suggestiewaarde op ha20.112: sensor.bresser_7in1_33868_temperature.",
+          "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Suggestiewaarde op ha20.112: weather.forecast_home."
         }
       },
       "prices": {
@@ -420,25 +529,27 @@
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
-          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
+          "battery_cost": "Batterijslijtagekost (€/kWh)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
           "min_soc": "Minimale SOC-reserve (%) die de planning vrij moet houden. Onder dit niveau wordt de batterij als beschermde reserve behandeld (niet gepland ontladen eronder). Hoger = meer veiligheidsmarge, maar minder bruikbare capaciteit.",
-          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
-          "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
+          "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh all-in. Alleen gebruikt voor vergelijkingsgrafieken/-kaarten tegen dynamische prijzen, niet voor de echte TOU-optimalisatie. Suggestiewaarde op ha20.112: €0,50/kWh.",
+          "high_price_threshold": "Prijsdrempel in €/kWh waarboven slots als duur worden behandeld door de planningslogica. Lagere waarden classificeren meer slots als duur. Suggestiewaarde op ha20.112: €0,30/kWh.",
           "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
           "rte": "Round-trip efficiency van de batterij (0-1). Houdt rekening met energieverlies bij laden/ontladen bij kostenvergelijking.",
           "pv_factor": "Correctiefactor voor PV-voorspelling (0-2). Lager = conservatievere zonverwachting.",
-          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. Beperkt hoeveel energie verkocht/geëxporteerd kan worden.",
-          "export_min_spread": "Minimale prijs-spread (€/kWh) voordat terugleveren/ontladen de moeite waard is.",
-          "export_limit": "Net-terugleverlimiet in W. 0 = hier geen limiet ingesteld.",
+          "export_hours": "Maximaal aantal uren per dag dat de batterij op vol vermogen mag terugleveren. De planner begrenst dagelijkse batterij-export met dit budget; 0 schakelt de cap uit. Suggestiewaarde op ha20.112: 1 uur.",
+          "export_min_spread": "Minimale prijs-spread in €/kWh boven de met batterijkosten verhoogde inkoopprijs voordat batterij-export/ontladen is toegestaan. 0 betekent elke winstgevende export telt. Suggestiewaarde op ha20.112: €0,00/kWh.",
+          "export_limit": "Terugleverlimiet van de omvormer in watt; 0 betekent hier geen limiet ingesteld. Wordt gebruikt om export te begrenzen en de netaansluiting niet te overschrijden. Suggestiewaarde op ha20.112: 19000 W.",
           "charge_windows": "Maximaal aantal laadvensters dat de planner mag aanmaken.",
           "discharge_windows": "Maximaal aantal ontlaadvensters dat de planner mag aanmaken.",
           "window_power": "Standaard vermogenspercentage voor geplande vensters.",
           "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
-          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt."
+          "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
+          "battery_cost": "Batterijslijtagekost in €/kWh doorvoer. Wordt door de optimizer en agressieve $$-modus gebruikt om laden/ontladen te vermijden wanneer het prijsverschil de slijtage niet dekt. Suggestiewaarde op ha20.112: €0,05/kWh."
         }
       }
     }

@@ -251,6 +251,13 @@ def _calibration_mode_selector(language: str = "nl") -> selector.SelectSelector:
     )
 
 
+def _jeroen_token_selector() -> selector.TextSelector:
+    """Masked input for the Jeroen.nl API token entered directly."""
+    return selector.TextSelector(
+        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+    )
+
+
 def _price_source_selector(language: str = "nl") -> selector.SelectSelector:
     """Dropdown with the available day-ahead price sources."""
     sources = (
@@ -290,7 +297,7 @@ def _user_schema(language: str) -> vol.Schema:
             ): _price_source_selector(language),
             vol.Optional(
                 CONF_JEROEN_API_KEY_FILE, default=DEFAULT_JEROEN_API_KEY_FILE
-            ): str,
+            ): _jeroen_token_selector(),
             vol.Optional(CONF_INVERTER_TYPE, default=DEFAULT_INVERTER_TYPE): str,
             vol.Optional(CONF_INVERTER_SERIAL, default=DEFAULT_INVERTER_SERIAL): str,
             vol.Optional(
@@ -498,7 +505,7 @@ class GoodweTouOptionsFlow(OptionsFlow):
         fields: dict[Any, Any] = {
             vol.Optional(CONF_SUPPLIER_NAME, default=d(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME)): str,
             vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): _price_source_selector(resolve_language(d(CONF_LANGUAGE, DEFAULT_LANGUAGE))),
-            vol.Optional(CONF_JEROEN_API_KEY_FILE, default=d(CONF_JEROEN_API_KEY_FILE, DEFAULT_JEROEN_API_KEY_FILE)): str,
+            vol.Optional(CONF_JEROEN_API_KEY_FILE, default=d(CONF_JEROEN_API_KEY_FILE, DEFAULT_JEROEN_API_KEY_FILE)): _jeroen_token_selector(),
             vol.Optional(CONF_PRICE_ENTITY, default=price_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
             vol.Optional(CONF_IMPORT_FEE_PER_KWH, default=d(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH)): vol.Coerce(float),
             vol.Optional(CONF_EXPORT_FEE_PER_KWH, default=d(CONF_EXPORT_FEE_PER_KWH, DEFAULT_EXPORT_FEE_PER_KWH)): vol.Coerce(float),

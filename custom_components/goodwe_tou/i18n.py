@@ -312,8 +312,8 @@ CATALOG: dict[str, dict[str, str]] = {
             "De Tibber-prijzen bevatten geen bruikbare waarden"
         ),
         "error.jeroen_not_fetched": (
-            "De Jeroen.nl-prijzen zijn nog niet opgehaald. Controleer het "
-            "API-sleutelbestand en probeer het zo opnieuw."
+            "De Jeroen.nl-prijzen zijn nog niet opgehaald. Controleer de "
+            "Jeroen.nl API-token en probeer het zo opnieuw."
         ),
         "error.jeroen_no_values": (
             "De Jeroen.nl-prijzen bevatten geen bruikbare waarden"
@@ -659,8 +659,8 @@ CATALOG: dict[str, dict[str, str]] = {
             "The Tibber prices contain no usable values"
         ),
         "error.jeroen_not_fetched": (
-            "The Jeroen.nl prices have not been fetched yet. Check the API key "
-            "file and try again."
+            "The Jeroen.nl prices have not been fetched yet. Check the "
+            "Jeroen.nl API token and try again."
         ),
         "error.jeroen_no_values": (
             "The Jeroen.nl prices contain no usable values"
@@ -804,7 +804,7 @@ CATALOG: dict[str, dict[str, str]] = {
         'error.calibration_blocked': 'Schreiben an den Wechselrichter ist blockiert; der Test kann nicht starten.',
         'error.calibration_entity_missing': 'Batterieleistungssensor {entity} ist nicht verfügbar.',
         'error.jeroen_no_values': 'Die Jeroen.nl-Preise enthalten keine nutzbaren Werte',
-        'error.jeroen_not_fetched': 'Die Jeroen.nl-Preise wurden noch nicht abgerufen. API-Schlüsseldatei prüfen und erneut versuchen.',
+        'error.jeroen_not_fetched': 'Die Jeroen.nl-Preise wurden noch nicht abgerufen. Jeroen.nl-API-Token prüfen und erneut versuchen.',
         'error.no_entry': 'Es ist keine Goodwe Time-of-Use-Optimierer-Konfiguration geladen',
         'error.overlap': 'Überlappende Fenster: Fenster {a} und Fenster {b} am {day}.',
         'error.price_entity_missing': 'Preis-Entität {entity} wurde nicht gefunden',
