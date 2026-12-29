@@ -91,6 +91,15 @@ automate them from scripts, automations and dashboards.
   overlapping windows are impossible. *Optimale prijzen berekenen* also shows a
   **"Waarom deze tijden"** section: the reason behind every charge and discharge
   window.
+- An **aggressive `$$` planner mode** that uses the same inputs but plans with a
+  hard 30% BMS SOC floor, PV first, configured battery wear cost, profitable-only
+  charge/discharge/export and the 2027 export VAT adjustment. It is only selected
+  when its projected cost is lower than the standard `A` plan. See
+  [Aggressive `$$` mode](#aggressive--mode).
+- **Integration-owned monthly energy CSV and invoices** under
+  `/config/goodwe_tou/verbruiksgegevens_YYYY-MM.csv`, with the
+  `goodwe_tou.get_invoice` service and an invoice modal in the planner cards. See
+  [Monthly energy CSV and invoices](#monthly-energy-csv-and-invoices).
 - A `goodwe_tou.set_windows` service that writes an explicit plan (start, stop,
   signed power, days) in a single verified request — used by the planner card.
 - A `goodwe_tou.calculate_cheapest_hours` service that returns the cheapest-hours
@@ -144,9 +153,9 @@ automate them from scripts, automations and dashboards.
   the fee disappears when net metering ends in 2027.
 - An **ECO mode** switch (`work_mode = 3`); Time-of-Use only runs in ECO mode.
 - Local polling with configurable interval, retries and a config flow — no YAML.
-- **Dutch or English**: chosen at installation and changeable in the options. It
-  translates the planner's reasoning, the activity log, the entity names and the
-  bundled cards, while the entity *ids* stay fixed.
+- **Dutch, English or German**: follows the Home Assistant user profile and can
+  be changed in the options. It translates the planner's reasoning, the activity
+  log, the entity names and the bundled cards, while the entity *ids* stay fixed.
 - Robust against a dongle that is **shared** with another integration: reads
   ignore foreign frames (two matching reads plus a structural check) and every
   write is confirmed by reading it back, so a change cannot silently revert.
@@ -201,10 +210,11 @@ profile](#the-profile-card) settings: `profile_enabled` (on by default),
 
 ### Language
 
-Pick **Nederlands** or **English** at installation; the form pre-selects the Home
-Assistant language when the integration speaks it. The choice drives the
-planner's reasons and notes, the activity log, the entity names and the bundled
-cards. You can change it later in the **Configure** dialog.
+Pick **Nederlands**, **English** or **Deutsch** at installation; the form
+pre-selects the Home Assistant language when the integration speaks it. The
+choice drives the planner's reasons and notes, the activity log, the entity
+names and the bundled cards. You can change it later in the **Configure**
+dialog.
 
 Entity *ids* never change with the language (they are pinned to
 `goodwe_time_of_use_*`), so a dashboard or automation keeps working after a
@@ -383,7 +393,8 @@ run on it. On the timeline:
   (5¢, 10¢, 15¢ … and −5¢ when prices go negative). The 0¢ line is drawn a bit
   darker so you can see at a glance when the price is negative. **Hovering** the
   graph draws a crosshair and a readout with the price — and whether the plan is
-  charging or discharging — at the nearest quarter hour.
+  charging or discharging — at the nearest quarter hour. Planned
+  discharge/export slots are highlighted **purple**;
 
 Only the **order on screen** changes; the windows keep the number they have in
 the inverter, and *Toepassen* writes every window back to its own number.
@@ -395,8 +406,28 @@ the inverter, and *Toepassen* writes every window back to its own number.
   fills the rows with the plan and does **not** write anything — review it, then
   press *Toepassen*. Below the buttons it shows **"Waarom deze tijden"**: the
   reason behind every window (which slots were the cheapest or most expensive,
-  the average price, the energy involved) and the plan's notes;
-- **Toepassen** writes the whole plan at once through `goodwe_tou.set_windows`.
+  the average price, the energy involved) and the plan's notes. The calculation
+  shows a large blue **Berekenen... / Calculating...** toast for 2 seconds.
+  Calculating a preview stays in the current mode and does **not** switch a
+  `$$` automatic plan to manual `M`;
+- **Toepassen** writes the whole plan at once through `goodwe_tou.set_windows`;
+- **Factuur / Invoice** opens the monthly invoice modal, which loads its data
+  through `goodwe_tou.get_invoice` (also present on the 72-hour planner card).
+
+### Planner modes
+
+The mode button cycles **`A → $$ → M → M1 → A`**:
+
+| Mode | Meaning |
+| --- | --- |
+| `A` | Standard automatic planner. Switching back to `A` recalculates immediately. |
+| `$$` | Aggressive automatic mode. Remains automatic, recalculates immediately when selected and continues the quarter-hour automatic re-check. Uses [Aggressive `$$` mode](#aggressive--mode); if its projected cost is not lower than `A`, the `A` plan stays active with a note. |
+| `M` | Permanent manual mode. Automatic recalculation is off until you switch back to `A` or `$$`. |
+| `M1` | Manual mode until tomorrow. Automatic recalculation resumes at the start of tomorrow. |
+
+The same modes are available through `goodwe_tou.cycle_planner_manual_mode` and
+`goodwe_tou.set_planner_manual_mode` (`auto`, `aggressive`, `permanent`,
+`until_tomorrow`, `keep_today`, `keep_tomorrow`).
 
 ```yaml
 type: custom:goodwe-tou-planner-card
@@ -723,6 +754,36 @@ data:
 | `rte` | `0.85` | Round-trip efficiency of the battery; charging only pays off when the cheap price / `rte` beats the price bought later |
 | `power_kw` | `7` | Legacy combined charge/discharge power, used when `charge_kw`/`discharge_kw` are not set |
 
+### Aggressive `$$` mode
+
+The `$$` mode is selected with the planner mode button or with the
+`goodwe_tou.set_planner_manual_mode` service (`mode: aggressive`). It uses the
+same price, load, PV, SOC and power inputs as `A`, but plans a chronological
+battery dispatch with:
+
+- a **hard 30% BMS SOC floor** (the higher of the configured `min_soc` and 30%);
+- **PV first**: PV covers house load, then charges the battery, and only excess
+  PV is exported;
+- the configured **battery wear cost** (`battery_cost`, default `0.05` €/kWh),
+  round-trip efficiency (`rte`) and minimum export spread (`export_min_spread`);
+- **profitable-only** grid charging, battery discharge and export — the planner
+  only takes an action when its projected cost is better than doing nothing;
+- the **2027 export VAT adjustment** — from the configured pricing switchover
+  date (default `2027-01-01`), the export price used for decisions is reduced by
+  the configured VAT percentage (for example `export_price / 1.21` at 21%);
+- the configured per-day `export_hours` cap, applied to the highest-value export
+  slots first.
+
+After computing both plans, the integration compares the projected cost of the
+`$$` plan with `A`. The `$$` plan is used **only when it is cheaper**; otherwise
+the `A` plan remains active and the plan notes say that aggressive mode fell
+back to `A`. If the `$$` planner cannot produce a valid plan within the inverter
+window budget, it also keeps the `A` plan.
+
+Jeroen.nl's extra 6-day forecast horizon is display/planning-only: the planner
+may show hints from it, but only today's and tomorrow's applicable windows are
+ever written to the inverter.
+
 ### Automatic quarter-hour re-check
 
 Every quarter hour the integration recomputes the plan and compares it with the
@@ -765,6 +826,51 @@ summary: "Batterij 40% → doel 100% = 14.4 kWh. …"
 notes:
   - "PV-prognose levert nog 5.0 kWh voor niets. …"
 ```
+
+## Monthly energy CSV and invoices
+
+The integration keeps its own quarter-hour energy history under
+`/config/goodwe_tou/`:
+
+```text
+/config/goodwe_tou/verbruiksgegevens_YYYY-MM.csv
+```
+
+A new monthly file is created automatically. Each coordinator update appends at
+most one row per quarter hour (duplicates for the same `tijd` timestamp are
+skipped), using these P1 cumulative meter entities:
+
+- `sensor.p1_meter_energy_import_tariff_1`
+- `sensor.p1_meter_energy_import_tariff_2`
+- `sensor.p1_meter_energy_export_tariff_1`
+- `sensor.p1_meter_energy_export_tariff_2`
+
+The row stores the cumulative import/export counters, the quarter-hour import and
+export differences, and the all-in price for that slot. If the P1 entities or a
+price are unavailable, no row is written for that update. The file has a `#`
+metadata header and semicolon-separated columns; the integration's invoices and
+cost calculations read these monthly files directly. The old external
+`/config/www/.../verbruiksgegevens.csv` file is not required.
+
+`goodwe_tou.get_invoice` calculates a monthly invoice from the monthly files:
+
+```yaml
+action: goodwe_tou.get_invoice
+data:
+  month: "2026-12"        # optional; previous month when available, else newest month
+response_variable: invoice
+```
+
+The response contains the month, number of days, import/export kWh, the rates used
+(import fee, export/sell fee, energy tax, VAT, fixed daily/monthly costs and
+energy-tax reduction), variable/export/fixed subtotals excluding VAT, VAT amount
+and total including VAT, plus the available `months` and the source `csv` /
+`csv_files`. Rates come from the integration options; from the pricing switchover
+date the next-year tax/fee options are used for months from that date onward.
+
+The planner card and the 72-hour planner card show the same invoice in their
+**Factuur / Invoice** modal, including a month selector and the source filename.
+They call `goodwe_tou.get_invoice` instead of fetching a file from `/local`.
 
 ## Forecasting the state of charge
 

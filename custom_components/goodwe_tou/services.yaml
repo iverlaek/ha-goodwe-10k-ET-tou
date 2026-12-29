@@ -660,7 +660,7 @@ get_training_data:
 
 get_invoice:
   name: Get invoice
-  description: Calculate a monthly electricity invoice from the P1 CSV in /config/www.
+  description: Calculate a monthly electricity invoice from the integration's own monthly P1 CSV in /config/goodwe_tou.
   fields:
     month:
       name: Month

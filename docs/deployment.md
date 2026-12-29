@@ -1,17 +1,40 @@
 # Deployment notes (HA custom components)
 
+## Marketplace/HACS releases
+
+Marketplace/HACS updates are driven by **GitHub Releases**, not by pushing a bare
+git tag. Pushing a tag such as `v4.2.1` without a published GitHub Release leaves
+Marketplace showing the previous release as the latest available version.
+
+This repository publishes a GitHub Release automatically from
+`.github/workflows/release.yml` whenever a `v*` tag is pushed. For a normal
+release:
+
+1. Keep `custom_components/goodwe_tou/manifest.json` and every bundled card's
+   `CARD_VERSION` on the same version as the tag.
+2. Commit, tag `vX.Y.Z`, and push both `main` and the tag.
+3. Confirm the `Release` workflow created the GitHub Release and that
+   Marketplace/HACS sees `vX.Y.Z` as available.
+4. Install the update through Marketplace/HACS, restart Home Assistant, and
+   hard-refresh desktop browsers (or reset the frontend cache on Android).
+
 ## SSH-copy deploys and Marketplace update metadata
 
-If you deploy a custom component by copying files over SSH (not via Marketplace/HACS install), HA's Marketplace/HACS update entity may still show the old installed version.
+If you deploy a custom component by copying files over SSH (not via
+Marketplace/HACS install), HA's Marketplace/HACS update entity may still show
+the old installed version.
 
-For this repo (`goodwe_tou`, Marketplace repo id `1457838314` on known instances):
+For this repo (`goodwe_tou`, Marketplace repo id `1457838314` on known
+instances):
 
-1. SSH-copy files to `/config/custom_components/goodwe_tou` and sync `/config/www/goodwe_tou` as usual.
+1. SSH-copy files to `/config/custom_components/goodwe_tou` and sync
+   `/config/www/goodwe_tou` as usual.
 2. Bump Lovelace resource cache-bust URLs (e.g. `?v=...`) if resources are registered.
 3. Restart HA.
-4. If the **Marketplace** update entity still shows an old `installed_version`:
-   - Call WS `marketplace/repository/install` with `{"repository":"1457838314"}` (or use the appropriate Marketplace API), then restart HA if it reports `pending-restart`.
-   - If Marketplace storage keeps overwriting, inspect `~/.storage/marketplace.repositories` and consider the install command as the authoritative fix; direct edits may be overwritten.
+4. If the **Marketplace** update entity still shows an old `installed_version`,
+   prefer installing/updating through the supported Marketplace UI and then
+   restarting HA when it reports `pending-restart`. Do not hand-edit Home
+   Assistant's internal `.storage` files.
 
 For other Marketplace-managed integrations, find the repository id via `marketplace/repository/info` lookups and repeat.
 
