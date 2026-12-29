@@ -555,6 +555,7 @@ def _simulate_cost(
     hold_kw: float = 0.0,
     pv_credit_kwh: float = 0.0,
     pv_profile: Mapping[dt.datetime, float] | None = None,
+    trace_out: list[float] | None = None,
 ) -> float:
     """Predicted grid cost (EUR) of running the battery over the whole horizon.
 
@@ -606,6 +607,8 @@ def _simulate_cost(
             discharge = min(load, soc, max(0.0, discharge_kw) * slot_hours)
             soc = max(0.0, soc - discharge)
             cost += (load - discharge) * slot.price
+        if trace_out is not None:
+            trace_out.append(soc)
     return cost
 
 
@@ -675,6 +678,83 @@ def _hold_starts(
         if len(starts) >= limit:
             break
     return sorted(starts)
+
+
+def _find_best_hold(
+    future: Sequence[PriceSlot],
+    profile: Sequence[float] | Mapping[str, Any] | None,
+    standby_kw: float,
+    slot_minutes: int,
+    *,
+    common: Mapping[str, Any],
+    charge_idx: Sequence[int],
+    charge_cost: float,
+) -> tuple[tuple[int, int] | None, float | None]:
+    """Find a profitable full-battery hold window after charging.
+
+    Holding means the inverter stays in a trickle-charge window instead of
+    returning to ECO self-consumption. The grid supplies the house load during
+    the hold while the stored battery energy is preserved for a later expensive
+    period. Only candidate windows in cheap slots before the projected minimum
+    SOC floor are simulated; the best one is returned only when the whole-horizon
+    cost is strictly lower than the charge-only plan.
+    """
+    if not charge_idx:
+        return None, None
+    charge_end = max(charge_idx) + 1
+    if charge_end >= len(future):
+        return None, None
+    trace: list[float] = []
+    _simulate_cost(
+        future,
+        profile,
+        standby_kw,
+        slot_minutes,
+        charge_idx=charge_idx,
+        trace_out=trace,
+        **common,
+    )
+    floor_idx: int | None = None
+    for index in range(charge_end, len(trace)):
+        if trace[index] <= 1e-9:
+            floor_idx = index
+            break
+    if floor_idx is None or floor_idx <= charge_end:
+        return None, None
+    # Only preserve energy if there is a later purchase it can displace at a
+    # meaningfully higher price than buying the house load during the hold.
+    peak_price = max((slot.price for slot in future[floor_idx:]), default=0.0)
+    if peak_price <= 0:
+        return None, None
+    min_gain = 0.02  # €/kWh; ignore marginal/noise trades
+    cheap_limit = peak_price - min_gain
+    max_hold_slots = max(4, int(round(6 * 60 / max(1, slot_minutes))))
+    best_hold: tuple[int, int] | None = None
+    best_cost = charge_cost
+    for start in range(charge_end, floor_idx):
+        if future[start].price > cheap_limit:
+            continue
+        stop_limit = min(floor_idx, start + max_hold_slots)
+        for stop in range(start, stop_limit):
+            if future[stop].price > cheap_limit:
+                break
+            hold_idx = range(start, stop + 1)
+            cost = _simulate_cost(
+                future,
+                profile,
+                standby_kw,
+                slot_minutes,
+                charge_idx=charge_idx,
+                hold_idx=hold_idx,
+                hold_kw=0.0,
+                **common,
+            )
+            if cost < best_cost - 1e-9:
+                best_cost = cost
+                best_hold = (start, stop)
+    if best_hold is None or best_cost >= charge_cost - 0.01:
+        return None, None
+    return best_hold, best_cost
 
 
 def _choose_charge(
@@ -776,6 +856,17 @@ def _choose_charge(
             best_cost = cost
             best_charge_cost = cost
             best_idx = sorted(block)
+            best_hold, best_hold_cost = _find_best_hold(
+                future,
+                profile,
+                standby_kw,
+                slot_minutes,
+                common=common,
+                charge_idx=sorted(block),
+                charge_cost=cost,
+            )
+            if best_hold is not None and best_hold_cost is not None:
+                best_cost = best_hold_cost
     return _ChargeChoice(
         baseline=baseline,
         cost=best_cost,
@@ -1418,8 +1509,11 @@ def build_plan(
         planned_charge_slots = (
             set(charge_idx) | set(extra_charge_idx) | set(protective_charge_idx)
         )
-        if hold_run is not None:
-            planned_charge_slots.update(range(hold_run[0], hold_run[1] + 1))
+        hold_set = (
+            set(range(hold_run[0], hold_run[1] + 1))
+            if hold_run is not None
+            else set()
+        )
         planned_discharge_slots = set(discharge_idx)
         for run_start, run_stop in discharge_runs:
             planned_discharge_slots.update(range(run_start, run_stop + 1))
@@ -1430,20 +1524,25 @@ def build_plan(
         in_standby = False
         standby_start: int | None = None
         for idx, slot in enumerate(future):
+            is_hold = idx in hold_set
             is_charge = idx in planned_charge_slots
             is_discharge = idx in planned_discharge_slots
-            if soc_kwh <= 1e-9 and not is_charge and not is_discharge:
+            if soc_kwh <= 1e-9 and not is_charge and not is_hold and not is_discharge:
                 if not in_standby:
                     in_standby = True
                     standby_start = idx
                 continue
-            if in_standby and (is_charge or is_discharge):
+            if in_standby and (is_charge or is_hold or is_discharge):
                 if standby_start is not None and idx - 1 >= standby_start:
                     standby_runs.append((standby_start, idx - 1))
                 in_standby = False
                 standby_start = None
             load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
-            if is_charge:
+            if is_hold:
+                # A hold window keeps the battery energy in place (the 1%
+                # trickle only holds it; grid supplies house load).
+                pass
+            elif is_charge:
                 kw = max(0.0, charge_power_kw)
                 if usable_kwh > 0:
                     frac = max(0.0, min(1.0, soc_kwh / usable_kwh))

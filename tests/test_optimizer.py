@@ -791,6 +791,56 @@ def test_no_trickle_charge_pause_before_the_peak():
     assert not any("vasthouden" in note for note in plan.notes)
 
 
+def test_full_battery_hold_in_cheap_slot_protects_evening_peak():
+    """Hold a full battery through a cheap period instead of self-consuming it."""
+    start = dt.datetime(2026, 12, 30, 0, 0)
+    prices = []
+    for index in range(96):
+        minute = index * 15
+        hour, minute_in_hour = divmod(minute, 60)
+        if hour < 5 or (hour == 5 and minute_in_hour < 30):
+            price = 0.05
+        elif hour < 21 or (hour == 21 and minute_in_hour < 30):
+            price = 0.15
+        elif hour < 23:
+            price = 0.27
+        else:
+            price = 0.05
+        prices.append(price)
+    plan = optimizer.build_plan(
+        _slots_from_prices(start, prices),
+        start,
+        soc=54,
+        capacity_kwh=30,
+        charge_power_kw=6,
+        discharge_power_kw=6,
+        target_soc=100,
+        min_soc=20,
+        standby_kw=0.0,
+        load_profile=_flat_profile(2.5),
+        rte=0.95,
+        battery_cost_per_kwh=0.05,
+        export_min_spread=0.0,
+        charge_windows=2,
+        discharge_windows=2,
+        lang="nl",
+        end=start + dt.timedelta(days=1),
+    )
+    holds = [w for w in plan.windows if w.mode == "charge" and w.power <= 2]
+    assert holds, "a profitable full-battery hold window should be planned"
+    assert any("vasthouden" in note for note in plan.notes)
+    # The hold must not overlap a full charge/discharge window.
+    for hold in holds:
+        for window in plan.windows:
+            if window is hold:
+                continue
+            assert not (
+                window.start < hold.stop
+                and hold.start < window.stop
+                and window.days == hold.days
+            ), "hold window must not overlap another window"
+
+
 def test_two_day_plan_charges_before_the_morning_peak():
     """A cheap night wins over a marginal peak when 05:00-11:00 is dearer."""
     start = dt.datetime(2026, 11, 29, 19, 15)
