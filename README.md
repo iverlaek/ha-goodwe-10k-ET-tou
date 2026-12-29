@@ -25,9 +25,9 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.2.3)
+## Current status (v4.2.4)
 
-- Release: `v4.2.3` (manifest/tag aligned).
+- Release: `v4.2.4` (manifest/tag aligned).
 - Added aggressive `$$` planner mode, integration-owned monthly P1 CSV files in `/config/goodwe_tou`, and refreshed UI/translations.
 - Configure forms now show descriptive help with a suggested value below every field. The Jeroen.nl token can be entered directly in a masked field; the legacy `/config/.jeroen_token` path is still accepted as a fallback.
 - Planner: temperature-matched load prediction, manual/permanent calculation mode, 100% charge target, battery budget with standby charge windows, tomorrow-price fallback and automatic recalculation, and PV forecast with actual GoodWe history for current/past slots.
