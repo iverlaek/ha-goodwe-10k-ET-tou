@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.2.0";
+const CARD_VERSION = "4.2.1";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -917,7 +917,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._versionChecked = true;
     const maxAttempts = 3;
     try {
-      const r = await fetch(`/local/goodwe_tou/goodwe-tou-planner-card.js?_=${Date.now()}`, { cache: "no-store" });
+      const r = await fetch(`/goodwe_tou/goodwe-tou-planner-card.js?_=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) throw new Error("http " + r.status);
       const t = await r.text();
       const m = t.match(/const CARD_VERSION = "([^"]+)"/);

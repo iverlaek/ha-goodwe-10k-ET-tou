@@ -25,9 +25,9 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.2.0)
+## Current status (v4.2.1)
 
-- Release: `v4.2.0` (manifest/tag aligned).
+- Release: `v4.2.1` (manifest/tag aligned).
 - Added aggressive `$$` planner mode, integration-owned monthly P1 CSV files in `/config/goodwe_tou`, and refreshed UI/translations.
 - Planner: temperature-matched load prediction, manual/permanent calculation mode, 100% charge target, battery budget with standby charge windows, tomorrow-price fallback and automatic recalculation, and PV forecast with actual GoodWe history for current/past slots.
 - Price sources: ENTSO-e/price entity, Tibber, EnerPrice and Jeroen.nl API; with Jeroen the planner shows a 6-day forecast horizon with planning-only charge hints (not written to the inverter).
