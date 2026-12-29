@@ -15,8 +15,10 @@ def test_resolve_language_maps_variants():
     assert i18n.resolve_language("nl-NL") == "nl"
     assert i18n.resolve_language("en") == "en"
     assert i18n.resolve_language("en-GB") == "en"
+    assert i18n.resolve_language("de") == "de"
+    assert i18n.resolve_language("de-DE") == "de"
     # Anything unknown (or empty) falls back to the default.
-    assert i18n.resolve_language("de") == i18n.DEFAULT_LANGUAGE
+    assert i18n.resolve_language("fr") == i18n.DEFAULT_LANGUAGE
     assert i18n.resolve_language(None) == i18n.DEFAULT_LANGUAGE
 
 

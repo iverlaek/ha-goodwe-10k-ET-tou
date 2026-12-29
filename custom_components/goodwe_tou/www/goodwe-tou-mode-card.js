@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -67,6 +67,21 @@ const LANGS = {
     general: "Self consumption",
     smart15: "Smart 15 min",
   },
+  de: {
+    title: "Betriebsmodus",
+    loading: "Kosten werden berechnet\u2026",
+    noData: "Noch keine Kosten verfügbar",
+    now: "Kosten jetzt",
+    constantPower: "Leistung",
+    constantHours: "Dauer",
+    constantReturn: "Danach",
+    hourShort: "Std",
+    windows: "Zeitfenster",
+    tou: "TOU automatisch",
+    no_battery: "Keine Batterie",
+    general: "Eigenverbrauch",
+    smart15: "Smart 15 Min.",
+  }
 };
 
 const resolveLangCode = (value) => {

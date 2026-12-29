@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -131,6 +131,33 @@ const LANGS = {
     inverterUnavailable: "Inverter unavailable, waiting for the inverter to come back again",
     inverterWaiting: "Waiting for the inverter to come back again",
   },
+  de: {
+    title: "Stromkosten",
+    used: "Bisher verbraucht",
+    total: "Erwartete Gesamtkosten heute",
+    remaining: "{value} noch erwartet",
+    energy: "{import} kWh rein · {export} kWh raus",
+    better: "{delta} günstiger",
+    worse: "{delta} teurer",
+    price: "Aktueller Preis {price}/kWh",
+    avgRest: "Durchschnitt Rest {price}/kWh",
+    taxes: "inkl. {value}/kWh Steuern & Gebühren",
+    noData: "keine Daten",
+    loading: "Kosten werden geladen…",
+    trendTitle: "Auswirkung der letzten Änderung an den Fenstern",
+    battery: "Batterie",
+    grid: "Netz",
+    batCharge: "lädt",
+    batDischarge: "entlädt",
+    batIdle: "Leerlauf",
+    gridImport: "bezieht",
+    gridExport: "speist ein",
+    gridIdle: "Leerlauf",
+    batteryTitle: "Batterieleistung: rot = laden, grün = entladen, grau = Leerlauf",
+    gridTitle: "Netzleistung: violett = Bezug, blau = Einspeisung, grau = Leerlauf",
+    inverterUnavailable: "Wechselrichter nicht verfügbar; warte auf Rückkehr des Wechselrichters",
+    inverterWaiting: "Warte auf Rückkehr des Wechselrichters",
+  }
 };
 
 const resolveLangCode = (value) => {

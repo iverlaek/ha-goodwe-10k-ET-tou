@@ -10,7 +10,7 @@
  *   title: Batterij SOC                          # optional
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 
 const STYLES = `
@@ -62,6 +62,12 @@ class GoodweTouSocCard extends HTMLElement {
     try { this._renderRwIndicator(); } catch(e) {}
   }
 
+  _t(key, fallback) {
+    const lang = window.goodweTouLang ? window.goodweTouLang(this._hass) : "en";
+    const dict = (window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[lang] || window.GOODWE_TOU_I18N.en)) || {};
+    return dict[key] || fallback || key;
+  }
+
   _rwEntity() {
     const h = this._hass;
     if (!h) return 'switch.goodwe_time_of_use_block_write';
@@ -77,8 +83,8 @@ class GoodweTouSocCard extends HTMLElement {
     const blocked = !!st && st.state === 'on';
     btn.className = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
     btn.title = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+      ? this._t("writeBlocked", "Read-only: writing to the inverter is blocked. Click to enable read/write.")
+      : this._t("writeAllowed", "Read/write: writing to the inverter is allowed. Click to enable read-only.");
     btn.setAttribute('aria-label', btn.title);
     btn.innerHTML = `<ha-icon icon="${blocked ? 'mdi:alert' : 'mdi:check'}"></ha-icon>`;
     if (!btn._rwBound) {
@@ -103,7 +109,7 @@ class GoodweTouSocCard extends HTMLElement {
           </div>
         </div>
         <div class="scale"><span>0%</span><span>100%</span></div>
-        <div class="version"><span>${this._title} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="Read/write status"></button></div>
+        <div class="version"><span>${this._title} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="${this._t("rwStatus", "Read/write status")}"></button></div>
       </ha-card>
     `;
     this._built = true;

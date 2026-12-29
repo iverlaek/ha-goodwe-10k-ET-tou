@@ -26,7 +26,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 
@@ -119,6 +119,49 @@ const LANGS = {
     columnPv: "PV error (kWh)",
     noValue: "\u2013",
   },
+  de: {
+    title: "Abweichung",
+    samples: (n) => `${n} stündliche Stichproben`,
+    samplesOf: (shown, total) => `${shown} von ${total} stündlichen Stichproben`,
+    empty: "Noch keine Abweichungs-Stichproben gesammelt.",
+    emptyFiltered: "Keine Stichproben für diese Auswahl.",
+    loadFailed: "Abweichungsprotokoll konnte nicht geladen werden",
+    haUnavailable: "Home Assistant ist nicht verfügbar",
+    note: (limit) =>
+      `Neueste ${limit} stündliche Stichproben. Nur die abgeleiteten Werte werden gespeichert; der Rohsensorverlauf bleibt im Recorder.`,
+    model: "Gelernte Hauslast",
+    modelNone: "Wird noch gelernt",
+    modelWaiting: (n, need) => `${n} von ${need} stündlichen Stichproben für das eigene Modell.`,
+    base: "Basis",
+    coeff: "Pro Grad",
+    fit: "Stichproben",
+    r2: "Erklärte Varianz",
+    now: "Jetzt angenommen",
+    nowValue: (kw) => `${kw.toFixed(2)} kW`,
+    today: "Heute",
+    actual: "Ist",
+    planned: "Geplant",
+    deviation: "Abweichung",
+    degreeDays: "Gradtage",
+    feelsLike: "Gefühlt",
+    pvError: "PV-Fehler",
+    filter: "Zeitraum",
+    all: "Alle",
+    todayOnly: "Heute",
+    time: "Zeit",
+    outdoor: "Außen",
+    feels: "Gefühlt",
+    degree: "Grade",
+    pv: "PV",
+    columnActual: "Ist (kWh)",
+    columnPlanned: "Geplant (kWh)",
+    columnDeviation: "Abweichung (kWh)",
+    columnOutdoor: "Außen (°C)",
+    columnFeels: "Gefühlt (°C)",
+    columnDegree: "Grade (°Ch)",
+    columnPv: "PV-Fehler (kWh)",
+    noValue: "\u2013",
+  }
 };
 
 // The integration blends the fitted model with the configured defaults until

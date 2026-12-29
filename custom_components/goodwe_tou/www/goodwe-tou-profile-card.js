@@ -24,7 +24,7 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
@@ -80,6 +80,31 @@ const LANGS = {
     hour: "h",
     kw: "kW",
   },
+  de: {
+    title: "Verbrauchsprofil",
+    coverage: (days, window) => `${days} von ${window} Tagen gemessen`,
+    coverageShort: (days) => `${days} Tage gemessen`,
+    loadFailed: "Verbrauchsprofil konnte nicht geladen werden",
+    haUnavailable: "Home Assistant ist nicht verfügbar",
+    empty: "Noch kein Verbrauchsprofil verfügbar.",
+    disabled: "Das Verbrauchsprofil ist in den Einstellungen ausgeschaltet.",
+    note: (window) =>
+      `Durchschnitt pro Viertelstunde über die letzten ${window} Tage (so weit der Recorder speichert). Der Planer nutzt die Hauslastkurve; Import und Export werden zum Vergleich angezeigt.`,
+    load: "Hauslast",
+    import: "Import",
+    export: "Export",
+    perDay: "Pro Tag",
+    loadKwh: "Hauslast",
+    importKwh: "Import",
+    exportKwh: "Export",
+    period: (days) => `Zeitraum (${days} Tage)`,
+    peak: "Spitze",
+    avg: "Durchschnitt",
+    updated: "Aktualisiert",
+    noValue: "\u2013",
+    hour: "Std",
+    kw: "kW",
+  }
 };
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.

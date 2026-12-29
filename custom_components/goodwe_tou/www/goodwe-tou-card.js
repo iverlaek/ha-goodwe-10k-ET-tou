@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -84,6 +84,27 @@ const LANGS = {
     haUnavailable: "Home Assistant is not available",
     actionFailed: "Action failed",
   },
+  de: {
+    title: "GoodWe Time-of-Use-Optimierung (Day Ahead)",
+    socTitle: "Batterie-SoC",
+    measured: "gemessen",
+    forecast: "Prognose",
+    dayLabels: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+    windowN: (n) => `Fenster ${n}`,
+    powerCharge: (pct) => `${pct}% laden`,
+    powerDischarge: (pct) => `${pct}% entladen`,
+    powerPause: (pct) => `${pct}% Standby`,
+    planned: "für morgen geplant",
+    today: "heute",
+    tomorrow: "morgen",
+    computing: "Berechnung \u2026",
+    loadingData: "Daten laden\u2026",
+    computingForecast: "Prognose wird berechnet\u2026",
+    noData: "Keine SoC-Daten: soc_entity und Recorder prüfen.",
+    noForecast: "Prognose nicht verfügbar (Dienst goodwe_tou.forecast_soc).",
+    haUnavailable: "Home Assistant ist nicht verfügbar",
+    actionFailed: "Aktion fehlgeschlagen",
+  }
 };
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.

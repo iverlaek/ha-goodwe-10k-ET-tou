@@ -68,7 +68,7 @@ class SalderingEndDateEntity(GoodweTouEntity, TextEntity):
         super().__init__(
             coordinator,
             CONF_SALDERING_END_DATE,
-            "Einddatum saldering (legacy)",
+            coordinator._t("entity.saldering_end_date"),
             "mdi:calendar-end",
             domain="text",
             object_id="saldering_end_date",
@@ -95,7 +95,7 @@ class PricingSwitchoverDateEntity(GoodweTouEntity, TextEntity):
         super().__init__(
             coordinator,
             CONF_PRICING_SWITCHOVER_DATE,
-            "Omschakeldatum nieuwe prijzen/belasting",
+            coordinator._t("entity.pricing_switchover_date"),
             "mdi:calendar-sync",
             domain="text",
             object_id="pricing_switchover_date",

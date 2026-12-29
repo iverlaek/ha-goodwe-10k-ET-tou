@@ -48,7 +48,7 @@ CSV_FIELD_HELP = {
 def _csv_header_block() -> str:
     lines = [
         "# GoodWe TOU energy CSV export (monthly).",
-        "# One row per quarter-hour. New file per month: <name>_YYYY-MM.csv in /config/www/<Supplier>/.",
+        "# One row per quarter-hour. New file per month: verbruiksgegevens_YYYY-MM.csv in /config/goodwe_tou/.",
         "# Fields:",
     ]
     for k in CSV_FIELDS:
@@ -72,6 +72,46 @@ def append_csv_row(www_dir: Path, language: str, row: dict[str, Any], when: dt.d
         writer.writerow({k: row.get(k, "") for k in CSV_FIELDS})
     return path
 
+
+def energy_csv_path(csv_dir: Path, when: dt.datetime) -> Path:
+    """Monthly integration-owned consumption CSV path."""
+    return Path(csv_dir) / f"verbruiksgegevens_{when:%Y-%m}.csv"
+
+
+def append_energy_csv_row(csv_dir: Path, row: dict[str, Any], when: dt.datetime) -> Path:
+    """Append one quarter-hour row to the monthly CSV in the TOU directory.
+
+    The timestamp is used as the idempotency key, so a restart or overlapping
+    poll cannot create duplicate rows for the same slot.
+    """
+    base = Path(csv_dir)
+    base.mkdir(parents=True, exist_ok=True)
+    path = energy_csv_path(base, when)
+    stamp = str(row.get("tijd") or when.strftime("%Y.%m.%d-%H:%M:%S"))
+    existing: set[str] = set()
+    has_header = path.exists() and path.stat().st_size > 0
+    if has_header:
+        try:
+            with path.open(encoding="utf-8-sig", newline="") as fh:
+                filtered = (line for line in fh if not line.startswith("#"))
+                reader = csv.DictReader(filtered, delimiter=";")
+                for old in reader:
+                    t = str(old.get("tijd") or "").strip()
+                    if t:
+                        existing.add(t)
+        except Exception:
+            existing = set()
+    if stamp in existing:
+        return path
+    with path.open("a", encoding="utf-8", newline="") as fh:
+        if not has_header:
+            fh.write(_csv_header_block())
+            writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS, delimiter=";")
+            writer.writeheader()
+        else:
+            writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS, delimiter=";")
+        writer.writerow({key: row.get(key, "") for key in CSV_FIELDS})
+    return path
 
 def _num(value: object) -> float | None:
     if value is None:
@@ -122,7 +162,9 @@ def find_csvs(www_dir: Path, language: str = "nl", supplier: str | None = None) 
             return out
     # fallback: any monthly file in supplier dir or www
     for d in dirs:
-        any_monthly = sorted(d.glob("*_????-??.csv"))
+        any_monthly = sorted(d.glob("verbruiksgegevens_????-??.csv")) + sorted(
+            d.glob("consumption_data_????-??.csv")
+        )
         if any_monthly:
             return [p for p in any_monthly if p.is_file()]
     return []
@@ -183,7 +225,7 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
 
 
 def available_months(rows: list[dict[str, Any]]) -> list[str]:
-    return sorted({r["dt"].strftime("%Y-%m") for r in rows})
+    return sorted({r["dt"].strftime("%Y-%m") for r in rows}, reverse=True)
 
 
 PLAN_CSV_FIELDS = ["tijd","import_eur_kwh","export_eur_kwh","planned_mode","window","reason"]
@@ -371,7 +413,7 @@ def list_plan_history_months(www_dir: Path, supplier: str | None) -> list[str]:
     if not months:
         for p in sorted(www_dir.glob('planning_????-??.csv')):
             months.append(p.stem.replace('planning_',''))
-    return sorted(set(months))
+    return sorted(set(months), reverse=True)
 
 
 def compute_invoice(

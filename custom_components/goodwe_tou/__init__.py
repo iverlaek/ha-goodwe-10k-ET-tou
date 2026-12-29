@@ -86,7 +86,7 @@ from .coordinator import (
     window_to_dict,
 )
 from .goodwe_udp import GoodweUdpClient
-from .i18n import translate
+from .i18n import resolve_language, translate
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -457,7 +457,29 @@ def _dashboard_texts(lang: str) -> dict[str, str]:
         "soc": "Battery SOC",
         "main_card": "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract (Day ahead)",
     }
-    return nl if str(lang or "").lower().startswith("nl") else en
+    de = {
+        "dashboard_title": "Goodwe TOU: Kosten für Hausverbrauch und dynamischen Stromvertrag optimieren (Day ahead)",
+        "tab_planning": "TOU-Planung (Day Ahead)",
+        "tab_diagnostics": "GoodWe TOU Diagnose (Day Ahead)",
+        "tab_status": "TOU-Status (Day Ahead)",
+        "tab_settings": "Einstellungen",
+        "tab_weather": "Wetter & Radar",
+        "heading_planning": "Planung mit Day-Ahead-Strompreisen (Day Ahead)",
+        "savings": "Batterie-Ersparnis",
+        "costs": "Stromkosten",
+        "planner": "Ladeplanung (Day Ahead)",
+        "log": "Protokoll",
+        "profile": "Verbrauchsprofil",
+        "power": "GoodWe Leistung",
+        "soc": "Batterie-SOC",
+        "main_card": "Goodwe TOU: Kosten für Hausverbrauch und dynamischen Stromvertrag optimieren (Day ahead)",
+    }
+    code = str(lang or "").lower()
+    if code.startswith("de"):
+        return de
+    if code.startswith("nl"):
+        return nl
+    return en
 
 
 def _localize_dashboard_config(config: dict[str, Any], lang: str) -> dict[str, Any]:
@@ -897,7 +919,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         ) -> dict[str, object]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             coordinator = coordinators[0]
             plan = await coordinator.async_calculate_cheapest_hours(call.data)
             tomorrow = plan.tomorrow
@@ -990,7 +1012,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         ) -> dict[str, list[dict]]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             coordinator = coordinators[0]
             points = await coordinator.async_forecast_soc(call.data)
             return {
@@ -1016,7 +1038,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         ) -> dict[str, object]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await coordinators[0].async_planner_outlook(call.data)
 
         hass.services.async_register(
@@ -1032,7 +1054,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_run_calibration(call: ServiceCall) -> dict[str, object]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await coordinators[0].async_run_charge_calibration()
 
         hass.services.async_register(
@@ -1050,7 +1072,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         ) -> dict[str, list[dict]]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             entries = coordinators[0].activity(
                 window=call.data.get("window"),
                 result=call.data.get("result"),
@@ -1075,7 +1097,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_profile(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return coordinators[0].profile_summary()
 
         hass.services.async_register(
@@ -1091,7 +1113,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_invoice(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await coordinators[0].async_get_invoice(call.data.get("month"))
 
         hass.services.async_register(
@@ -1107,7 +1129,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_cost_series(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await coordinators[0].async_get_cost_series(call.data.get("start"), call.data.get("end"))
 
         hass.services.async_register(
@@ -1123,7 +1145,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_plan_history(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await coordinators[0].async_get_plan_history(call.data.get("month"))
 
         hass.services.async_register(
@@ -1139,7 +1161,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_prerequisites(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await coordinators[0].async_get_prerequisites()
 
         hass.services.async_register(
@@ -1155,7 +1177,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_set_min_soc(call: ServiceCall) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             coord = coordinators[0]
             min_soc = int(call.data["min_soc"])
             new_options = {**coord.entry.options, CONF_MIN_SOC: min_soc}
@@ -1181,11 +1203,16 @@ def _async_register_services(hass: HomeAssistant) -> None:
             candidates.append(base / kind / name)
             candidates.append(base / name)
         path = next((p for p in candidates if p.is_file()), None)
+        error_lang = resolve_language(hass.config.language)
         if path is None:
-            raise HomeAssistantError(f"Profile not found: {name} (looked in config/www/goodwe_tou_tariffs/{kind}/)")
+            raise HomeAssistantError(
+                translate(error_lang, "error.profile_not_found", name=name, kind=kind)
+            )
         data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
         if not isinstance(data, dict):
-            raise HomeAssistantError("Profile YAML must be a mapping")
+            raise HomeAssistantError(
+                translate(error_lang, "error.profile_not_mapping")
+            )
         # allow nested 'values'
         if isinstance(data.get('values'), dict):
             data = {**data['values']}
@@ -1217,10 +1244,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if 'pricing_switchover_date' in data:
                 updates['pricing_switchover_date'] = data['pricing_switchover_date']
         if not updates:
-            raise HomeAssistantError(f"No applicable keys found in {path.name}")
+            raise HomeAssistantError(
+                translate(error_lang, "error.profile_no_keys", name=path.name)
+            )
         coordinators = _coordinators(hass)
         if not coordinators:
-            raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
         for coordinator in coordinators:
             options = dict(coordinator.config_entry.options)
             options.update(updates)
@@ -1291,7 +1320,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_decisions(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             snapshots = coordinators[0].decisions(call.data.get("index"))
             return {"entries": snapshots}
 
@@ -1308,7 +1337,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_log_files(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await hass.async_add_executor_job(coordinators[0].log_files_summary)
 
         hass.services.async_register(
@@ -1324,7 +1353,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_cleanup_log_files(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             return await hass.async_add_executor_job(coordinators[0].cleanup_activity_logs, call.data.get("keep", "last_month"))
 
         hass.services.async_register(
@@ -1340,7 +1369,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_get_training_data(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             days = int(call.data.get("days", 4))
             return {"entries": coordinators[0].training_data(days=days)}
 
@@ -1357,7 +1386,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         async def _handle_refresh_profile(call: ServiceCall) -> dict[str, Any]:
             coordinators = _coordinators(hass)
             if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             profile = await coordinators[0].async_refresh_profile()
             return profile or {}
 

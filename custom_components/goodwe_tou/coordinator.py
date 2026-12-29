@@ -262,7 +262,9 @@ from .optimizer import (
     Plan,
     PlanReason,
     PriceSlot,
+    build_aggressive_plan,
     build_plan,
+    evaluate_plan_cost,
     forecast_soc,
     horizon_end,
     plan_registers,
@@ -955,6 +957,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.planner_manual_resume_at: str | None = None
         #: Last failed automatic re-plan, shown as a warning on the planner card.
         self.auto_replan_error: dict[str, str] | None = None
+        #: Integration-owned consumption CSV writer state.
+        self._last_energy_csv_slot: dt.datetime | None = None
+        self._last_energy_csv_price: float | None = None
+        self._last_energy_csv_totals: tuple[float, float, float, float] | None = None
         #: Per-instance write block, driven by the restored block_write switch.
         self.write_blocked: bool = False
         #: Charge control. An assumed curve is used until a measured file for
@@ -1026,7 +1032,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(self._plan, dict):
             self._plan = {}
         self._plan["windows"] = [window_to_dict(w) for w in wins]
-        self._plan["summary"] = "Loaded from inverter on startup"
+        self._plan["summary"] = self._t("log.loaded_from_inverter")
         self._plan["planned_at"] = dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds")
         self._plan_store.async_delay_save(lambda: dict(self._plan), 2.0)
         self._publish(self.data)
@@ -1048,7 +1054,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ss = stored.get("slot_schedule")
             self._slot_schedule = list(ss) if isinstance(ss, list) else []
             mode = str(stored.get("planner_manual_mode") or "auto")
-            if mode in ("auto", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"):
+            if mode in ("auto", "aggressive", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"):
                 self.planner_manual_mode = mode
             self.planner_manual_resume_at = stored.get("planner_manual_resume_at")
             if "auto_replan_enabled" in stored:
@@ -1056,11 +1062,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 # Old plan store had no explicit flag; default to enabled.
                 self.auto_replan_enabled = True
-                if self.planner_manual_mode != "auto":
+                if self.planner_manual_mode not in ("auto", "aggressive"):
                     self.planner_manual_mode = "auto"
                     self.planner_manual_resume_at = None
             # manual modes always disable auto replan
-            if self.planner_manual_mode != "auto":
+            if self.planner_manual_mode not in ("auto", "aggressive"):
                 self.auto_replan_enabled = False
             if "write_blocked" in stored:
                 self.write_blocked = bool(stored.get("write_blocked"))
@@ -1156,7 +1162,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         files = []
         total = 0
         if base.exists():
-            for p in sorted(base.glob('activity-*.json')):
+            for p in sorted(base.glob('activity-*.json'), reverse=True):
                 try:
                     st = p.stat()
                     size = int(st.st_size)
@@ -2399,6 +2405,75 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.hass.async_add_executor_job(append_status_row, www, supplier, row, slot)
         self._last_status_slot = slot
 
+    async def _async_record_energy_csv(self) -> None:
+        """Write one quarter-hour P1/counter row into /config/goodwe_tou CSV."""
+        from pathlib import Path
+        from .invoice import append_energy_csv_row
+
+        now = dt.datetime.now().astimezone()
+        slot_minute = (now.minute // 15) * 15
+        slot = now.replace(minute=slot_minute, second=0, microsecond=0)
+        if getattr(self, "_last_energy_csv_slot", None) == slot:
+            return
+
+        ct1 = self._float_state("sensor.p1_meter_energy_import_tariff_1", None)
+        ct2 = self._float_state("sensor.p1_meter_energy_import_tariff_2", None)
+        pt1 = self._float_state("sensor.p1_meter_energy_export_tariff_1", None)
+        pt2 = self._float_state("sensor.p1_meter_energy_export_tariff_2", None)
+        if None in (ct1, ct2, pt1, pt2):
+            return
+
+        price = None
+        try:
+            slots = self._price_slots_for({})
+            nearest = None
+            for ps in slots:
+                t = ps.time
+                if t.tzinfo is None:
+                    t = t.replace(tzinfo=slot.tzinfo)
+                local = t.astimezone(slot.tzinfo).replace(second=0, microsecond=0)
+                if local == slot:
+                    price = float(ps.price)
+                    break
+                if local <= slot and (nearest is None or local > nearest[0]):
+                    nearest = (local, float(ps.price))
+            if price is None and nearest is not None and (slot - nearest[0]).total_seconds() <= 3600:
+                price = nearest[1]
+        except Exception:
+            price = None
+        if price is None:
+            price = getattr(self, "_last_energy_csv_price", None)
+        if price is None:
+            return
+
+        prev = getattr(self, "_last_energy_csv_totals", None)
+        if prev is not None:
+            imp_delta = max(0.0, (float(ct1) + float(ct2)) - (prev[0] + prev[1]))
+            exp_delta = max(0.0, (float(pt1) + float(pt2)) - (prev[2] + prev[3]))
+        else:
+            imp_delta = 0.0
+            exp_delta = 0.0
+
+        row = {
+            "tijd": slot.strftime("%Y.%m.%d-%H:%M:%S"),
+            "consumptie[kWh]": f"{imp_delta:.3f}",
+            "production[kWh]": f"{exp_delta:.3f}",
+            "Prod Tarif 1[kWh]": f"{float(pt1):.3f}",
+            "Prod Tarif 2 [kWh]": f"{float(pt2):.3f}",
+            "Cons Tarif 1 [kWh]": f"{float(ct1):.3f}",
+            "Cons Tarif 2[kWh]": f"{float(ct2):.3f}",
+            "gasverbruik [m3]": "",
+            "temp[deg]": "",
+            "graad dag[deg]": "",
+            "kwh-kwartierprijs (entso)": "",
+            "kwh prijs Tibber": f"{float(price):.5f}",
+        }
+        base = Path(self.hass.config.path("goodwe_tou"))
+        await self.hass.async_add_executor_job(append_energy_csv_row, base, row, slot)
+        self._last_energy_csv_totals = (float(ct1), float(ct2), float(pt1), float(pt2))
+        self._last_energy_csv_price = float(price)
+        self._last_energy_csv_slot = slot
+
     async def _async_save_plan_history(self, plan: Any, overrides: Mapping[str, Any] | None = None) -> None:
         from pathlib import Path
         from .invoice import append_plan_history
@@ -2465,36 +2540,37 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             # GoodWe inverter sensors
             soc = self._state(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY))
-            add("GoodWe inverter integration (HACS: mletenay/goodwe)", soc is not None, f"SOC entity: {self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)}", True, "tested with GoodWe integration")
+            soc_entity = self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY)
+            add(self._t("prereq.goodwe_name"), soc is not None, self._t("prereq.detail_soc", entity=soc_entity), True, self._t("prereq.tested_goodwe"))
             batt_candidates = ['sensor.goodwe_battery_power', 'sensor.battery_power']
             batt_found = next((e for e in batt_candidates if self._state(e) is not None), None)
-            add("Battery power sensor", batt_found is not None, batt_found or " / ".join(batt_candidates), True, "")
+            add(self._t("prereq.battery_power"), batt_found is not None, batt_found or " / ".join(batt_candidates), True, "")
             pv = self._state(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY))
-            add("PV/solar entity", pv is not None, str(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)), True, "")
+            add(self._t("prereq.pv_entity"), pv is not None, str(self._option(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)), True, "")
 
             # P1 meter
             from .const import CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY
             p1 = self._state(self._option(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY))
-            add("P1 meter / grid power entity", p1 is not None, str(self._option(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)), True, "tested with DSMR/P1 meter")
+            add(self._t("prereq.p1_meter"), p1 is not None, str(self._option(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY)), True, self._t("prereq.tested_p1"))
             # price source
             src = self._option(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE)
             price = self._state(self._option(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY))
             tibber = self.hass.services.has_service('tibber','get_prices')
             if src == 'tibber':
-                add("Tibber integration (get_prices service)", tibber, "service tibber.get_prices", True, "tested with Tibber integration")
+                add(self._t("prereq.tibber"), tibber, "service tibber.get_prices", True, self._t("prereq.tested_tibber"))
             else:
-                add("Price entity (ENTSO-e/Nordpool style)", price is not None, str(self._option(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY)), True, "tested with ENTSO-e/Nordpool price entities")
+                add(self._t("prereq.price_entity"), price is not None, str(self._option(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY)), True, self._t("prereq.tested_price_entity"))
             # weather
             weather = self._state(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY))
-            add("Weather entity", weather is not None, str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY)), False, "")
+            add(self._t("prereq.weather"), weather is not None, str(self._option(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY)), False, "")
             # recorder
             rec = 'recorder' in self.hass.config.components
-            add("Recorder (HA built-in)", rec, "required for history/statistics", True, "HA built-in")
+            add(self._t("prereq.recorder"), rec, self._t("prereq.recorder_detail"), True, self._t("prereq.ha_builtin"))
             # solar forecast
             solcast = self._state(self._option(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY))
-            add("Solar forecast entity (Solcast/Forecast.Solar)", solcast is not None, str(self._option(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY)), False, "optional")
+            add(self._t("prereq.solcast"), solcast is not None, str(self._option(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY)), False, self._t("prereq.optional"))
         except Exception as err:
-            add("Prerequisite check error", False, str(err), False, "")
+            add(self._t("prereq.error"), False, str(err), False, "")
         try:
             import json as _json
             from pathlib import Path as _Path
@@ -2556,20 +2632,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {"month": month, "months": months, "rows": rows, "supplier": supplier}
 
     async def async_get_invoice(self, month: str | None = None) -> dict[str, Any]:
-        """Compute monthly invoice from P1 CSV in /config/www."""
+        """Compute monthly invoice from the integration-owned CSV in /config/goodwe_tou."""
         from pathlib import Path
         from .invoice import load_all_rows, available_months, compute_invoice
 
-        www = Path(self.hass.config.path("www"))
-        supplier = str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or "")
-        rows, csv_names = await self.hass.async_add_executor_job(load_all_rows, www, self.language, supplier)
+        data_dir = Path(self.hass.config.path("goodwe_tou"))
+        rows, csv_names = await self.hass.async_add_executor_job(load_all_rows, data_dir, "nl", None)
         if not rows:
-            return {"error": "csv_not_found", "searched_in": str(www), "expected": "verbruiksgegevens_YYYY-MM.csv or verbruiksgegevens.csv"}
+            return {"error": "csv_not_found", "searched_in": str(data_dir), "expected": "verbruiksgegevens_YYYY-MM.csv in /config/goodwe_tou"}
         months = available_months(rows)
         if not month:
             now = dt.datetime.now().date()
             prev = (now.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
-            month = prev if prev in months else (months[-1] if months else "")
+            month = prev if prev in months else (months[0] if months else "")
         # Use configured values when set; fall back to Tibber 2026 invoice defaults.
         vat_percent = float(self._option(CONF_VAT_PERCENT, DEFAULT_VAT_PERCENT) or 21)
         inkoop = float(self._option(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH) or 0)
@@ -2593,7 +2668,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vermindering_eb_per_day=float(self._option(CONF_VERMINDERING_EB_PER_DAY_EUR, DEFAULT_VERMINDERING_EB_PER_DAY_EUR) or -1.4242),
         )
         inv["months"] = months
-        inv["csv"] = csv_names[-1] if csv_names else None
+        month_csv = f"verbruiksgegevens_{month}.csv"
+        inv["csv"] = month_csv if month_csv in csv_names else (csv_names[-1] if csv_names else None)
         inv["csv_files"] = csv_names
         return inv
     async def async_get_cost_series(self, start: str | None = None, end: str | None = None) -> dict[str, Any]:
@@ -2601,9 +2677,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         from pathlib import Path
         from .invoice import load_all_rows, compute_cost_series
 
-        www = Path(self.hass.config.path("www"))
-        supplier = str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or "")
-        rows, _csv_names = await self.hass.async_add_executor_job(load_all_rows, www, self.language, supplier)
+        data_dir = Path(self.hass.config.path("goodwe_tou"))
+        rows, _csv_names = await self.hass.async_add_executor_job(load_all_rows, data_dir, "nl", None)
         if not rows:
             return {"error": "csv_not_found"}
         today = dt.datetime.now().date()
@@ -3189,6 +3264,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self._async_record_status(data)
         except Exception:
             _LOGGER.debug("Failed to record status", exc_info=True)
+        try:
+            await self._async_record_energy_csv()
+        except Exception:
+            _LOGGER.debug("Failed to record energy CSV", exc_info=True)
         return data
 
     async def _write(self, mapping: Mapping[int, int]) -> None:
@@ -3527,7 +3606,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             lines = []
             if import_now is not None:
-                lines.append(f"Costs until now: P1 import {import_now:.2f} kWh (live meter total).")
+                lines.append(
+                    self._t("plan.detail_costs_until_now", import_now=import_now)
+                )
             for w in targets:
                 mode = str(w.get("mode") or "")
                 if mode not in ("charge", "discharge"):
@@ -3559,11 +3640,43 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     total_cost += net * pr
                     per15.append(f"{t.strftime('%H:%M')} {pr:.3f}€/kWh {net:+.2f}kWh €{(net*pr):+.2f}")
                 if mode == "discharge":
-                    lines.append(f"Discharge {start}-{stop} {int(pct*100)}%: expected export {abs(min(0,total_kwh)):.2f} kWh, revenue €{abs(min(0,total_cost)):.2f}.")
-                    lines.append("Future revenue (per 15m): " + ("; ".join(per15) if per15 else "no price slots"))
+                    lines.append(
+                        self._t(
+                            "plan.detail_discharge",
+                            start=start,
+                            stop=stop,
+                            pct=int(pct * 100),
+                            kwh=abs(min(0, total_kwh)),
+                            rev=abs(min(0, total_cost)),
+                        )
+                    )
+                    lines.append(
+                        self._t(
+                            "plan.detail_future_revenue",
+                            values="; ".join(per15)
+                            if per15
+                            else self._t("plan.detail_no_price_slots"),
+                        )
+                    )
                 else:
-                    lines.append(f"Charge {start}-{stop} {int(pct*100)}%: expected meter import {max(0,total_kwh):.2f} kWh, avg/slot price cost €{max(0,total_cost):.2f}.")
-                    lines.append("Future costs (per 15m): " + ("; ".join(per15) if per15 else "no price slots"))
+                    lines.append(
+                        self._t(
+                            "plan.detail_charge",
+                            start=start,
+                            stop=stop,
+                            pct=int(pct * 100),
+                            kwh=max(0, total_kwh),
+                            cost=max(0, total_cost),
+                        )
+                    )
+                    lines.append(
+                        self._t(
+                            "plan.detail_future_costs",
+                            values="; ".join(per15)
+                            if per15
+                            else self._t("plan.detail_no_price_slots"),
+                        )
+                    )
             # summary
             # compute totals
             charge_cost = 0.0
@@ -3592,10 +3705,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     else:
                         net = house + charge_kw * pct * 0.25
                         charge_cost += max(0, net*pr)
-            lines.append(f"Summary: charge cost €{charge_cost:.2f} - discharge revenue €{discharge_rev:.2f} = €{(charge_cost-discharge_rev):.2f}.")
+            lines.append(
+                self._t(
+                    "plan.detail_summary",
+                    charge=charge_cost,
+                    discharge=discharge_rev,
+                    net=charge_cost - discharge_rev,
+                )
+            )
             return "\n".join(lines)
         except Exception as err:
-            return f"Plan detail unavailable: {err}"
+            return self._t("plan.detail_unavailable", error=err)
 
     async def async_apply(self) -> None:
         """Write every window to the inverter and verify the result."""
@@ -3705,7 +3825,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if self.write_blocked:
             self._record(
-                "guard", result="error", reason="Write blocked: nothing sent"
+                "guard", result="error", reason=self._t("log.write_blocked_guard")
             )
             self._publish(self.data)
             return
@@ -3885,7 +4005,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         path. An empty plan also sets general work mode, so the battery covers
         the house load until Auto/ECO mode is pressed again.
         """
-        reason = "24 hour self consumption mode"
+        reason = self._t("plan.self_consumption_mode")
         self.auto_replan_enabled = False
         self._cancel_plan_retries()
         await self.async_stage_tomorrow([], reason=reason)
@@ -4307,7 +4427,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         TODO(tax): 2027 Zonneplan-methode is approximated as on/off export-tax penalty.
         Real correction is supplier settlement (battery in/out vs smart meter volumes).
-        Also wire periodic CSV export writer (see AGENTS.md TODO).
+        Monthly consumption CSV is written to /config/goodwe_tou by the coordinator.
 
         Uses this-year config before switchover date and next-year config on/after it.
         Export comes from export price entity when configured, otherwise mirrors import
@@ -4471,7 +4591,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not signature or signature == self._published_tomorrow_price_sig:
             return None
         self._published_tomorrow_price_sig = signature
-        if self.planner_manual_mode == "auto":
+        if self.planner_manual_mode in ("auto", "aggressive"):
             return await self.async_auto_replan()
         # Manual planning: refresh the calculated preview/plan data only, without
         # touching the inverter windows the user is managing by hand.
@@ -4637,6 +4757,68 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # is judged against tomorrow's prices too, and the 15-minute re-check
         # keeps both columns on the minimum-cost line.
         full = build(slots, now, soc, limit)
+        if self.planner_manual_mode == "aggressive":
+            aggressive_min_soc = max(30.0, min_soc)
+            try:
+                aggressive_full = build_aggressive_plan(
+                    slots,
+                    now,
+                    soc=soc,
+                    capacity_kwh=capacity_kwh,
+                    charge_power_kw=charge_kw,
+                    discharge_power_kw=discharge_kw,
+                    target_soc=target_soc,
+                    min_soc=aggressive_min_soc,
+                    pv_credit_kwh=pv_credit_kwh,
+                    pv_profile=pv_profile,
+                    standby_kw=standby_kw,
+                    load_profile=load_profile,
+                    export_hours=None if export_hours is None else float(export_hours),
+                    rte=rte,
+                    battery_cost_per_kwh=battery_cost_per_kwh,
+                    export_min_spread=export_min_spread,
+                    export_vat_percent=float(self._option(CONF_VAT_PERCENT, DEFAULT_VAT_PERCENT) or 0),
+                    export_vat_from=self._pricing_switchover_date(),
+                    max_windows=8,
+                    charge_windows=charge_windows,
+                    discharge_windows=discharge_windows,
+                    power_percent=window_power,
+                    lang=self.language,
+                    end=limit,
+                )
+                eval_common = dict(
+                    prices=slots,
+                    now=now,
+                    soc=soc,
+                    capacity_kwh=capacity_kwh,
+                    target_soc=target_soc,
+                    charge_power_kw=charge_kw,
+                    discharge_power_kw=discharge_kw,
+                    standby_kw=standby_kw,
+                    load_profile=load_profile,
+                    pv_credit_kwh=pv_credit_kwh,
+                    pv_profile=pv_profile,
+                    export_hours=None if export_hours is None else float(export_hours),
+                    rte=rte,
+                    battery_cost_per_kwh=battery_cost_per_kwh,
+                    export_min_spread=export_min_spread,
+                    export_vat_percent=float(self._option(CONF_VAT_PERCENT, DEFAULT_VAT_PERCENT) or 0),
+                    export_vat_from=self._pricing_switchover_date(),
+                    end=limit,
+                )
+                normal_cost = evaluate_plan_cost(
+                    full.windows, min_soc=min_soc, **eval_common
+                )
+                aggressive_cost = evaluate_plan_cost(
+                    aggressive_full.windows, min_soc=aggressive_min_soc, **eval_common
+                )
+                if aggressive_cost < normal_cost - 1e-6:
+                    full = aggressive_full
+                else:
+                    full.notes.append(self._t("plan.aggressive_fallback"))
+            except Exception:
+                _LOGGER.debug("Aggressive planner failed; keeping A plan", exc_info=True)
+                full.notes.append(self._t("plan.aggressive_fallback"))
         pairs = list(zip(full.windows, full.reasons, strict=False))
         tomorrow_bit = day_bit(tomorrow_start)
         today_pairs = [pair for pair in pairs if not pair[0].mask & tomorrow_bit]
@@ -4658,7 +4840,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         plan.tomorrow = (
             split(tomorrow_pairs, [self._t("plan.tomorrow_predicted_prices")])
             if tomorrow_pairs
-            else Plan(lang=full.lang, notes=["24 hour self consumption mode"])
+            else Plan(lang=full.lang, notes=[self._t("plan.self_consumption_mode")])
         )
         baseline = self._current_windows()
         if baseline:
@@ -4730,7 +4912,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 plan.windows = plan.windows[: len(WINDOWS)]
 
         if not plan.windows:
-            plan.notes.insert(0, "24 hour self consumption mode")
+            plan.notes.insert(0, self._t("plan.self_consumption_mode"))
         return plan
 
     def decisions(
@@ -4894,11 +5076,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
 
     def _apply_planner_manual_mode(self, mode: str) -> str:
-        order = ["auto", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"]
+        order = ["auto", "aggressive", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"]
         nxt = mode if mode in order else "auto"
         self.planner_manual_mode = nxt
         now = dt.datetime.now(dt.UTC).astimezone()
-        if nxt == "auto":
+        if nxt in ("auto", "aggressive"):
             self.planner_manual_resume_at = None
             self.auto_replan_enabled = True
         elif nxt in ("permanent", "keep_today", "keep_tomorrow"):
@@ -4920,15 +5102,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return nxt
 
     async def async_cycle_planner_manual_mode(self) -> str:
-        """Cycle planner mode: auto -> permanent -> until_tomorrow -> keep_today -> keep_tomorrow -> auto."""
-        order = ["auto", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"]
+        """Cycle planner mode: auto (A) -> aggressive ($$) -> permanent (M) -> until_tomorrow (M1) -> auto."""
+        order = ["auto", "aggressive", "permanent", "until_tomorrow"]
         cur = self.planner_manual_mode if self.planner_manual_mode in order else "auto"
         nxt = order[(order.index(cur) + 1) % len(order)]
-        return self._apply_planner_manual_mode(nxt)
+        return await self.async_set_planner_manual_mode(nxt)
 
     async def async_set_planner_manual_mode(self, mode: str) -> str:
-        """Set planner mode directly."""
-        return self._apply_planner_manual_mode(mode)
+        """Set planner mode directly and refresh automatic modes immediately."""
+        nxt = self._apply_planner_manual_mode(mode)
+        if nxt in ("auto", "aggressive"):
+            try:
+                await self.async_recalculate_costs(force=True)
+            except Exception:
+                _LOGGER.debug("Immediate recalculation after mode change failed", exc_info=True)
+        return nxt
 
     async def async_stage_tomorrow(
         self,
@@ -4955,7 +5143,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not current:
             return
         windows = [window_to_dict(w) for w in current if w.enabled]
-        await self.async_stage_tomorrow(windows, reason="Copied from today")
+        await self.async_stage_tomorrow(windows, reason=self._t("log.copied_from_today"))
 
     async def async_copy_tomorrow_to_today(self) -> None:
         """Copy tomorrow's staged plan to today's windows (applies to inverter)."""
@@ -4963,7 +5151,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         windows = list(staged.get("windows") or [])
         if not windows:
             return
-        await self.async_set_windows(windows, reason="Copied from tomorrow")
+        await self.async_set_windows(windows, reason=self._t("log.copied_from_tomorrow"))
 
     async def async_clear_plan_schemes(
         self, *, today: bool = False, tomorrow: bool = False
@@ -4992,13 +5180,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """At 23:59, put tomorrow's plan into the single inverter window bank."""
         if self.write_blocked:
             self._record(
-                "guard", result="error", reason="23:59 swap skipped: write is blocked"
+                "guard", result="error", reason=self._t("log.tomorrow_swap_blocked")
             )
             self._publish(self.data)
             return
         staged = (self._plan or {}).get("tomorrow") or {}
         windows = list(staged.get("windows") or [])
-        reason = staged.get("summary") or "Tomorrow's staged plan"
+        reason = staged.get("summary") or self._t("plan.tomorrow_staged_plan")
         if self.auto_replan_enabled:
             # The last re-check before midnight uses the newest prices and SoC,
             # so an error in an earlier forecast cannot survive the whole day.
@@ -5012,7 +5200,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     windows = [window_to_dict(window) for window in fresh.windows]
                     reason = fresh.summary or reason
         if not windows:
-            reason = "24 hour self consumption mode"
+            reason = self._t("plan.self_consumption_mode")
         await self.async_set_windows(windows, reason=reason)
         # Keep both days the same after midnight: copy applied scheme to tomorrow too.
         if windows:
@@ -5077,31 +5265,36 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         test_tomorrow: float | None = None,
     ) -> str:
         """Human note: which temp/date range was used for consumption estimate."""
-        lang = self.language
         _days, matches = self._matched_day_profiles(test_today, test_tomorrow)
         if matches:
             now = dt.datetime.now(dt.UTC).astimezone().date()
             parts: list[str] = []
-            for offset, label_nl, label_en in (
-                (0, "vandaag", "today"),
-                (1, "morgen", "tomorrow"),
-            ):
+            for offset, day_key in ((0, "day.today"), (1, "day.tomorrow")):
                 key = (now + dt.timedelta(days=offset)).isoformat()
                 info = matches.get(key)
                 if not info:
                     continue
-                label = label_nl if lang == "nl" else label_en
+                label = self._t(day_key)
                 near = ""
                 if not info.get("exact"):
-                    near = " dichtstbijzijnde" if lang == "nl" else " nearest"
-                test_tag = " (test)" if info.get("test") else ""
+                    near = self._t("plan.profile_nearest")
+                test_tag = self._t("plan.profile_test_tag") if info.get("test") else ""
                 parts.append(
-                    f"{label}{test_tag} {info['target_temp']:.1f}°C → "
-                    f"{info['source_date']} ({info['source_temp']:.1f}°C{near})"
+                    self._t(
+                        "plan.profile_matched_item",
+                        day=f"{label}{test_tag}",
+                        target=float(info["target_temp"]),
+                        source=info["source_date"],
+                        source_temp=float(info["source_temp"]),
+                        near=near,
+                    )
                 )
             if parts:
-                head = "Verbruiksprofiel" if lang == "nl" else "Consumption profile"
-                return f" {head}: " + "; ".join(parts) + "."
+                return self._t(
+                    "plan.profile_matched_summary",
+                    head=self._t("plan.load_profile_head"),
+                    parts="; ".join(parts),
+                )
         info = self._selected_profile_temp_bin()
         if not info:
             return ""
@@ -5111,17 +5304,24 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hi = b + c / 2.0
         dates = info.get("dates") or []
         n = len(dates)
-        shown = ", ".join(dates[-3:]) if dates else ("geen" if lang == "nl" else "none")
+        shown = ", ".join(dates[-3:]) if dates else self._t("plan.profile_temp_none")
         kwh = info.get("day_kwh")
-        kwh_txt = f", gem. {kwh:.1f} kWh/dag" if isinstance(kwh, (int, float)) else (f", avg {kwh:.1f} kWh/day" if isinstance(kwh, (int, float)) else "")
-        # rebuild with language-specific labels
-        if lang == "nl":
-            kwh_txt = f", gem. huisverbruik {kwh:.1f} kWh/dag" if isinstance(kwh, (int, float)) else ""
-            more = f" (+{n-3} meer)" if n > 3 else ""
-            return f" Verbruiksschatting: temp {info['temp']:.1f}°C → bin {lo:.0f}..{hi:.0f}°C; {n} dag(en) ({shown}{more}){kwh_txt}."
-        kwh_txt = f", avg house use {kwh:.1f} kWh/day" if isinstance(kwh, (int, float)) else ""
-        more = f" (+{n-3} more)" if n > 3 else ""
-        return f" Consumption estimate: temp {info['temp']:.1f}°C → bin {lo:.0f}..{hi:.0f}°C; {n} day(s) ({shown}{more}){kwh_txt}."
+        kwh_txt = (
+            self._t("plan.profile_temp_kwh", kwh=kwh)
+            if isinstance(kwh, (int, float))
+            else ""
+        )
+        more = self._t("plan.profile_temp_more", count=n - 3) if n > 3 else ""
+        return self._t(
+            "plan.profile_temp_summary",
+            temp=float(info["temp"]),
+            lo=lo,
+            hi=hi,
+            count=n,
+            shown=shown,
+            more=more,
+            kwh=kwh_txt,
+        )
 
     def _log_profile_temp_bin_days(self) -> None:
         """Log the days that form the selected temperature bin (midnight)."""
@@ -5599,18 +5799,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if voltage is not None and threshold > 0 and voltage < threshold:
             return self._t("log.guard", voltage=voltage, threshold=threshold)
         if threshold > 0 and spread is not None and max_spread > 0 and spread >= max_spread and voltage is not None and voltage < 3300:
-            return f"Battery cell spread {spread}mV (min {voltage}mV) is high; stopping automation"
+            return self._t("log.guard_spread", spread=spread, voltage=voltage)
         # LFP temperature danger zone (5C warning margin).
         t_min = self._float_state("sensor.battery_min_cell_temperature", None)
         t_max = self._float_state("sensor.battery_max_cell_temperature", None)
         if t_min is not None and t_min < 5.0:
-            return f"Battery min cell temp {t_min:.1f}C is below 5C warning zone; battery unavailable"
+            return self._t("log.guard_temp_min_low", temp=t_min)
         if t_min is not None and t_min > 55.0:
-            return f"Battery min cell temp {t_min:.1f}C is too high; battery unavailable"
+            return self._t("log.guard_temp_min_high", temp=t_min)
         if t_max is not None and t_max > 50.0:
-            return f"Battery max cell temp {t_max:.1f}C is above 50C warning zone; battery unavailable"
+            return self._t("log.guard_temp_max_high", temp=t_max)
         if t_max is not None and t_max < 0.0:
-            return f"Battery max cell temp {t_max:.1f}C is below 0C; battery unavailable"
+            return self._t("log.guard_temp_max_low", temp=t_max)
         return None
 
     async def _async_force_safe_idle(self) -> None:
@@ -5622,7 +5822,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 windows[n] = TouWindow(start=dt.time(0,0), stop=dt.time(0,0), mode="off", power=0, days="none")
             await self._write_verified(self._registers_for(windows))
             self._publish(await self._call(self._read_all))
-            self._record("guard", result="ok", reason="Cell danger: forced idle (CEW-style safety)")
+            self._record("guard", result="ok", reason=self._t("log.cell_danger_idle"))
         except Exception as err:
             _LOGGER.warning("Cell safety idle failed: %s", err)
 
@@ -5724,7 +5924,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Recompute plan/costs every 15 min without writing to inverter."""
         try:
             await self._async_refresh_tibber_prices()
-            if not force and self.planner_manual_mode != "auto":
+            if not force and self.planner_manual_mode not in ("auto", "aggressive"):
                 self._record_training_snapshot("interval")
                 return None
             plan = self._plan_cheapest_hours()

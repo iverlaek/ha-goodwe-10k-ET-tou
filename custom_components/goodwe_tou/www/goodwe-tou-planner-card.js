@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -91,6 +91,8 @@ const LANGS = {
     programmed: "Met het optimale schema geprogrammeerd",
     programmedInfo: "Met het optimale schema geprogrammeerd",
     manualModeAuto: "Automatische herberekening actief",
+    calculating: "Berekenen...",
+    manualModeAggressive: "Agressieve modus $$: 30% SOC-ondergrens, PV eerst, winstgevend laden/ontladen",
     manualModePermanent: "Handmatige modus: automatische herberekening uit tot je dit weer inschakelt",
     manualModeUntilTomorrow: "Handmatige modus: automatische herberekening uit tot morgen",
     replanFailed: "Automatische herberekening mislukt",
@@ -217,6 +219,11 @@ const LANGS = {
     now: "Nu",
     estSoc: "geschatte SOC",
     wiggleRoom: "speelruimte over",
+    forecastOnly: "Planningsweergave op basis van de verwachte prijzen — wordt niet naar de omvormer geschreven",
+    hintLabel: "Hint",
+    chargeWord: "laden",
+    dischargeWord: "ontladen",
+    nextChargeHint: "Volgende laadhint: {value}",
   },
   en: {
     title: "Planning using day-ahead electricity prices",
@@ -239,6 +246,8 @@ const LANGS = {
     programmed: "Programmed with the optimal schedule",
     programmedInfo: "Programmed with the optimal schedule",
     manualModeAuto: "Automatic recalculation mode",
+    calculating: "Calculating...",
+    manualModeAggressive: "Aggressive $$ mode: 30% SOC floor, PV first, profitable charge/discharge",
     manualModePermanent: "Manual mode: automatic recalculation off until re-enabled",
     manualModeUntilTomorrow: "Manual mode: automatic recalculation off until tomorrow",
     replanFailed: "Automatic recalculation failed",
@@ -365,6 +374,166 @@ const LANGS = {
     now: "Now",
     estSoc: "est. SOC",
     wiggleRoom: "wiggle room left",
+    forecastOnly: "Planning view based on forecast prices — not written to the inverter",
+    hintLabel: "Hint",
+    chargeWord: "charge",
+    dischargeWord: "discharge",
+    nextChargeHint: "Next charge hint: {value}",
+  },
+  de: {
+    title: "Planung auf Basis dynamischer Day-Ahead-Strompreise",
+    autoRecalc: "alle 15 Min. neu berechnen",
+    paused: "Pausiert",
+    autoRecalcTitle: "Alle 15 Minuten die günstigsten Stunden neu berechnen; Fenster bleiben unverändert",
+    autoRecalcOffTitle: "Automatische Neuberechnung ist aus; klicken, um alle 15 Minuten neu zu berechnen",
+    writeBlocked: "Nur Lesen: Schreiben auf den Wechselrichter ist blockiert. Klicken, um Lesen/Schreiben zu aktivieren.",
+    writeAllowed: "Lesen/Schreiben: Schreiben auf den Wechselrichter ist erlaubt. Klicken, um Nur-Lesen zu aktivieren.",
+    read: "Vom Wechselrichter lesen",
+    reading: "Vom Wechselrichter lesen...",
+    readOk: "Vom Wechselrichter gelesen",
+    calc: "Günstigste Stunden berechnen",
+    apply: "Auf Wechselrichter schreiben",
+    applyOpt: "Schema anwenden",
+    applying: "Auf Wechselrichter schreiben...",
+    validating: "Auf Wechselrichter prüfen...",
+    removeSchedule: "Zeitplan entfernen",
+    notProgrammed: "Nicht mit dem optimalen Plan programmiert",
+    programmed: "Mit dem optimalen Plan programmiert",
+    programmedInfo: "Mit dem optimalen Plan programmiert",
+    manualModeAuto: "Automatische Neuberechnung aktiv",
+    calculating: "Berechnen...",
+    manualModeAggressive: "Aggressiver $$-Modus: 30%-SOC-Untergrenze, PV zuerst, profitables Laden/Entladen",
+    manualModePermanent: "Manueller Modus: automatische Neuberechnung aus, bis wieder aktiviert",
+    manualModeUntilTomorrow: "Manueller Modus: automatische Neuberechnung bis morgen aus",
+    replanFailed: "Automatische Neuberechnung fehlgeschlagen",
+    inverterQueueTitle: "An Wechselrichter (nächste 3, alle 15 Min. geprüft)",
+    inverterQueueEmpty: "Keine aktiven Fenster",
+    spread: "min. Spread",
+    spreadTitle: "Minimaler Export-Spread über dem Einkaufspreis in Cent pro kWh. Ändern und dann \u201eGünstigste Stunden berechnen\u201c klicken.",
+    batteryCost: "Batterieverlust",
+    batteryCostTitle: "Batterieverschleißkosten pro kWh in Cent. Werden auf jede geladene oder entladene kWh aufgeschlagen.",
+    rte: "RTE",
+    rteTitle: "Round-Trip-Wirkungsgrad der Batterie in Prozent. Bei 85% gehen beim Laden und Entladen etwa 15% verloren.",
+    maxPower: "max. Laden",
+    maxPowerTitle: "Maximale Leistung, die dynamisches Laden anfordern darf, in kW. Der Wechselrichter sättigt bei etwa 7 kW; 70% und 100% liefern dasselbe.",
+    dynamicBadge: "dynamisch",
+    dynamicTitle: "Dieses Fenster folgt jede Minute dem Zähler: Es lädt mehr bei Einspeisung und weniger bei Bezug. Start, Ende und Tage bilden das Zeitfenster.",
+    dayLabels: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+    dayFull: [
+      "Montag",
+      "Dienstag",
+      "Mittwoch",
+      "Donnerstag",
+      "Freitag",
+      "Samstag",
+      "Sonntag",
+    ],
+    noDays: "keine",
+    everyDay: "jeden Tag",
+    weekdays: "Mo\u2013Fr",
+    weekend: "Sa\u2013So",
+    todaySuffix: " (heute)",
+    todayColumn: "Heute",
+    tomorrowColumn: "Morgen",
+    predicted: "prognostizierte Preise",
+    hint: "Balken ziehen, um die Zeit zu ändern; Fenster dürfen sich nicht überschneiden.",
+    charge: "laden",
+    discharge: "entladen",
+    extraCharge: "zusätzlich laden",
+    pause: "Standby",
+    selfConsumption: "Eigenverbrauch",
+    generalMode: "Allgemeinmodus",
+    windowN: (n) => `Fenster ${n}`,
+    notOn: (d) => `nicht am ${d}`,
+    inactive: "inaktiv",
+    expired: "abgelaufen",
+    active: "aktiv",
+    activate: "aktivieren",
+    notActiveOn: (d) => `nicht aktiv am ${d}`,
+    greyGeneral: "Grau = Allgemeinmodus (außerhalb der Fenster)",
+    gridCharge: "Laden vom Netz",
+    solarCharge: "Laden von Solar",
+    noCharge: "Kein Laden",
+    markerLegend: "Violett = Netz · grün = Solar",
+    nowPrefix: "Jetzt: ",
+    price: "Preis",
+    whyTimes: "Warum diese Zeiten",
+    windowPill: (n) => `Fenster ${n}`,
+    planPill: "Plan",
+    compareTitle: "Heutiger Plan",
+    currentSchedule: "Vom Wechselrichter / manuell bearbeitet",
+    optimizedSchedule: "Berechnetes Optimum",
+    costEstimate: "Preisschätzung",
+    reason: "Grund für die Abweichung vom programmierten Optimum; wir nutzen dies zur Verbesserung des Algorithmus",
+    reasonTitle: "Warum weicht dieser Plan vom Optimum ab? Wird mit dem Plan protokolliert.",
+    cancel: "Abbrechen",
+    saveReason: "Bemerkung speichern",
+    calcFirst: "Zuerst das Optimum berechnen.",
+    appliedOptimum: "Berechnetes Optimum angewendet",
+    costBasis: "Schätzung pro kW Batterieleistung",
+    haUnavailable: "Home Assistant ist nicht verfügbar",
+    clickTimeline: "Zeitleiste anklicken, um einen Start zu wählen, dann + Schema hinzufügen",
+    addScheme: "Schema hinzufügen",
+    pastLocked: "Vergangenes Fenster ist gesperrt",
+    locked: "Gesperrt",
+    currentMode: "Aktueller Modus",
+    autoModeShort: "Automatikmodus",
+    switchToManual: "Zum Ändern in den manuellen Modus wechseln",
+    today: "Heute",
+    tomorrow: "Morgen",
+    clickToChange: "zum Ändern klicken",
+    clickToDelete: "Zum Löschen klicken",
+    clickToActivate: "Zum Aktivieren klicken",
+    socAtMidnight: "SOC um Mitternacht",
+    socNow: "SOC jetzt",
+    socMidnightEstimate: "Geschätzter SOC um Mitternacht",
+    kwhStored: "kWh gespeichert",
+    usableAboveMin: "kWh nutzbar über",
+    minSoc: "Min.-SOC",
+    priceLabel: "Preis",
+    expectedLabel: "Erwartet",
+    expectedCosts: "Erwartete Kosten",
+    estimatedCost: "Geschätzte Kosten",
+    used: "Verbraucht",
+    protectiveCharge: "Schutzladen",
+    predictedCost: "Prognostizierte Kosten",
+    charging: "Laden",
+    discharging: "Entladen",
+    holdCharge: "Standby (1% laden)",
+    selfConsumptionMode: "Eigenverbrauchsmodus",
+    monthlyFixed: "Monatliche Fixkosten",
+    total: "Gesamt",
+    todayCostTitle: "Heute = Strom (24 Std., Import − Export). Monatliche Fixkosten = Netz + Anbieter (Monatsbasis, nicht pro kWh). Gesamt = heutiger Strom + monatliche Fixkosten.",
+    tomorrowCostTitle: "Morgen = Strom (24 Std., Import − Export). Monatliche Fixkosten = Netz + Anbieter (Monatsbasis, nicht pro kWh). Gesamt = morgiger Strom + monatliche Fixkosten.",
+    copyTodayTomorrow: "Heute nach morgen kopieren",
+    copyTomorrowToday: "Morgen nach heute kopieren",
+    testToday: "Heute testen",
+    testTomorrow: "Morgen testen",
+    testTodayTitle: "Testtemperatur heute",
+    testTomorrowTitle: "Testtemperatur morgen",
+    testTempAuto: "auto",
+    testTempAutoOption: "Automatisch (normale Prognose)",
+    testTempApply: "Anwenden",
+    pvSummary: "PV",
+    pvSaved: "spart",
+    pvForecast: "PV-Prognose",
+    pvSavings: "PV-Ersparnis",
+    pvSelfUse: "Eigenverbrauch",
+    pvStored: "in Batterie",
+    pvExport: "Einspeisung",
+    actionFailed: "Aktion fehlgeschlagen",
+    electricityCosts: "Stromkosten",
+    expected: "Erwartet",
+    waitingPrices: "Warte auf Preise",
+    fullDaySchedule: "Ganztagesplan (inkl. ECO)",
+    now: "Jetzt",
+    estSoc: "geschätzter SOC",
+    wiggleRoom: "Spielraum übrig",
+    forecastOnly: "Planungsansicht auf Basis der Prognosepreise — wird nicht auf den Wechselrichter geschrieben",
+    hintLabel: "Hinweis",
+    chargeWord: "laden",
+    dischargeWord: "entladen",
+    nextChargeHint: "Nächster Ladehinweis: {value}",
   },
 };
 
@@ -444,8 +613,10 @@ const STYLES = `
   .modebtn.toggle ha-icon { --mdc-icon-size: 20px; }
   .modebtn.manual { min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; font-size: .72rem; font-weight: 600; }
   .modebtn.manual.auto { background: var(--success-color, #16a34a); border-color: var(--success-color, #16a34a); color: #fff; }
+  .modebtn.manual.aggressive { background: #2e7d32; border-color: #2e7d32; color: #fff; }
   .modebtn.manual.permanent { background: var(--error-color, #dc2626); border-color: var(--error-color, #dc2626); color: #fff; }
   .modebtn.manual.until_tomorrow { background: #f59e0b; border-color: #f59e0b; color: #111; }
+  .calc-toast { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); z-index: 10050; background: #1565c0; color: #fff; padding: 40px 72px; border-radius: 999px; box-shadow: 0 32px 96px rgba(0,0,0,.45); font: 600 3.6rem/1.2 system-ui, sans-serif; pointer-events: none; letter-spacing: .01em; max-width: 92vw; text-align: center; }
   .replan-warn { color: var(--error-color, #dc2626); --mdc-icon-size: 20px; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
   .rw-indicator { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; }
   .rw-indicator.ro { background: #e53935; border-color: #e53935; color: #fff; }
@@ -1449,7 +1620,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div id="invoice_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);max-width:860px;width:95vw;max-height:90vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-              <div style="font-weight:700;font-size:16px;">Invoice / factuur (from verbruiksgegevens.csv)</div>
+              <div style="font-weight:700;font-size:16px;">Invoice / factuur (from /config/goodwe_tou/monthly CSV)</div>
               <div style="display:flex;gap:8px;align-items:center;">
                 <label>Month <select id="invoice_month" style="padding:4px;"></select></label>
                 <button id="invoice_close" class="modebtn" type="button">Close</button>
@@ -1458,12 +1629,14 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div id="invoice_body">Loading...</div>
           </div>
         </div>
+        <div id="calc_toast" class="calc-toast" style="display:none;"></div>
       </ha-card>
     `;
     root.querySelector(".title").textContent = `${
       this._title || this._t("title")
     } (V.${CARD_VERSION})`;
     this._cardEl = root.querySelector("ha-card");
+    this._calcToastEl = root.querySelector("#calc_toast");
     this._compareEl = root.querySelector("#compare");
     this._currentSchedEl = root.querySelector("#currentSched");
     this._currentCostEl = root.querySelector("#currentCost");
@@ -1540,11 +1713,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#invoice_close")?.addEventListener("click", () => this._closeInvoice());
     root.querySelector("#invoice_modal")?.addEventListener("click", (e) => { if (e.target?.id === "invoice_modal") this._closeInvoice(); });
     root.querySelector("#invoice_month")?.addEventListener("change", (e) => this._renderInvoice(e.target.value));
-    root.querySelector("#manual_mode").addEventListener("click", () =>
+    root.querySelector("#manual_mode").addEventListener("click", () => {
+      this._showCalculatingToast();
       this._callService("goodwe_tou", "cycle_planner_manual_mode", {}).catch((err) =>
         this._showError(err)
-      )
-    );
+      );
+    });
     root.querySelector("#force_eco").addEventListener("click", () => this._forceEco());
     root.querySelector("#rw_indicator").addEventListener("click", () =>
       this._callService("switch", "toggle", {
@@ -2218,7 +2392,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const indices = [];
     for (let i = 0; i < MAX_WINDOWS; i++) {
       const seg = this._segs[i];
-      if (seg.enabled && seg.days.has(key)) indices.push(i);
+      if (seg && seg.enabled && seg.days && seg.days.has(key)) indices.push(i);
     }
     return indices;
   }
@@ -2726,13 +2900,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!windows.length) return "";
     const parts = windows.map((w) => {
       const power = Number(w.power) || 0;
-      const mode =
-        power < 0
-          ? this._lang === "nl" ? "laden" : "charge"
-          : this._lang === "nl" ? "ontladen" : "discharge";
+      const mode = this._t(power < 0 ? "chargeWord" : "dischargeWord");
       return `${mode} ${String(w.start || "").slice(0, 5)}\u2013${String(w.stop || "").slice(0, 5)}`;
     });
-    const label = this._lang === "nl" ? "Hint" : "Hint";
+    const label = this._t("hintLabel") || "Hint";
     return `${label}: ${parts.join(" \u00b7 ")}`;
   }
 
@@ -2748,9 +2919,8 @@ class GoodweTouPlannerCard extends HTMLElement {
         if (power >= 0 || Math.abs(power) <= PAUSE_MAX_PCT) continue;
         const dateLabel = `${pad(dayStart.getDate())}-${pad(dayStart.getMonth() + 1)}`;
         const range = `${String(w.start || "").slice(0, 5)}\u2013${String(w.stop || "").slice(0, 5)}`;
-        return this._lang === "nl"
-          ? `Volgende laadhint: ${dateLabel} ${range}`
-          : `Next charge hint: ${dateLabel} ${range}`;
+        const template = this._t("nextChargeHint") || "Next charge hint: {value}";
+        return template.replace("{value}", `${dateLabel} ${range}`);
       }
     }
     return "";
@@ -3032,8 +3202,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     try {
       const res = await this._hass.callService('goodwe_tou', 'get_plan_history', month ? {month} : {}, undefined, true, true);
       const data = res?.response || res || {};
-      const months = data.months || [];
-      const cur = data.month || month || (months[months.length-1]||'');
+      const months = (data.months || []).slice().sort().reverse();
+      const cur = data.month || month || (months[0]||'');
       if (sel && sel.options.length !== months.length) {
         sel.innerHTML = months.map(m=>`<option value="${m}" ${m===cur?'selected':''}>${m}</option>`).join('');
       }
@@ -3093,21 +3263,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const modal = this.shadowRoot?.querySelector("#invoice_modal");
     if (!modal) return;
     modal.style.display = "flex";
-    const body = this.shadowRoot.querySelector("#invoice_body");
-    if (!this._invoiceMonths) {
-      if (body) body.textContent = "Loading verbruiksgegevens.csv...";
-      try { await this._loadInvoiceCsv(); } catch (e) { if (body) body.textContent = "Could not load /local/verbruiksgegevens.csv: " + (e?.message || e); return; }
-    }
-    const sel = this.shadowRoot.querySelector("#invoice_month");
-    if (sel && !sel.options.length) {
-      const months = Object.keys(this._invoiceMonths || {}).sort().reverse();
-      for (const m of months) { const o = document.createElement("option"); o.value = m; o.textContent = m; sel.appendChild(o); }
-      // default to previous month
-      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
-      const prev = d.toISOString().slice(0,7);
-      if (months.includes(prev)) sel.value = prev;
-    }
-    this._renderInvoice(sel?.value);
+    await this._renderInvoice();
   }
 
   _closeInvoice() {
@@ -3115,125 +3271,84 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (modal) modal.style.display = "none";
   }
 
-  async _loadInvoiceCsv() {
-    const names = [];
-    const now = new Date();
-    for (let i=0;i<18;i++){ const d=new Date(now.getFullYear(), now.getMonth()-i, 1); const ym=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; names.push(`Tibber/verbruiksgegevens_${ym}.csv`); names.push(`Tibber/consumption_data_${ym}.csv`); names.push(`verbruiksgegevens_${ym}.csv`); names.push(`consumption_data_${ym}.csv`); }
-    names.push('Tibber/verbruiksgegevens.csv','Tibber/consumption_data.csv','verbruiksgegevens.csv','consumption_data.csv');
-    let text = '';
-    for (const name of names) {
-      try { const resp = await fetch(`/local/${name}`, {cache: 'no-store'}); if (resp.ok) { const t = await resp.text(); if (t && t.includes(';')) text += (text ? '\n' : '') + t.split(/\r?\n/).filter((l,idx)=> idx===0 ? !text : !l.toLowerCase().startsWith('tijd')).join('\n'); } } catch {}
+  async _renderInvoice(month) {
+    const body = this.shadowRoot?.querySelector("#invoice_body");
+    const sel = this.shadowRoot?.querySelector("#invoice_month");
+    if (!body) return;
+    body.textContent = this._t ? (this._t("loading") || "Loading...") : "Loading...";
+    try {
+      const res = await this._hass.callService(
+        "goodwe_tou", "get_invoice", month ? { month } : {}, undefined, true, true
+      );
+      const d = (res && res.response !== undefined) ? res.response : (res || {});
+      const months = (d.months || []).slice().sort().reverse();
+      const cur = d.month || month || months[0] || "";
+      if (sel && sel.options.length !== months.length) {
+        sel.innerHTML = months.map(m => `<option value="${m}" ${m === cur ? "selected" : ""}>${m}</option>`).join("");
+      }
+      if (sel && cur) sel.value = cur;
+      if (d.error) {
+        body.innerHTML = `<p style="color:#c62828">${String(d.error)}</p>`;
+        return;
+      }
+      const imp = Number(d.import_kwh || 0);
+      const exp = Number(d.export_kwh || 0);
+      const energyImp = Number(d.energy_import_excl_eur_kwh || 0);
+      const energyExp = Number(d.energy_export_excl_eur_kwh || 0);
+      const rates = d.rates || {};
+      const inkoop = Number(rates.inkoop_per_kwh || 0);
+      const sell = Number(rates.sell_fee_per_kwh || 0);
+      const tax = Number(rates.energy_tax_per_kwh || 0);
+      const vatPct = Number(rates.vat_percent ?? 21);
+      const days = Number(d.days || 0);
+      const sys = Number(rates.systembeheer_per_day || 0);
+      const vast = Number(rates.vaste_levering_per_month || 0);
+      const verm = Number(rates.verminderling_eb_per_day ?? rates.vermindering_eb_per_day ?? 0);
+      const varExcl = Number(d.variable_excl_btw || 0);
+      const terExcl = Number(d.export_excl_btw || 0);
+      const fixedExcl = Number(d.fixed_excl_btw || 0);
+      const btwAmount = Number(d.btw || 0);
+      const totalIncl = Number(d.total_incl_btw || 0);
+      const fmt = (n) => `€ ${Number(n).toFixed(2)}`;
+      const fmtCt = (n) => `${(Number(n) * 100).toFixed(2)} ct/kWh`;
+      const fmtKwh = (n) => `${Number(n).toFixed(2)} kWh`;
+      const source = d.csv ? `goodwe_tou/${d.csv}` : `goodwe_tou/verbruiksgegevens_${cur}.csv`;
+      body.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div><b>Period:</b> ${cur || "-"}</div>
+          <div><b>Source:</b> ${source}</div>
+        </div>
+        <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
+          <div style="font-weight:700;margin-bottom:6px;">Variabele kosten</div>
+          <div style="display:flex;justify-content:space-between"><span>Stroomverbruik ${fmtKwh(imp)} à ${fmtCt(energyImp)}</span><span>${fmt(imp * energyImp)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(imp)} à ${fmtCt(inkoop)}</span><span>${fmt(imp * inkoop)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(imp)} à ${fmtCt(tax)}</span><span>${fmt(imp * tax)}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(varExcl)}</span></div>
+        </div>
+        <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
+          <div style="font-weight:700;margin-bottom:6px;">Teruglevering (productie)</div>
+          <div style="display:flex;justify-content:space-between"><span>Productie ${fmtKwh(exp)} à ${fmtCt(-energyExp)}</span><span>${fmt(-(exp * energyExp))}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(-inkoop)}</span><span>${fmt(-(exp * inkoop))}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Verkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(sell)}</span><span>${fmt(exp * sell)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(exp)} à ${fmtCt(-tax)}</span><span>${fmt(-(exp * tax))}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(terExcl)}</span></div>
+        </div>
+        <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
+          <div style="font-weight:700;margin-bottom:6px;">Vaste kosten</div>
+          <div style="display:flex;justify-content:space-between"><span>Systeembeheerkosten ${days} dagen à € ${sys.toFixed(2)}/dag</span><span>${fmt(days * sys)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Vaste leveringskosten 1 maand</span><span>${fmt(vast)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Vermindering energiebelasting ${days} dagen à € ${verm.toFixed(2)}/dag</span><span>${fmt(days * verm)}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(fixedExcl)}</span></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:6px 2px;"><span>Btw (${vatPct}%)</span><span>${fmt(btwAmount)}</span></div>
+        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px;padding:8px 2px;border-top:2px solid #999;"><span>Totaal incl. btw</span><span>${fmt(totalIncl)}</span></div>
+        <div style="margin-top:8px;color:var(--secondary-text-color);font-size:11px;">Calculated from the integration's own monthly CSV in /config/goodwe_tou (P1 quarter-hour counter deltas × price).</div>
+      `;
+    } catch (e) {
+      body.textContent = "Error: " + (e && e.message ? e.message : e);
     }
-    if (!text) throw new Error('No CSV found in /local/');
-    const lines = text.split(/\r?\n/).filter(Boolean);
-    if (lines.length < 2) throw new Error("CSV empty");
-    const header = lines[0].split(";").map(s => s.trim());
-    const idx = (name) => header.findIndex(h => h === name || h.trim() === name);
-    const iTime = idx("tijd"), iCons = header.findIndex(h=>h.includes("consumptie")), iProd = header.findIndex(h=>h.includes("production"));
-    const iCT1 = header.findIndex(h=>h.trim().startsWith("Cons Tarif 1"));
-    const iCT2 = header.findIndex(h=>h.trim().startsWith("Cons Tarif 2"));
-    const iPT1 = header.findIndex(h=>h.trim().startsWith("Prod Tarif 1"));
-    const iPT2 = header.findIndex(h=>h.trim().startsWith("Prod Tarif 2"));
-    const iPrice = header.findIndex(h=>h.toLowerCase().includes("tibber"));
-    const num = (v) => { if(v==null) return null; v=String(v).trim().replace(/\s+/g,'').replace(',','.'); if(!v||v==='unknown'||v==='unavailable') return null; const n=Number(v); return Number.isFinite(n)?n:null; };
-    const parseDt = (s) => { s=String(s||'').trim(); const m=s.match(/^(\d{4})\.(\d{2})\.(\d{2})-(\d{2}):(\d{2}):(\d{2})/); if(!m) return null; return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +m[6]); };
-    const rows = [];
-    for (let i=1;i<lines.length;i++) {
-      const cols = lines[i].split(";");
-      const dt = parseDt(cols[iTime]); if(!dt) continue;
-      rows.push({dt, ct1:num(cols[iCT1]), ct2:num(cols[iCT2]), pt1:num(cols[iPT1]), pt2:num(cols[iPT2]), price:num(cols[iPrice])});
-    }
-    rows.sort((a,b)=>a.dt-b.dt);
-    for (const r of rows) { r.imp=0; r.exp=0; }
-    for (let i=1;i<rows.length;i++) {
-      const p=rows[i-1], c=rows[i];
-      let imp=0, exp=0;
-      for (const k of ['ct1','ct2']) { const d=(c[k]!=null&&p[k]!=null)?(c[k]-p[k]):0; if(d>-0.001 && d<100) imp+=Math.max(0,d); }
-      for (const k of ['pt1','pt2']) { const d=(c[k]!=null&&p[k]!=null)?(c[k]-p[k]):0; if(d>-0.001 && d<100) exp+=Math.max(0,d); }
-      p.imp=imp; p.exp=exp; // delta belongs to the starting slot
-    }
-    const months = {};
-    for (const r of rows) {
-      const key = r.dt.toISOString().slice(0,7); // local-ish; good enough
-      if (!months[key]) months[key] = {rows:[]};
-      months[key].rows.push(r);
-    }
-    // fix month key using local year-month
-    const months2 = {};
-    for (const r of rows) {
-      const key = `${r.dt.getFullYear()}-${String(r.dt.getMonth()+1).padStart(2,'0')}`;
-      if (!months2[key]) months2[key] = [];
-      months2[key].push(r);
-    }
-    this._invoiceMonths = months2;
   }
 
-  _renderInvoice(monthKey) {
-    const body = this.shadowRoot?.querySelector("#invoice_body");
-    if (!body) return;
-    const rows = (this._invoiceMonths||{})[monthKey];
-    if (!rows || !rows.length) { body.textContent = "No data for " + monthKey; return; }
-    const imp = rows.reduce((a,r)=>a+(r.imp||0),0);
-    const exp = rows.reduce((a,r)=>a+(r.exp||0),0);
-    const impCost = rows.reduce((a,r)=>a+(r.imp||0)*(r.price||0),0);
-    const expVal = rows.reduce((a,r)=>a+(r.exp||0)*(r.price||0),0);
-    const avgImpAllIn = imp>0?impCost/imp:0;
-    const avgExpAllIn = exp>0?expVal/exp:0;
-    const pr = this._pricing ? this._pricing() : {};
-    const vatPct = Number(pr.vatPercent ?? 21);
-    const vat = 1 + vatPct/100;
-    // defaults match Tibber 2026 invoice components
-    const inkoop = 0.0205; // €/kWh excl btw
-    const energyTax = (Number(pr.taxThisYear)||0) > 0 ? Number(pr.taxThisYear) : 0.0916; // €/kWh excl btw
-    const sellFee = (Number(pr.sellFee)||0) > 0 ? Number(pr.sellFee) : inkoop;
-    const energyImp = Math.round(((avgImpAllIn/vat) - inkoop - energyTax) * 10000) / 10000; // excl btw, rounded to 0.01 ct
-    const energyExp = Math.round(((avgExpAllIn/vat) - inkoop - energyTax) * 10000) / 10000; // excl btw component
-    const varExcl = imp*energyImp + imp*inkoop + imp*energyTax;
-    const terExcl = -(exp*energyExp) - (exp*inkoop) + (exp*sellFee) - (exp*energyTax); // matches PDF layout
-    // fixed costs: use configured values, fall back to Tibber 2026 sample defaults
-    const days = new Set(rows.map(r=>`${r.dt.getFullYear()}-${String(r.dt.getMonth()+1).padStart(2,'0')}-${String(r.dt.getDate()).padStart(2,'0')}`)).size;
-    const systeembeheerPerDay = (Number(pr.systembeheerPerDayEur)||Number(pr.systembeheer_per_day_eur)||0) || 1.0772;
-    const vasteLeveringPerMonth = (Number(pr.vasteLeveringPerMonthEur)||Number(pr.vaste_levering_per_month_eur)||0) || 4.95;
-    const vermEnergiebelastingPerDay = (Number(pr.verminderingEbPerDayEur)||Number(pr.vermindering_eb_per_day_eur)||0) || -1.4242;
-    const fixedExcl = days*systeembeheerPerDay + vasteLeveringPerMonth + days*vermEnergiebelastingPerDay;
-    const subtotaalExcl = varExcl + terExcl + fixedExcl;
-    const btwAmount = subtotaalExcl * (vatPct/100);
-    const totalIncl = subtotaalExcl + btwAmount;
-    const fmt = (n) => `€ ${n.toFixed(2)}`;
-    const fmtCt = (n) => `${(n*100).toFixed(2)} ct/kWh`;
-    const fmtKwh = (n) => `${n.toFixed(2)} kWh`;
-    body.innerHTML = `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
-        <div><b>Period:</b> ${monthKey}</div>
-        <div><b>Source:</b> /local/verbruiksgegevens.csv (P1 quarter deltas)</div>
-      </div>
-      <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-        <div style="font-weight:700;margin-bottom:6px;">Variabele kosten</div>
-        <div style="display:flex;justify-content:space-between"><span>Stroomverbruik ${fmtKwh(imp)} à ${fmtCt(energyImp)}</span><span>${fmt(imp*energyImp)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(imp)} à ${fmtCt(inkoop)}</span><span>${fmt(imp*inkoop)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(imp)} à ${fmtCt(energyTax)}</span><span>${fmt(imp*energyTax)}</span></div>
-        <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(varExcl)}</span></div>
-      </div>
-      <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-        <div style="font-weight:700;margin-bottom:6px;">Teruglevering (productie)</div>
-        <div style="display:flex;justify-content:space-between"><span>Productie ${fmtKwh(exp)} à ${fmtCt(-energyExp)}</span><span>${fmt(-(exp*energyExp))}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(-inkoop)}</span><span>${fmt(-(exp*inkoop))}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Verkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(sellFee)}</span><span>${fmt(exp*sellFee)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(exp)} à ${fmtCt(-energyTax)}</span><span>${fmt(-(exp*energyTax))}</span></div>
-        <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(terExcl)}</span></div>
-      </div>
-      <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-        <div style="font-weight:700;margin-bottom:6px;">Vaste kosten</div>
-        <div style="display:flex;justify-content:space-between"><span>Systeembeheerkosten ${days} dagen à € ${systeembeheerPerDay.toFixed(2)}/dag</span><span>${fmt(days*systeembeheerPerDay)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Vaste leveringskosten 1 maand</span><span>${fmt(vasteLeveringPerMonth)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>Vermindering energiebelasting ${days} dagen à € ${vermEnergiebelastingPerDay.toFixed(2)}/dag</span><span>${fmt(days*vermEnergiebelastingPerDay)}</span></div>
-        <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(fixedExcl)}</span></div>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:6px 2px;"><span>Btw (${vatPct}%)</span><span>${fmt(btwAmount)}</span></div>
-      <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px;padding:8px 2px;border-top:2px solid #999;"><span>Totaal incl. btw</span><span>${fmt(totalIncl)}</span></div>
-      <div style="margin-top:8px;color:var(--secondary-text-color);font-size:11px;">Calculated from P1 quarter-hour counter deltas × Tibber price in CSV. Energy component derived as (Tibber all-in / (1+BTW)) − inkoopvergoeding − energiebelasting. Fixed costs use Tibber 2026 defaults from sample invoices; adjust in code/config if needed.</div>
-    `;
-  }
   _renderCostChips() {
     const root = this.shadowRoot;
     if (!root || !this._hass) return;
@@ -3292,7 +3407,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const planState = this._state(this._entity("sensor", "plan"));
     const planAvail = planState && planState.state && !["unknown","unavailable"].includes(planState.state);
     const manualMode = (planState && planState.attributes && planState.attributes.planner_manual_mode) || (planAvail ? "auto" : "unknown");
-    const isManual = manualMode !== "auto";
+    const isManual = !["auto", "aggressive"].includes(manualMode);
     const forceEco = root && root.querySelector("#force_eco");
     if (forceEco) {
       forceEco.style.display = isManual ? "" : "none";
@@ -3558,10 +3673,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     }`;
     this._hintEl.className = "hint";
     if (offset > 1) {
-      const note =
-        this._lang === "nl"
-          ? "Planningsweergave op basis van de verwachte prijzen — wordt niet naar de omvormer geschreven"
-          : "Planning view based on forecast prices — not written to the inverter";
+      const note = this._t("forecastOnly") || "Planning view based on forecast prices — not written to the inverter";
       const hint = this._planningHintSummary(offset);
       this._hintEl.textContent = `${label} \u00b7 ${note}${hint ? ` \u00b7 ${hint}` : ""}`;
       return;
@@ -3823,14 +3935,23 @@ class GoodweTouPlannerCard extends HTMLElement {
       bar.style.left = `${(minutes / DAY_MINUTES) * 100}%`;
       bar.style.width = `${Math.max(0.2, (this._slot / DAY_MINUTES) * 100)}%`;
       bar.style.height = `${Math.max(1, yPct(slot.price))}%`;
-      if (slot.price < colorThreshold) {
+      const inExportWindow = this._activeDayIndices().some((i) => {
+        const seg = this._segs[i];
+        if (!seg || !seg.enabled || seg.mode !== "discharge") return false;
+        const startMin = minutesOf(seg.startHM);
+        const stopMin = minutesOf(seg.stopHM);
+        return startMin <= minutes && minutes < stopMin;
+      });
+      if (inExportWindow) {
+        bar.style.background = "#9c27b0"; // purple: planned discharge/export slot
+      } else if (slot.price < colorThreshold) {
         const t = Math.min(1, Math.max(0, (colorThreshold - slot.price) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${205 + t * 25}, ${60 + t * 25}%, ${62 - t * 28}%)`; // blue/orange (cheap)
       } else {
         const t = Math.min(1, Math.max(0, (slot.price - colorThreshold) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
       }
-      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}`;
+      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${inExportWindow ? " \u00b7 export" : ""}`;
       plot.appendChild(bar);
     }
 
@@ -4750,7 +4871,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const attrs = (plan && plan.attributes) || {};
       const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
       const manualMode = (attrs.planner_manual_mode) || (planAvail2 ? "auto" : "auto");
-      const isManual = manualMode !== "auto";
+      const isManual = !["auto", "aggressive"].includes(manualMode);
       const mode = String(attrs.current_mode || attrs.mode || (ecoOn ? "eco" : "idle")).toLowerCase();
       let bg = "#43a047"; let fg = "#fff"; let label = "ECO";
       if (isManual) {
@@ -4772,7 +4893,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
     const mode = (plan && plan.attributes && plan.attributes.planner_manual_mode) || (planAvail2 ? "auto" : "unknown");
     if (mbtn) {
-      mbtn.classList.remove("auto", "permanent", "until_tomorrow");
+      mbtn.classList.remove("auto", "aggressive", "permanent", "until_tomorrow");
       mbtn.classList.add(mode);
       if (mode === "permanent") {
         mbtn.textContent = "M";
@@ -4784,6 +4905,11 @@ class GoodweTouPlannerCard extends HTMLElement {
         mbtn.title = this._t("manualModeUntilTomorrow");
         mbtn.style.background = "";
         mbtn.style.color = "";
+      } else if (mode === "aggressive") {
+        mbtn.textContent = "$$";
+        mbtn.title = this._t("manualModeAggressive") || "Aggressive $$ mode";
+        mbtn.style.background = "#2e7d32";
+        mbtn.style.color = "#fff";
       } else {
         mbtn.textContent = "A";
         mbtn.title = (this._t("manualModeAuto") || "Automatic") + " / " + (this._t("autoRecalcTitle") || "auto recalc every 15 min");
@@ -5193,7 +5319,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const attrs = (plan && plan.attributes) || {};
     const planAvail2 = plan && plan.state && !["unknown","unavailable"].includes(plan.state);
     const manualMode = (attrs.planner_manual_mode) || (planAvail2 ? "auto" : "auto");
-    if (manualMode === "auto") return;
+    if (["auto", "aggressive"].includes(manualMode)) return;
     if (btn) { btn.dataset.busy = '1'; btn.textContent = 'ECO'; btn.style.background = '#1e88e5'; btn.style.color = '#fff'; }
     try {
       await this._callService('switch', 'turn_on', { entity_id: entity });
@@ -5216,7 +5342,19 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (btn) { btn.dataset.busy = ''; btn.textContent = 'X ECO'; btn.style.background = '#e53935'; btn.style.color = '#fff'; }
   }
 
+  _showCalculatingToast(ms = 2000) {
+    const el = this._calcToastEl || this.shadowRoot?.querySelector("#calc_toast");
+    if (!el) return;
+    el.textContent = this._t("calculating") || "Calculating...";
+    el.style.display = "block";
+    clearTimeout(this._calcToastTimer);
+    this._calcToastTimer = setTimeout(() => {
+      el.style.display = "none";
+    }, ms);
+  }
+
   _calc() {
+    this._showCalculatingToast(2000);
     const data = {
       export_min_spread: this._spreadCt / 100,
       battery_cost: this._batteryCostCt / 100,
@@ -5351,7 +5489,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
       seg.days = expandDays(window.days || "all");
     });
-    this._onEdit();
+    // Calculating/previewing a plan must not stage tomorrow or switch the
+    // planner into manual mode; only an explicit user edit does that.
   }
 
   _overlapError(windows) {

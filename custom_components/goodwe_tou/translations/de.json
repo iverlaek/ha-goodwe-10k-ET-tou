@@ -11,10 +11,10 @@
           "language": "Sprache",
           "inverter_type": "Wechselrichtertyp (für Kalibrierungsdatei, z. B. ET 10K)",
           "inverter_serial": "Seriennummer Wechselrichter (für Kalibrierungsdatei)",
-          "charge_calibration_mode": "Laden control test",
+          "charge_calibration_mode": "Laderegelungstest",
           "charge_calibration_window": "Testfenster HH:MM-HH:MM",
-          "charge_calibration_power_entity": "Batterie power sensor used by the test",
-          "charge_control_kw_per_percent": "Assumed kW per 1% window power",
+          "charge_calibration_power_entity": "Batterieleistungssensor für den Test",
+          "charge_control_kw_per_percent": "Angenommene kW pro 1% Fensterleistung",
           "charge_control_cap_percent": "Nutzbare Lade-/Entladeleistung (%) (70% bei 10 kW = 7 kW)",
           "grid_limit_kw": "Netzanschlusslimit (kW, 3x25A = 17.25)",
           "p1_power_entity": "P1-Netzleistungs-Sensor (W, +Import/-Export)",
@@ -26,7 +26,7 @@
     },
     "error": {
       "cannot_connect": "Wechselrichter nicht erreichbar. Host, Port und Dongle prüfen.",
-      "unknown": "Unexpected error."
+      "unknown": "Unerwarteter Fehler."
     },
     "abort": {
       "already_configured": "Dieser Wechselrichter ist bereits eingerichtet."
@@ -37,8 +37,8 @@
       "init": {
         "menu_options": {
           "general": "Allgemein",
-          "taxes": "Taxes (same for all suppliers)",
-          "supplier": "Supplier Preiss & fees",
+          "taxes": "Steuern (gleich für alle Anbieter)",
+          "supplier": "Anbieterpreise & Gebühren",
           "planning": "Planung & SOC",
           "battery": "Batterie & Wechselrichter",
           "pv_profile": "PV, Verbrauch & Profil",
@@ -117,21 +117,21 @@
         }
       },
       "taxes": {
-        "title": "Taxes (same for all suppliers)",
+        "title": "Steuern (gleich für alle Anbieter)",
         "data": {
-          "energy_tax_this_year_per_kwh": "Energie tax current (€/kWh, Import)",
-          "energy_tax_next_year_per_kwh": "Energie tax new (€/kWh, Import, from switchover)",
+          "energy_tax_this_year_per_kwh": "Energiesteuer aktuell (€/kWh, Import)",
+          "energy_tax_next_year_per_kwh": "Energiesteuer neu (€/kWh, Import, ab Umschaltung)",
           "vat_percent": "MwSt. auf Energiesteuer (%)",
-          "net_exporter": "Net Exporter (annual surplus: no energy tax+VAT refund on Exported surplus, 2026 rule)",
+          "net_exporter": "Netto-Einspeiser (Jahresüberschuss: keine Energiesteuer-/MwSt.-Erstattung auf eingespeisten Überschuss, Regel 2026)",
           "saldering_end_date": "Saldierungs-Enddatum (Alt, nutze Umschaltdatum)",
           "pricing_switchover_date": "Umschaltdatum Preise/Steuern (JJJJ-MM-TT)",
-          "post_saldering_export_adjustment_per_kwh": "Post-saldering Export adjustment (€/kWh, when no Export Entität)",
-          "vermindering_eb_per_day_eur": "Energie tax reduction (€/day, excl. VAT, usually negative)",
-          "zonneplan_method": "Zonneplan method 2027 (correct double energy tax for Batterie grid round-trip)"
+          "post_saldering_export_adjustment_per_kwh": "Exportkorrektur nach Saldierung (€/kWh, ohne Export-Entität)",
+          "vermindering_eb_per_day_eur": "Energiesteuerermäßigung (€/Tag, ohne MwSt., meist negativ)",
+          "zonneplan_method": "Zonneplan-Methode 2027 (doppelte Energiesteuer bei Batterie-Netz-Roundtrip korrigieren)"
         }
       },
       "supplier": {
-        "title": "Supplier Preiss & fees",
+        "title": "Anbieterpreise & Gebühren",
         "data": {
           "supplier_name": "Anbietername (z. B. Tibber)",
           "price_source": "Preisquelle für den Planer (ENTSO-e/Preis-Entität, Tibber, Jeroen.nl API oder EnerPrice)",
@@ -142,14 +142,14 @@
           "sell_fee_per_kwh": "Verkaufsgebühr (€/kWh)",
           "network_monthly_eur": "Netzkosten (€/Monat)",
           "supplier_monthly_eur": "Anbieter-Fixkosten (€/Monat)",
-          "systembeheer_per_day_eur": "System management cost (€/day, excl. VAT)",
-          "vaste_levering_per_month_eur": "Fixed delivery cost (€/month, excl. VAT)",
-          "import_fee_next_year_per_kwh": "New Import fee/surladen (€/kWh, from switchover)",
-          "export_fee_next_year_per_kwh": "New Export surladen (€/kWh, from switchover)",
-          "sell_fee_next_year_per_kwh": "New sell fee (€/kWh, from switchover)",
-          "network_monthly_next_year_eur": "New network fixed cost (€/month, from switchover)",
+          "systembeheer_per_day_eur": "Systemverwaltungskosten (€/Tag, ohne MwSt.)",
+          "vaste_levering_per_month_eur": "Feste Lieferkosten (€/Monat, ohne MwSt.)",
+          "import_fee_next_year_per_kwh": "Neuer Importaufschlag (€/kWh, ab Umschaltung)",
+          "export_fee_next_year_per_kwh": "Neuer Exportaufschlag (€/kWh, ab Umschaltung)",
+          "sell_fee_next_year_per_kwh": "Neue Einspeisegebühr (€/kWh, ab Umschaltung)",
+          "network_monthly_next_year_eur": "Neue Netzkosten fix (€/Monat, ab Umschaltung)",
           "supplier_monthly_next_year_eur": "Neuer fixer Anbieterbetrag (€/Monat, ab Umschaltung)",
-          "tariff_profile_file": "Tariff profile file (YAML)",
+          "tariff_profile_file": "Tarifprofil-Datei (YAML)",
           "jeroen_api_key_file": "Jeroen.nl API-Schlüsseldatei (Standard /config/.jeroen_token)"
         }
       },
@@ -445,28 +445,28 @@
   },
   "services": {
     "set_cheapest_hours": {
-      "name": "Set cheapest Stunden",
-      "description": "Plan the four Time-of-Use windows from the Preis forecast: laden fully in the cheapest Stunden and disladen in the most expensive ones (capped so the Batterie is not drained too early)."
+      "name": "Günstigste Stunden setzen",
+      "description": "Plant die vier Time-of-Use-Fenster aus der Preisprognose: in den günstigsten Stunden voll laden und in den teuersten entladen (begrenzt, damit die Batterie nicht zu früh leer wird)."
     },
     "calculate_cheapest_hours": {
-      "name": "Calculate cheapest Stunden",
-      "description": "Work out the cheapest charging and most expensive discharging Stunden from the Preis forecast and return the plan with the reasoning behind every window, without writing to the inverter."
+      "name": "Günstigste Stunden berechnen",
+      "description": "Berechnet die günstigsten Lade- und teuersten Entladestunden aus der Preisprognose und liefert den Plan mit Begründung für jedes Fenster, ohne auf den Wechselrichter zu schreiben."
     },
     "set_windows": {
       "name": "Fenster setzen",
-      "description": "Write an explicit list of Time-of-Use windows to the inverter (start, stop, signed power and days)."
+      "description": "Schreibt eine explizite Liste von Time-of-Use-Fenstern auf den Wechselrichter (Start, Ende, vorzeichenbehaftete Leistung und Tage)."
     },
     "forecast_soc": {
-      "name": "Prognose state of laden",
-      "description": "Project the Batterie state of laden from now until the end of tomorrow, following the Time-of-Use windows that are currently on the inverter. Returns a list of time/soc points."
+      "name": "SOC-Prognose",
+      "description": "Projiziert den Batterie-Ladezustand von jetzt bis Ende morgen anhand der aktuell am Wechselrichter aktiven Time-of-Use-Fenster. Liefert eine Liste von Zeit/SOC-Punkten."
     },
     "get_activity": {
-      "name": "Activiteitenlog ophalen",
-      "description": "Return the log of modifications sent to the inverter, newest first, optionally filtered by window and result."
+      "name": "Aktivitätsprotokoll abrufen",
+      "description": "Liefert das Protokoll der an den Wechselrichter gesendeten Änderungen, neueste zuerst, optional gefiltert nach Fenster und Ergebnis."
     },
     "run_charge_calibration": {
-      "name": "Run laden control test",
-      "description": "Sweep the window power from 0 to 100%, measure the inverter response, save the curve for this inverter type and serial, and use it for planning."
+      "name": "Laderegelungstest ausführen",
+      "description": "Fährt die Fensterleistung von 0 bis 100%, misst die Wechselrichterantwort, speichert die Kennlinie für diesen Wechselrichtertyp und diese Seriennummer und nutzt sie für die Planung."
     }
   },
   "entity": {
@@ -478,7 +478,7 @@
         "name": "Nennleistung Wechselrichter (kW @100%)"
       },
       "charge_control_cap_percent": {
-        "name": "Nutzbare Wechselrichterleistung Laden/Entladen (%)"
+        "name": "Nutzbare Wechselrichter-Lade-/Entladeleistung (%)"
       },
       "export_hours": {
         "name": "Max. Exportdauer bei Vollleistung (Std/Tag)"

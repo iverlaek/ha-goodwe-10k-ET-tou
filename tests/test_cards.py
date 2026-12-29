@@ -361,9 +361,9 @@ def test_cost_card_shows_large_battery_and_grid_direction_symbols() -> None:
     assert ".ico.grid.import { color: #9333ea; }" in text
     assert ".ico.grid.export { color: #2563eb; }" in text
     assert "idle { color: var(--disabled-text-color" in text
-    # Both languages name the states.
+    # All three languages name the states.
     for key in ("batCharge", "batDischarge", "gridImport", "gridExport"):
-        assert text.count(f"{key}:") == 2, f"{key} must exist in nl and en"
+        assert text.count(f"{key}:") == 3, f"{key} must exist in nl, en and de"
     # A battery fill follows the state of charge.
     assert 'id="batFill"' in text
     assert "battery_state_of_charge" in text

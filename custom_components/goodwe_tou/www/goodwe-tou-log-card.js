@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -167,6 +167,74 @@ const LANGS = {
       ui_error: "UI error",
     },
   },
+  de: {
+    title: "Protokoll",
+    result: "Ergebnis",
+    nr: "Nr.",
+    windowWord: "Fenster",
+    all: "Alle",
+    ok: "Erfolgreich",
+    error: "Fehlgeschlagen",
+    allWindows: "Alle",
+    changes: (n) => `${n} Änderungen`,
+    changesOf: (shown, total) => `${shown} von ${total} Änderungen`,
+    emptyFiltered: "Keine Änderungen für diese Filter.",
+    emptyNone: "Noch keine Änderungen an den Wechselrichter gesendet.",
+    note: (limit) => `Neueste ${limit} Änderungen aus dem Protokoll der Integration.`,
+    changeFallback: "Änderung",
+    badgeOk: (n) => (n > 1 ? `erfolgreich (${n}x)` : "erfolgreich"),
+    badgeError: (n) => `${n || 1}x fehlgeschlagen`,
+    retrySuffix: (n) => ` · Wiederholung ${n}`,
+    retriesNote: (today, total) =>
+      `Wiederholungen heute: ${today} (gesamt ${total})`,
+    allWindowsOff: "Alle Fenster aus",
+    loadFailed: "Protokoll konnte nicht geladen werden",
+    haUnavailable: "Home Assistant ist nicht verfügbar",
+    downloadPdf: "PDF herunterladen",
+    today: "Heute",
+    thisWeek: "Diese Woche",
+    range: "Zeitraum",
+    cancel: "Abbrechen",
+    download: "Herunterladen",
+    charge: "laden",
+    discharge: "entladen",
+    pause: "Standby",
+    off: "aus",
+    powerCharge: (n) => `${n}% laden`,
+    powerDischarge: (n) => `+${n}% entladen`,
+    powerPause: (n) => `${Math.abs(n)}% Standby`,
+    powerOff: "0% aus",
+    ecoMode: "ECO-Modus",
+    eco: "ECO",
+    general: "Allgemein",
+    dayLabels: {
+      mon: "Mo",
+      tue: "Di",
+      wed: "Mi",
+      thu: "Do",
+      fri: "Fr",
+      sat: "Sa",
+      sun: "So",
+    },
+    noDays: "keine",
+    everyDay: "jeden Tag",
+    weekdays: "Mo\u2013Fr",
+    weekend: "Sa\u2013So",
+    actions: {
+      apply: "Angewendet",
+      set_windows: "Plan angewendet",
+      cheapest_hours: "Günstigste Stunden",
+      auto_replan: "Automatisch neu geplant",
+      window_time: "Zeit geändert",
+      window_power: "Leistung geändert",
+      window_days: "Tage geändert",
+      eco: "ECO-Modus",
+      mode: "Auto/ECO oder Übersteuerung",
+      manual_mode: "Manuelles Laden/Entladen",
+      user_override: "Benutzerbemerkung",
+      ui_error: "UI-Fehler",
+    },
+  }
 };
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
@@ -565,7 +633,9 @@ class GoodweTouLogCard extends HTMLElement {
         "get_activity",
         { limit: this._limit }
       );
-      this._entries = (response && response.entries) || [];
+      this._entries = ((response && response.entries) || [])
+        .slice()
+        .sort((a, b) => String(b?.time || '').localeCompare(String(a?.time || '')));
       this._error = "";
     } catch (err) {
       this._entries = [];
@@ -663,7 +733,9 @@ class GoodweTouLogCard extends HTMLElement {
     box.textContent = '...';
     try {
       const r = await this._callServiceWithResponse('goodwe_tou', 'get_log_files', {});
-      const files = (r && r.files) || [];
+      const files = ((r && r.files) || [])
+        .slice()
+        .sort((a, b) => String(b?.day || b?.name || '').localeCompare(String(a?.day || a?.name || '')));
       const freePct = r ? r.disk_free_pct : null;
       const low = typeof freePct === 'number' && freePct < 20;
       const warn = low ? `<div style="padding:8px 10px;border-radius:8px;background:rgba(220,38,38,.12);color:var(--error-color,#dc2626);margin-bottom:8px"><b>${window.goodweTouText?window.goodweTouText('disk_space_low',this._hass,'Weinig schijfruimte'):'Weinig schijfruimte'}</b>: ${freePct}% vrij (${((r.disk_free_bytes||0)/1073741824).toFixed(2)} GB)</div>` : `<div style="margin-bottom:8px;color:var(--secondary-text-color)">${window.goodweTouText?window.goodweTouText('disk_space',this._hass,'Schijfruimte'):'Schijfruimte'}: ${freePct ?? '?'}% vrij</div>`;
@@ -731,8 +803,8 @@ class GoodweTouLogCard extends HTMLElement {
     try {
       const data = await this._callServiceWithResponse('goodwe_tou', 'get_invoice', month ? {month} : {});
       const d = (data && data.response) ? data.response : (data || {});
-      const months = d.months || [];
-      const cur = d.month || month || (months[months.length-1] || '');
+      const months = (d.months || []).slice().sort().reverse();
+      const cur = d.month || month || (months[0] || '');
       if (sel.options.length !== months.length) {
         sel.innerHTML = months.map(m => `<option value="${m}" ${m===cur?'selected':''}>${m}</option>`).join('');
       }

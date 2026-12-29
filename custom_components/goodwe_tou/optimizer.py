@@ -1294,13 +1294,24 @@ def build_plan(
                     extra_charge_idx = sorted(i for i, _ in picked if i not in set(discharge_idx))
                     extra_charge_runs = _merge_runs(_group_runs(extra_charge_idx), max(1, charge_windows)) if extra_charge_idx else []
                     if extra_charge_runs:
-                        extra_charge_note = f"Extra charge: {len(extra_charge_idx)} slots before peak {peak_price:.3f} to cover expensive window."
+                        extra_charge_note = translate(
+                            lang,
+                            "plan.extra_charge_note",
+                            slots=len(extra_charge_idx),
+                            peak=peak_price,
+                        )
                 elif needed_kwh <= 0:
-                    extra_charge_note = f"No extra mid-price charge: battery capacity already covered before peak {peak_price:.3f}."
+                    extra_charge_note = translate(
+                        lang, "plan.extra_charge_capacity_covered", peak=peak_price
+                    )
             elif peak_price - min((s.price for _, s in cand), default=peak_price) < 0.08:
-                extra_charge_note = f"No extra mid-price charge: moderate slots before peak {peak_price:.3f} are not cheap enough after RTE/cost."
+                extra_charge_note = translate(
+                    lang, "plan.extra_charge_moderate", peak=peak_price
+                )
         if peak_indices and not extra_charge_runs and 'extra_charge_note' not in locals():
-            extra_charge_note = f"No extra mid-price charge: no profitable slots within 8h before peak {peak_price:.3f}."
+            extra_charge_note = translate(
+                lang, "plan.extra_charge_no_profitable", peak=peak_price
+            )
     if 'extra_charge_note' not in locals():
         extra_charge_note = None
 
@@ -1357,9 +1368,12 @@ def build_plan(
             used_prot = set(charge_idx) | set(extra_charge_idx) | set(discharge_idx) | _hold_set2 | set(protective_charge_idx)
             soc_before = _soc_before_peak(first_peak_i, set(protective_charge_idx))
             if soc_before >= protect_target - 1e-6:
-                protective_note = (
-                    f"Protective charge rule triggered on {day:%Y-%m-%d} "
-                    f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); predicted SOC {soc_before:.0f}% already ≥100% before peak."
+                protective_note = translate(
+                    lang,
+                    "plan.protective_already",
+                    day=f"{day:%Y-%m-%d}",
+                    avg=avg_low,
+                    soc=soc_before,
                 )
                 continue
             peak_set = {i for i, _ in peaks}
@@ -1377,15 +1391,20 @@ def build_plan(
                 if soc_before >= protect_target - 1e-6:
                     break
             if added > 0:
-                protective_note = (
-                    f"Protective charge: price spike >2.5x avg of 24 lowest ({avg_low:.3f}) "
-                    f"on {day:%Y-%m-%d}; topping to ≥100% before expensive hours (blue slots, predicted SOC {soc_before:.0f}%)."
+                protective_note = translate(
+                    lang,
+                    "plan.protective_added",
+                    avg=avg_low,
+                    day=f"{day:%Y-%m-%d}",
+                    soc=soc_before,
                 )
             else:
-                protective_note = (
-                    f"Protective charge rule triggered on {day:%Y-%m-%d} "
-                    f"(peak price >2.5x avg of 24 lowest {avg_low:.3f}); "
-                    f"no available slots before peak to top to 100% (predicted SOC {soc_before:.0f}%)."
+                protective_note = translate(
+                    lang,
+                    "plan.protective_no_slots",
+                    day=f"{day:%Y-%m-%d}",
+                    avg=avg_low,
+                    soc=soc_before,
                 )
     protective_charge_idx = sorted(set(protective_charge_idx))
     protective_charge_runs = _group_runs(protective_charge_idx) if protective_charge_idx else []
@@ -1446,30 +1465,18 @@ def build_plan(
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
     if standby_runs:
-        if lang == "nl":
-            notes.append(
-                f"Standby 1% laden: minimum SOC {min_soc:.0f}% bereikt; "
-                "de batterij wordt op de minimumreserve gehouden en het net "
-                "levert het huisverbruik."
-            )
-        else:
-            notes.append(
-                f"Standby 1% charge: minimum SOC {min_soc:.0f}% reached; "
-                "the battery is held at its minimum reserve and the grid "
-                "supplies the house load."
-            )
-    if lang == "nl":
-        notes.append(
-            f"Budget: huisverbruik {total_house_load_kwh:.1f} kWh − PV {expected_pv_kwh:.1f} kWh "
-            f"= {required_battery_budget_kwh:.1f} kWh nodig; batterij boven min {available_kwh:.1f} kWh; "
-            f"geforceerd ontladen {forced_discharge_kwh:.1f} kWh."
+        notes.append(translate(lang, "plan.standby_charge_note", soc=min_soc))
+    notes.append(
+        translate(
+            lang,
+            "plan.budget_note",
+            load=total_house_load_kwh,
+            pv=expected_pv_kwh,
+            need=required_battery_budget_kwh,
+            avail=available_kwh,
+            forced=forced_discharge_kwh,
         )
-    else:
-        notes.append(
-            f"Budget: house load {total_house_load_kwh:.1f} kWh − PV {expected_pv_kwh:.1f} kWh "
-            f"= {required_battery_budget_kwh:.1f} kWh required; battery above min {available_kwh:.1f} kWh; "
-            f"forced discharge {forced_discharge_kwh:.1f} kWh."
-        )
+    )
     if protective_note:
         notes.append(protective_note)
     if extra_charge_note:
@@ -1531,14 +1538,11 @@ def build_plan(
                     )
                 )
             else:
-                if lang == "nl":
-                    notes.append(
-                        f"Volledig-laden-budget: {len(charge_idx)} kwartieren op de goedkoopste momenten gekozen om 100% te bereiken."
+                notes.append(
+                    translate(
+                        lang, "plan.full_charge_budget", slots=len(charge_idx)
                     )
-                else:
-                    notes.append(
-                        f"Full-charge budget: {len(charge_idx)} quarter hours chosen at the cheapest available moments to reach 100%."
-                    )
+                )
         else:
             best_charge = (
                 choice.charge_cost
@@ -1654,14 +1658,28 @@ def build_plan(
                     continue
                 near = ""
                 if not info.get("exact"):
-                    near = " dichtstbijzijnde" if lang == "nl" else " nearest"
+                    near = translate(lang, "plan.profile_nearest")
                 parts.append(
-                    f"{day_key}: {float(target_t):.1f}°C → {source} "
-                    f"({float(source_t):.1f}°C{near})"
+                    translate(
+                        lang,
+                        "plan.profile_matched_item",
+                        day=day_key,
+                        target=float(target_t),
+                        source=source,
+                        source_temp=float(source_t),
+                        near=near,
+                    )
                 )
             if parts:
-                head = "Verbruiksprofiel" if lang == "nl" else "Load profile"
-                notes.append(f"{head}: " + "; ".join(parts))
+                head = translate(lang, "plan.load_profile_head")
+                notes.append(
+                    translate(
+                        lang,
+                        "plan.profile_matched_line",
+                        head=head,
+                        parts="; ".join(parts),
+                    )
+                )
         else:
             flat_profile = (
                 profile.get("flat", profile) if isinstance(profile, Mapping) else profile
@@ -1699,8 +1717,14 @@ def build_plan(
                             parts.append(f"{h:02d}:{m:02d} {val:.2f}kW")
                         if parts:
                             notes.append(
-                                f"Verbruiksprofiel {float(temp_c):.1f}°C → {bin_t}°C (bin): "
-                                + ", ".join(parts)
+                                translate(
+                                    lang,
+                                    "plan.profile_temp_line",
+                                    head=translate(lang, "plan.load_profile_head"),
+                                    temp=float(temp_c),
+                                    bin=bin_t,
+                                    values=", ".join(parts),
+                                )
                             )
     elif standby_kw > 0:
         notes.append(translate(lang, "plan.standby_note", standby=standby_kw))
@@ -1748,16 +1772,7 @@ def build_plan(
         if len(windows) < first_number:
             continue
         if mode == "standby":
-            if lang == "nl":
-                text = (
-                    f"Standby: 1% laden om minimum SOC {min_soc:.0f}% te handhaven; "
-                    "net levert huisverbruik, batterij ontlaadt niet verder."
-                )
-            else:
-                text = (
-                    f"Standby: 1% charge to hold minimum SOC {min_soc:.0f}%; "
-                    "grid supplies house load, battery does not discharge further."
-                )
+            text = translate(lang, "plan.standby_reason", soc=min_soc)
         elif mode == "hold":
             peak = max(
                 (slot.price for slot in future[run[1] + 1 :]), default=0.0
@@ -1773,14 +1788,18 @@ def build_plan(
                 peak=peak,
             )
         elif mode == "protective_charge":
-            text = (
-                f"Protective charge {stats['minutes']} min at {stats['avg_price']:.3f} avg "
-                f"to reach ≥95% before price spike (>2.5x avg of 24 lowest prices of day)."
+            text = translate(
+                lang,
+                "plan.protective_reason",
+                minutes=stats["minutes"],
+                avg=stats["avg_price"],
             )
         elif mode == "extra_charge":
-            text = (
-                f"Extra charge {stats['minutes']} min at {stats['avg_price']:.3f} avg "
-                f"to cover expensive upcoming window."
+            text = translate(
+                lang,
+                "plan.extra_charge_reason",
+                minutes=stats["minutes"],
+                avg=stats["avg_price"],
             )
         elif mode == "charge":
             house_kwh = sum(
@@ -1832,7 +1851,7 @@ def build_plan(
         )
 
     if bulb_discharge_pct:
-        notes.append("Bulb rule: price >4x day low => self-consumption through bulb, export extra at peak (100%/70% cap, others load+20%).")
+        notes.append(translate(lang, "plan.bulb_rule_note"))
 
     # Lead with a per-day overview so the plan as a whole names which day each
     # window runs on ("vandaag ... en morgen ..."), not just each window's own reason.
@@ -1887,6 +1906,605 @@ def build_plan(
         slot_schedule=slot_schedule,
     )
 
+
+
+def _aggr_transition(
+    action: str,
+    energy_kwh: float,
+    load_kwh: float,
+    pv_kwh: float,
+    *,
+    usable_kwh: float,
+    charge_kw: float,
+    discharge_kw: float,
+    rte: float,
+    slot_hours: float,
+    power_percent: int = 100,
+) -> tuple[float, float, float, float, float]:
+    """Apply one aggressive-plan slot action.
+
+    Returns ``(new_energy, grid_import, total_export, battery_export,
+    grid_charge)``. Energy is stored kWh above the hard SOC floor.
+    """
+    action = str(action or "eco")
+    energy = max(0.0, min(usable_kwh, float(energy_kwh)))
+    pct = max(0.0, min(100.0, float(power_percent))) / 100.0
+    max_charge_kw = max(0.0, float(charge_kw))
+    max_discharge_kw = max(0.0, float(discharge_kw))
+
+    # PV serves the house first.
+    solar_to_house = min(load_kwh, pv_kwh)
+    rem_load = max(0.0, load_kwh - solar_to_house)
+    solar_left = max(0.0, pv_kwh - solar_to_house)
+
+    if action == "discharge":
+        deliv = min(energy, max_discharge_kw * pct * slot_hours)
+        to_house = min(deliv, rem_load)
+        batt_export = max(0.0, deliv - to_house)
+        grid_import = max(0.0, rem_load - to_house)
+        total_export = batt_export + solar_left
+        return energy - deliv, grid_import, total_export, batt_export, 0.0
+
+    room = max(0.0, usable_kwh - energy)
+    if action in ("charge", "hold"):
+        max_input = max_charge_kw * slot_hours
+        if action == "charge":
+            total_input_limit = max_charge_kw * pct * slot_hours
+        else:
+            total_input_limit = max_charge_kw * (DEFAULT_HOLD_WINDOW_PERCENT / 100.0) * slot_hours
+        solar_into_batt = min(solar_left, max_input, room / max(rte, 1e-9))
+        room -= solar_into_batt * rte
+        solar_left -= solar_into_batt
+        grid_limit = total_input_limit if action == "hold" else max(0.0, total_input_limit - solar_into_batt)
+        grid_charge = min(max(0.0, grid_limit), room / max(rte, 1e-9))
+        energy += (solar_into_batt + grid_charge) * rte
+        grid_import = rem_load + grid_charge
+        return energy, grid_import, solar_left, 0.0, grid_charge
+
+    # ECO: solar surplus charges the battery, then the battery covers house load.
+    charge_limit = max_charge_kw * slot_hours
+    solar_into_batt = min(solar_left, charge_limit, room / max(rte, 1e-9))
+    energy += solar_into_batt * rte
+    solar_left -= solar_into_batt
+    dis = min(rem_load, energy, max_discharge_kw * slot_hours)
+    energy -= dis
+    grid_import = max(0.0, rem_load - dis)
+    return energy, grid_import, solar_left, 0.0, 0.0
+
+def _aggr_slot_prices(
+    slot: PriceSlot,
+    *,
+    export_vat_percent: float,
+    export_vat_from: dt.date | None,
+) -> tuple[float, float]:
+    """Return ``(import_price, effective_export_price)`` for one slot."""
+    p_imp = float(slot.price)
+    p_exp = float(slot.export_price if slot.export_price is not None else slot.price)
+    if (
+        export_vat_from is not None
+        and slot.time.date() >= export_vat_from
+        and export_vat_percent > 0
+    ):
+        p_exp = p_exp / (1.0 + float(export_vat_percent) / 100.0)
+    return p_imp, max(0.0, p_exp)
+
+
+def _aggr_slot_pv(
+    slot_time: dt.datetime,
+    pv_profile: Mapping[dt.datetime, float] | None,
+    pv_fallback: float,
+) -> float:
+    if pv_profile:
+        key = slot_time.replace(second=0, microsecond=0)
+        try:
+            return max(0.0, float(pv_profile.get(key, 0.0))) * 0.5
+        except Exception:
+            return 0.0
+    return max(0.0, float(pv_fallback))
+
+
+def evaluate_plan_cost(
+    windows: Sequence[TouWindow],
+    prices: Sequence[PriceSlot],
+    now: dt.datetime,
+    *,
+    soc: float,
+    capacity_kwh: float = DEFAULT_CAPACITY_KWH,
+    min_soc: float = DEFAULT_MIN_SOC,
+    target_soc: float = DEFAULT_TARGET_SOC,
+    charge_power_kw: float = DEFAULT_CHARGE_KW,
+    discharge_power_kw: float = DEFAULT_DISCHARGE_KW,
+    standby_kw: float = DEFAULT_STANDBY_KW,
+    load_profile: Sequence[float] | Mapping[str, Any] | None = None,
+    pv_credit_kwh: float = 0.0,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
+    export_hours: float | None = DEFAULT_EXPORT_HOURS,
+    rte: float = DEFAULT_RTE,
+    battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
+    export_min_spread: float = DEFAULT_EXPORT_MIN_SPREAD,
+    export_vat_percent: float = 0.0,
+    export_vat_from: dt.date | None = None,
+    slot_minutes: int = SLOT_MINUTES,
+    end: dt.datetime | None = None,
+) -> float:
+    """Projected net cost of a set of TOU windows with the aggressive model.
+
+    This is deliberately side-effect free and mirrors the inverter behaviour:
+    outside a window the battery self-consumes; charge/discharge windows use
+    their configured percentage; the battery never goes below ``min_soc``.
+    Grid-charge wear is included and next-year export VAT is applied when due.
+    """
+    future = [
+        slot
+        for slot in prices
+        if slot.time >= now and (end is None or slot.time < end)
+    ]
+    if not future:
+        return 0.0
+    slot_hours = slot_minutes / 60.0
+    capacity_kwh = max(0.0, float(capacity_kwh))
+    target_soc = min(100.0, max(0.0, float(target_soc)))
+    min_soc = min(target_soc, max(0.0, float(min_soc)))
+    usable = max(0.0, (target_soc - min_soc) / 100.0 * capacity_kwh)
+    soc = min(100.0, max(0.0, float(soc)))
+    energy = max(0.0, min(usable, (soc - min_soc) / 100.0 * capacity_kwh))
+    rte = min(1.0, max(0.1, float(rte)))
+    wear = max(0.0, float(battery_cost_per_kwh))
+    pv_fallback = max(0.0, float(pv_credit_kwh)) / len(future)
+    temp_profile = load_profile if isinstance(load_profile, Mapping) else None
+    profile = load_profile if isinstance(load_profile, Mapping) else list(load_profile or []) or None
+
+    def active_window(slot: dt.datetime) -> TouWindow | None:
+        minute = slot.hour * 60 + slot.minute
+        bit = day_bit(slot)
+        for window in windows:
+            if not window.enabled or not (window.mask & bit):
+                continue
+            start = window.start.hour * 60 + window.start.minute
+            stop = window.stop.hour * 60 + window.stop.minute
+            if stop <= start:
+                stop += 24 * 60
+            minute_adj = minute if minute >= start or stop > 24 * 60 else minute + 24 * 60
+            if start <= minute_adj < stop:
+                return window
+        return None
+
+    total = 0.0
+    for slot in future:
+        load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+        pv = _aggr_slot_pv(slot.time, pv_profile, pv_fallback)
+        p_imp, p_exp = _aggr_slot_prices(
+            slot,
+            export_vat_percent=export_vat_percent,
+            export_vat_from=export_vat_from,
+        )
+        win = active_window(slot.time)
+        if win is not None and win.mode == "discharge":
+            action = "discharge"
+            pct = win.power
+        elif win is not None and win.mode in ("charge", "compensate"):
+            action = "charge"
+            pct = win.power
+        else:
+            action = "eco"
+            pct = 100
+        energy, gimp, gexp, bexp, gchg = _aggr_transition(
+            action,
+            energy,
+            load,
+            pv,
+            usable_kwh=usable,
+            charge_kw=charge_power_kw,
+            discharge_kw=discharge_power_kw,
+            rte=rte,
+            slot_hours=slot_hours,
+            power_percent=pct,
+        )
+        pv_export = max(0.0, gexp - bexp)
+        batt_rev_price = max(0.0, p_exp - max(0.0, float(export_min_spread)))
+        total += (
+            gimp * p_imp
+            + gchg * wear
+            - pv_export * p_exp
+            - bexp * batt_rev_price
+        )
+    return total
+
+
+def build_aggressive_plan(
+    prices: Sequence[PriceSlot],
+    now: dt.datetime,
+    *,
+    soc: float,
+    capacity_kwh: float = DEFAULT_CAPACITY_KWH,
+    charge_power_kw: float = DEFAULT_CHARGE_KW,
+    discharge_power_kw: float = DEFAULT_DISCHARGE_KW,
+    target_soc: float = DEFAULT_TARGET_SOC,
+    min_soc: float = 30.0,
+    pv_credit_kwh: float = 0.0,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
+    standby_kw: float = DEFAULT_STANDBY_KW,
+    load_profile: Sequence[float] | Mapping[str, Any] | None = None,
+    export_hours: float | None = DEFAULT_EXPORT_HOURS,
+    rte: float = DEFAULT_RTE,
+    battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
+    export_min_spread: float = DEFAULT_EXPORT_MIN_SPREAD,
+    export_vat_percent: float = 0.0,
+    export_vat_from: dt.date | None = None,
+    max_windows: int = 8,
+    charge_windows: int = 2,
+    discharge_windows: int = 2,
+    slot_minutes: int = SLOT_MINUTES,
+    power_percent: int = 100,
+    lang: str = DEFAULT_LANGUAGE,
+    end: dt.datetime | None = None,
+) -> Plan:
+    """Aggressive peak-shifting planner for the ``$$`` mode.
+
+    Unlike :func:`build_plan`, this is a chronological battery dispatch:
+    it keeps a hard SOC floor (30% by default), lets PV charge first, buys
+    grid power only when the later avoided cost clears RTE + wear + export
+    margin, and exports only when profitable.  Next-year export VAT is applied
+    per slot before deciding anything.
+    """
+    if not prices:
+        return Plan(notes=[translate(lang, "plan.no_prices")], lang=lang)
+    future = [
+        slot
+        for slot in prices
+        if slot.time >= now and (end is None or slot.time < end)
+    ]
+    if not future:
+        return Plan(notes=[translate(lang, "plan.no_future_prices")], lang=lang)
+
+    slot_hours = slot_minutes / 60.0
+    capacity_kwh = max(0.0, float(capacity_kwh))
+    target_soc = min(100.0, max(0.0, float(target_soc)))
+    min_soc = min(target_soc, max(0.0, float(min_soc)))
+    soc = min(100.0, max(0.0, float(soc)))
+    usable = max(0.0, (target_soc - min_soc) / 100.0 * capacity_kwh)
+    start_energy = max(0.0, min(usable, (soc - min_soc) / 100.0 * capacity_kwh))
+    charge_kw = max(0.0, float(charge_power_kw))
+    discharge_kw = max(0.0, float(discharge_power_kw))
+    rte = min(1.0, max(0.1, float(rte)))
+    wear = max(0.0, float(battery_cost_per_kwh))
+    export_margin = max(0.0, float(export_min_spread))
+    pv_fallback = max(0.0, float(pv_credit_kwh)) / len(future)
+    temp_profile = load_profile if isinstance(load_profile, Mapping) else None
+    profile = load_profile if isinstance(load_profile, Mapping) else list(load_profile or []) or None
+
+    # 0.1 kWh energy resolution, with loads/PV quantised to the same grid so
+    # transitions do not drift from rounding. Export budgets are enforced with
+    # an iterative per-day penalty instead of a huge DP state dimension.
+    step = 0.1
+    n_states = int(math.floor(usable / step + 1e-9)) + 1
+    energies = [min(usable, i * step) for i in range(n_states)]
+    start_idx = min(n_states - 1, max(0, int(round(start_energy / step))))
+    export_cap = None
+    if export_hours is not None and float(export_hours) > 0:
+        export_cap = max(0.0, discharge_kw * float(export_hours))
+    max_ch_steps = max(
+        0, int(math.floor(charge_kw * slot_hours * rte / step + 1e-9))
+    )
+    max_dis_steps = max(
+        0, int(math.floor(discharge_kw * slot_hours / step + 1e-9))
+    )
+    # Run the dispatch DP without an export-cap dimension, then cap each
+    # calendar day's battery export afterwards by keeping the highest-value
+    # export slots. This keeps the DP fast and avoids unsafe truncation.
+    actions_order = ("eco", "hold", "charge", "discharge")
+    action_idx = {name: i for i, name in enumerate(actions_order)}
+    switch_penalty = 0.03
+    dp: dict[tuple[int, int], float] = {(start_idx, action_idx["eco"]): 0.0}
+    parents: list[dict[tuple[int, int], tuple[tuple[int, int], str]]] = []
+    for slot in future:
+        load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+        pv = _aggr_slot_pv(slot.time, pv_profile, pv_fallback)
+        load_steps = max(0, int(round(load / step)))
+        pv_steps = max(0, int(round(pv / step)))
+        p_imp, p_exp = _aggr_slot_prices(
+            slot,
+            export_vat_percent=export_vat_percent,
+            export_vat_from=export_vat_from,
+        )
+        pv_house = min(load_steps, pv_steps)
+        rem_load = load_steps - pv_house
+        pv_left = pv_steps - pv_house
+        ndp: dict[tuple[int, int], float] = {}
+        par: dict[tuple[int, int], tuple[tuple[int, int], str]] = {}
+        for (ei, prev_idx), base_cost in dp.items():
+            prev_action = actions_order[prev_idx]
+            room = n_states - 1 - ei
+            candidates: list[tuple[str, int, float]] = []
+            # ECO: PV surplus charges, then battery covers house load.
+            solar_batt = min(pv_left, max_ch_steps, room)
+            e1 = ei + solar_batt
+            pv_export = (pv_left - solar_batt) * step
+            dis = min(rem_load, e1, max_dis_steps)
+            ne = e1 - dis
+            gimp = (rem_load - dis) * step
+            cost = base_cost + gimp * p_imp - pv_export * p_exp
+            candidates.append(("eco", ne, cost))
+            # HOLD: 1% trickle charge, battery does not discharge.
+            hold_kwh = charge_kw * (DEFAULT_HOLD_WINDOW_PERCENT / 100.0) * slot_hours
+            cost = (
+                base_cost
+                + (rem_load * step + hold_kwh) * p_imp
+                + hold_kwh * wear
+                - pv_export * p_exp
+            )
+            candidates.append(("hold", min(n_states - 1, e1), cost))
+            # CHARGE: solar first, then grid fills the remaining power budget.
+            if room > 0 and max_ch_steps > 0:
+                solar_steps = min(pv_left, max_ch_steps, room)
+                grid_steps = min(max_ch_steps - solar_steps, room - solar_steps)
+                if grid_steps + solar_steps > 0:
+                    ne = ei + solar_steps + grid_steps
+                    pv_exp = (pv_left - solar_steps) * step
+                    grid_charge = grid_steps * step / max(rte, 1e-9)
+                    cost = (
+                        base_cost
+                        + (rem_load * step + grid_charge) * p_imp
+                        + grid_charge * wear
+                        - pv_exp * p_exp
+                    )
+                    candidates.append(("charge", ne, cost))
+            # DISCHARGE: battery serves house first, surplus is exported.
+            if ei > 0 and max_dis_steps > 0:
+                dis = min(max_dis_steps, ei)
+                to_house = min(dis, rem_load)
+                batt_export = dis - to_house
+                ne = ei - dis
+                gimp = (rem_load - to_house) * step
+                pv_exp = pv_left * step
+                batt_rev = batt_export * step * max(0.0, p_exp - export_margin)
+                cost = (
+                    base_cost
+                    + gimp * p_imp
+                    - pv_exp * p_exp
+                    - batt_rev
+                )
+                candidates.append(("discharge", ne, cost))
+            for act, ne, cost in candidates:
+                ai = action_idx[act]
+                if act != prev_action:
+                    cost += switch_penalty
+                key = (ne, ai)
+                if cost < ndp.get(key, 1e30) - 1e-12:
+                    ndp[key] = cost
+                    par[key] = ((ei, prev_idx), act)
+        dp = ndp
+        parents.append(par)
+    best_state = min(dp, key=lambda st: dp[st])
+    actions_rev: list[str] = []
+    state = best_state
+    for i in range(len(future) - 1, -1, -1):
+        prev_state, action = parents[i][state]
+        actions_rev.append(action)
+        state = prev_state
+    actions_list = list(reversed(actions_rev))
+
+    def _step_house(load: float, pv: float) -> tuple[int, int, int, int]:
+        ls = max(0, int(round(load / step)))
+        ps = max(0, int(round(pv / step)))
+        ph = min(ls, ps)
+        return ls - ph, ps - ph, ls, ps
+
+    # Cap battery export per day, preferring the highest export-price slots.
+    if export_cap is not None:
+        by_day: dict[dt.date, list[tuple[int, float, float]]] = {}
+        for i, slot in enumerate(future):
+            if actions_list[i] != "discharge":
+                continue
+            load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+            pv = _aggr_slot_pv(slot.time, pv_profile, pv_fallback)
+            rem_load, _pv_left, _, _ = _step_house(load, pv)
+            _pi, p_exp = _aggr_slot_prices(
+                slot, export_vat_percent=export_vat_percent, export_vat_from=export_vat_from
+            )
+            # Conservative estimate: full discharge power, capped by house load.
+            bexp_kwh = max(0, max_dis_steps - min(max_dis_steps, rem_load)) * step
+            by_day.setdefault(slot.time.date(), []).append((i, p_exp, bexp_kwh))
+        keep: set[int] = set()
+        for day, items in by_day.items():
+            total = sum(x[2] for x in items)
+            if total <= export_cap + 1e-9:
+                keep.update(i for i, _p, _k in items)
+                continue
+            budget = export_cap
+            for i, _price, kwh in sorted(items, key=lambda x: x[1], reverse=True):
+                if kwh <= 0:
+                    keep.add(i)
+                elif kwh <= budget + 1e-9:
+                    keep.add(i)
+                    budget -= kwh
+        # Re-simulate chronologically so removed export slots cannot push the
+        # remaining export past the cap or the battery below the floor.
+        e_idx = start_idx
+        day_used: dict[dt.date, float] = {}
+        for i, slot in enumerate(future):
+            load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+            pv = _aggr_slot_pv(slot.time, pv_profile, pv_fallback)
+            rem_load, pv_left, _ls, _ps = _step_house(load, pv)
+            act = actions_list[i]
+            if act == "discharge":
+                room = n_states - 1 - e_idx
+                # actual delivery/export from current simulated state
+                dis = min(max_dis_steps, e_idx)
+                to_house = min(dis, rem_load)
+                bexp = max(0, dis - to_house) * step
+                day = slot.time.date()
+                if i not in keep or day_used.get(day, 0.0) + bexp > export_cap + 1e-9:
+                    actions_list[i] = "eco"
+                    act = "eco"
+                else:
+                    day_used[day] = day_used.get(day, 0.0) + bexp
+            # advance simulated energy exactly like the DP transitions
+            if act == "eco":
+                sol = min(pv_left, max_ch_steps, max(0, n_states - 1 - e_idx))
+                e1 = e_idx + sol
+                e_idx = e1 - min(rem_load, e1, max_dis_steps)
+            elif act == "hold":
+                sol = min(pv_left, max_ch_steps, max(0, n_states - 1 - e_idx))
+                e_idx = min(n_states - 1, e_idx + sol)
+            elif act == "charge":
+                room = n_states - 1 - e_idx
+                solar_steps = min(pv_left, max_ch_steps, room)
+                grid_steps = min(max_ch_steps - solar_steps, room - solar_steps)
+                e_idx = e_idx + solar_steps + grid_steps
+            elif act == "discharge":
+                e_idx = e_idx - min(max_dis_steps, e_idx)
+
+    # Rebuild consistent chosen actions/energies after any cap edits.
+    chosen: list[tuple[str, float]] = []
+    e_idx = start_idx
+    for i, slot in enumerate(future):
+        load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+        pv = _aggr_slot_pv(slot.time, pv_profile, pv_fallback)
+        rem_load, pv_left, _ls, _ps = _step_house(load, pv)
+        act = actions_list[i]
+        chosen.append((act, energies[e_idx]))
+        if act == "eco":
+            sol = min(pv_left, max_ch_steps, max(0, n_states - 1 - e_idx))
+            e1 = e_idx + sol
+            e_idx = e1 - min(rem_load, e1, max_dis_steps)
+        elif act == "hold":
+            sol = min(pv_left, max_ch_steps, max(0, n_states - 1 - e_idx))
+            e_idx = min(n_states - 1, e_idx + sol)
+        elif act == "charge":
+            room = n_states - 1 - e_idx
+            solar_steps = min(pv_left, max_ch_steps, room)
+            grid_steps = min(max_ch_steps - solar_steps, room - solar_steps)
+            e_idx = e_idx + solar_steps + grid_steps
+        elif act == "discharge":
+            e_idx = e_idx - min(max_dis_steps, e_idx)
+    # Any ECO slot at the hard floor becomes a 1% standby charge: the inverter
+    # must not keep drawing the reserve below the BMS floor.
+    for j, (act, e_start) in enumerate(chosen):
+        if act == "eco" and e_start <= 1e-9:
+            chosen[j] = ("hold", e_start)
+
+    # Group consecutive actions into runs.
+    runs: list[tuple[str, int, int]] = []
+    j = 0
+    while j < len(chosen):
+        act = chosen[j][0]
+        k = j
+        while k + 1 < len(chosen) and chosen[k + 1][0] == act:
+            k += 1
+        if act != "eco":
+            runs.append((act, j, k))
+        j = k + 1
+
+    # Keep the inverter window budget finite. Truncating a run could leave a
+    # later discharge without the charge that kept it above 30%, so if the DP
+    # produces too many separate runs we fall back safely (coordinator compares
+    # with the normal A plan and keeps A when it is cheaper).
+    if len(runs) > max(1, int(max_windows)):
+        return Plan(
+            notes=[translate(lang, "plan.aggressive_fallback")],
+            lang=lang,
+            export_min_spread=export_min_spread,
+        )
+
+    planned: list[tuple[str, tuple[int, int], float, int]] = []
+    for act, a, b in runs:
+        if act == "discharge":
+            planned.append(("discharge", (a, b), discharge_kw, power_percent))
+        elif act == "hold":
+            planned.append(
+                (
+                    "standby",
+                    (a, b),
+                    charge_kw * DEFAULT_HOLD_WINDOW_PERCENT / 100.0,
+                    DEFAULT_HOLD_WINDOW_PERCENT,
+                )
+            )
+        else:
+            planned.append(("charge", (a, b), charge_kw, power_percent))
+    planned.sort(key=lambda item: item[1][0])
+
+    windows: list[TouWindow] = []
+    reasons: list[PlanReason] = []
+    export_kwh = 0.0
+    for mode, run, power_kw, pct in planned:
+        stats = _run_stats(run, future, slot_minutes, power_kw)
+        physical_mode = "charge" if mode in ("standby",) else mode
+        first_number = len(windows) + 1
+        for window in _run_to_windows(run, future, slot_minutes, physical_mode, pct):
+            windows.append(window)
+        if len(windows) < first_number:
+            continue
+        if mode == "standby":
+            text = translate(lang, "plan.aggressive_hold_reason", soc=min_soc)
+        elif mode == "charge":
+            text = translate(
+                lang,
+                "plan.aggressive_charge_reason",
+                minutes=stats["minutes"],
+                avg=stats["avg_price"],
+                power=power_kw,
+                kwh=stats["energy_kwh"] * rte,
+            )
+        else:
+            # Estimate export portion for the window (house load is served first).
+            export_run = 0.0
+            for idx in range(run[0], run[1] + 1):
+                load = _slot_load_kwh(profile, standby_kw, future[idx].time, slot_minutes)
+                export_run += max(0.0, power_kw * slot_hours - load)
+            export_kwh += export_run
+            text = translate(
+                lang,
+                "plan.aggressive_discharge_reason",
+                minutes=stats["minutes"],
+                avg=stats["avg_export_price"],
+                power=power_kw,
+                kwh=stats["energy_kwh"],
+                export=export_run,
+            )
+        for number in range(first_number, len(windows) + 1):
+            reasons.append(PlanReason(window=number, mode=mode, text=text))
+
+    notes: list[str] = []
+    overview = _plan_overview(planned, future, slot_minutes, now.date(), lang)
+    if overview:
+        notes.append(overview)
+    notes.append(
+        translate(
+            lang,
+            "plan.aggressive_note",
+            floor=min_soc,
+            wear=wear,
+            vat=export_vat_percent,
+        )
+    )
+    if not windows:
+        notes.append(translate(lang, "plan.no_windows_selfuse"))
+    # Keep the same slot_schedule contract as build_plan.
+    action_by_slot: dict[int, str] = {}
+    for act, a, b in runs:
+        for idx in range(a, b + 1):
+            action_by_slot[idx] = act
+    slot_schedule: list[dict[str, object]] = []
+    for idx, slot in enumerate(future):
+        act = action_by_slot.get(idx, "eco")
+        if act == "charge":
+            mode, pct = "charge", int(power_percent)
+        elif act == "discharge":
+            mode, pct = "discharge", int(power_percent)
+        elif act == "hold":
+            mode, pct = "pause", int(DEFAULT_HOLD_WINDOW_PERCENT)
+        else:
+            mode, pct = "off", 0
+        slot_schedule.append({"time": slot.time.isoformat(), "mode": mode, "power": pct})
+    return Plan(
+        windows=windows[:max(1, int(max_windows))],
+        reasons=[r for r in reasons if r.window <= max(1, int(max_windows))],
+        notes=notes,
+        lang=lang,
+        export_min_spread=export_min_spread,
+        slot_schedule=slot_schedule,
+    )
 
 def plan_windows(
     prices: Sequence[PriceSlot],

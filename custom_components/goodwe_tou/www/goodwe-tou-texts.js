@@ -127,6 +127,7 @@ window.GOODWE_TOU_TEXTS = {
   validating: { original: "Validating on inverter...", nl: "Valideren op omvormer...", en: "Validating on inverter..." },
   removeSchedule: { original: "Remove schedule", nl: "Verwijder schema", en: "Remove schedule" },
   programmedInfo: { original: "Programmed with the optimal schedule", nl: "Met het optimale schema geprogrammeerd", en: "Programmed with the optimal schedule" },
+  manualModeAggressive: { original: "Aggressive $$ mode: 30% SOC floor, PV first, profitable charge/discharge", nl: "Agressieve modus $$: 30% SOC-ondergrens, PV eerst, winstgevend laden/ontladen", en: "Aggressive $$ mode: 30% SOC floor, PV first, profitable charge/discharge" },
   manualModePermanent: { original: "Manual mode: automatic recalculation off until re-enabled", nl: "Handmatige modus: automatische herberekening uit tot je dit weer inschakelt", en: "Manual mode: automatic recalculation off until re-enabled" },
   manualModeUntilTomorrow: { original: "Manual mode: automatic recalculation off until tomorrow", nl: "Handmatige modus: automatische herberekening uit tot morgen", en: "Manual mode: automatic recalculation off until tomorrow" },
   spread: { original: "min. spread", nl: "min. export-spread", en: "min. spread" },

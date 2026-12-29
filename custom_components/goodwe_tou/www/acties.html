@@ -29,7 +29,7 @@ async function renderHistory(month){
   const body=document.getElementById('hist-body'); const sel=document.getElementById('hist-month');
   body.textContent='Loading...';
   const res=await callService('goodwe_tou','get_plan_history',month?{month}:{});
-  const data=res?.response||res||{}; const months=data.months||[]; const cur=data.month||month||(months[months.length-1]||'');
+  const data=res?.response||res||{}; const months=(data.months||[]).slice().sort().reverse(); const cur=data.month||month||(months[0]||'');
   if(sel && sel.options.length!==months.length){ sel.innerHTML=months.map(m=>`<option value="${m}" ${m===cur?'selected':''}>${m}</option>`).join(''); }
   if(sel&&cur) sel.value=cur;
   const rows=data.rows||[]; if(!rows.length){ body.innerHTML='<p>No history data for this month yet. (Stored when planning is calculated.)</p>'; return; }

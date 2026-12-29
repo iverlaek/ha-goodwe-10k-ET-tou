@@ -339,8 +339,9 @@ DEFAULT_AUTO_WRITE: Final = False
 DEFAULT_LANGUAGE: Final = "nl"
 LANGUAGE_NL: Final = "nl"
 LANGUAGE_EN: Final = "en"
+LANGUAGE_DE: Final = "de"
 #: The languages the integration speaks.
-LANGUAGES: Final = (LANGUAGE_NL, LANGUAGE_EN)
+LANGUAGES: Final = (LANGUAGE_NL, LANGUAGE_EN, LANGUAGE_DE)
 
 #: Use the measured quarter-hour profile as the planner's house load. On by
 #: default; without enough history the planner falls back to the flat standby.

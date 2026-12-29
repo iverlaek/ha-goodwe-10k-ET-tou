@@ -546,7 +546,7 @@ class TouBatteryDischargeMeterSensor(GoodweTouEntity, SensorEntity):
         attrs = {
             "source_entity": "sensor.today_battery_discharge",
             "today_kwh": None if val is None else round(float(val), 2),
-            "note": "Month/year computed from recorder statistics of the GoodWe daily discharge counter.",
+            "note": self.coordinator._t("sensor.battery_discharge_note"),
         }
         attrs.update(self._attrs)
         return attrs

@@ -58,7 +58,7 @@ SETTINGS = (
     (
         CONF_EXPORT_MIN_SPREAD,
         "export_min_spread",
-        "Minimale export-spread",
+        "setting.export_min_spread",
         "mdi:swap-horizontal",
         "ct/kWh",
         0,
@@ -68,7 +68,7 @@ SETTINGS = (
     (
         CONF_EXPORT_HOURS,
         "export_hours",
-        "Max. terugleverduur op vol vermogen (uur/dag)",
+        "setting.export_hours",
         "mdi:timer-outline",
         "h",
         0,
@@ -78,7 +78,7 @@ SETTINGS = (
     (
         CONF_FIXED_PRICE,
         "fixed_price_kwh",
-        "Kleurgrens grafiekprijs",
+        "setting.fixed_price_kwh",
         "mdi:palette",
         "€/kWh",
         -1,
@@ -88,7 +88,7 @@ SETTINGS = (
     (
         CONF_BATTERY_COST_PER_KWH,
         "battery_cost",
-        "Batterijkosten",
+        "setting.battery_cost",
         "mdi:cash-minus",
         "ct/kWh",
         0,
@@ -98,7 +98,7 @@ SETTINGS = (
     (
         CONF_IMPORT_FEE_PER_KWH,
         "import_fee_per_kwh",
-        "Inkoopopslag import",
+        "setting.import_fee_per_kwh",
         "mdi:cash-plus",
         "€/kWh",
         -1,
@@ -108,7 +108,7 @@ SETTINGS = (
     (
         CONF_EXPORT_FEE_PER_KWH,
         "export_fee_per_kwh",
-        "Exportopslag",
+        "setting.export_fee_per_kwh",
         "mdi:cash-plus",
         "€/kWh",
         -1,
@@ -118,7 +118,7 @@ SETTINGS = (
     (
         CONF_SELL_FEE_PER_KWH,
         "sell_fee_per_kwh",
-        "Terugleverfee",
+        "setting.sell_fee_per_kwh",
         "mdi:cash-minus",
         "€/kWh",
         -1,
@@ -128,7 +128,7 @@ SETTINGS = (
     (
         CONF_POST_SALDERING_EXPORT_ADJUSTMENT_PER_KWH,
         "post_saldering_export_adjustment_per_kwh",
-        "Exportcorrectie na saldering",
+        "setting.post_saldering_export_adjustment_per_kwh",
         "mdi:swap-horizontal",
         "€/kWh",
         -2,
@@ -138,7 +138,7 @@ SETTINGS = (
     (
         CONF_ENERGY_TAX_THIS_YEAR_PER_KWH,
         "energy_tax_this_year_per_kwh",
-        "Energiebelasting huidig",
+        "setting.energy_tax_this_year_per_kwh",
         "mdi:bank",
         "€/kWh",
         0,
@@ -148,7 +148,7 @@ SETTINGS = (
     (
         CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH,
         "energy_tax_next_year_per_kwh",
-        "Energiebelasting nieuw",
+        "setting.energy_tax_next_year_per_kwh",
         "mdi:bank-outline",
         "€/kWh",
         0,
@@ -158,7 +158,7 @@ SETTINGS = (
     (
         CONF_VAT_PERCENT,
         "vat_percent",
-        "BTW op energiebelasting (%)",
+        "setting.vat_percent",
         "mdi:percent",
         "%",
         0,
@@ -168,9 +168,9 @@ SETTINGS = (
     (
         CONF_NETWORK_MONTHLY_EUR,
         "network_monthly_eur",
-        "Netwerkkosten per maand",
+        "setting.network_monthly_eur",
         "mdi:transmission-tower",
-        "€/mo",
+        "unit.eur_per_month",
         0,
         500,
         0.01,
@@ -178,9 +178,9 @@ SETTINGS = (
     (
         CONF_SUPPLIER_MONTHLY_EUR,
         "supplier_monthly_eur",
-        "Leverancierskosten per maand",
+        "setting.supplier_monthly_eur",
         "mdi:factory",
-        "€/mo",
+        "unit.eur_per_month",
         0,
         500,
         0.01,
@@ -188,7 +188,7 @@ SETTINGS = (
     (
         CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH,
         "import_fee_next_year_per_kwh",
-        "Inkoopopslag import (nieuw)",
+        "setting.import_fee_next_year_per_kwh",
         "mdi:cash-plus",
         "€/kWh",
         -1,
@@ -198,7 +198,7 @@ SETTINGS = (
     (
         CONF_EXPORT_FEE_NEXT_YEAR_PER_KWH,
         "export_fee_next_year_per_kwh",
-        "Exportopslag (nieuw)",
+        "setting.export_fee_next_year_per_kwh",
         "mdi:cash-plus",
         "€/kWh",
         -1,
@@ -208,7 +208,7 @@ SETTINGS = (
     (
         CONF_SELL_FEE_NEXT_YEAR_PER_KWH,
         "sell_fee_next_year_per_kwh",
-        "Terugleverfee (nieuw)",
+        "setting.sell_fee_next_year_per_kwh",
         "mdi:cash-minus",
         "€/kWh",
         -1,
@@ -218,9 +218,9 @@ SETTINGS = (
     (
         CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR,
         "network_monthly_next_year_eur",
-        "Netwerkkosten per maand (nieuw)",
+        "setting.network_monthly_next_year_eur",
         "mdi:transmission-tower",
-        "€/mo",
+        "unit.eur_per_month",
         0,
         500,
         0.01,
@@ -228,9 +228,9 @@ SETTINGS = (
     (
         CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR,
         "supplier_monthly_next_year_eur",
-        "Leverancierskosten per maand (nieuw)",
+        "setting.supplier_monthly_next_year_eur",
         "mdi:factory",
-        "€/mo",
+        "unit.eur_per_month",
         0,
         500,
         0.01,
@@ -238,9 +238,9 @@ SETTINGS = (
     (
         CONF_SYSTEMBEHEER_PER_DAY_EUR,
         "systembeheer_per_day_eur",
-        "Systeembeheerkosten per dag",
+        "setting.systembeheer_per_day_eur",
         "mdi:transmission-tower",
-        "€/dag",
+        "unit.eur_per_day",
         -10,
         20,
         0.001,
@@ -248,9 +248,9 @@ SETTINGS = (
     (
         CONF_VASTE_LEVERING_PER_MONTH_EUR,
         "vaste_levering_per_month_eur",
-        "Vaste leveringskosten per maand",
+        "setting.vaste_levering_per_month_eur",
         "mdi:cash",
-        "€/maand",
+        "unit.eur_per_month",
         -50,
         200,
         0.01,
@@ -258,9 +258,9 @@ SETTINGS = (
     (
         CONF_VERMINDERING_EB_PER_DAY_EUR,
         "vermindering_eb_per_day_eur",
-        "Vermindering energiebelasting per dag",
+        "setting.vermindering_eb_per_day_eur",
         "mdi:bank-minus",
-        "€/dag",
+        "unit.eur_per_day",
         -20,
         20,
         0.001,
@@ -268,7 +268,7 @@ SETTINGS = (
     (
         CONF_RTE,
         "rte",
-        "Batterijrendement (RTE)",
+        "setting.rte",
         "mdi:percent",
         PERCENTAGE,
         10,
@@ -278,7 +278,7 @@ SETTINGS = (
     (
         CONF_KW_PER_PERCENT,
         "charge_control_kw_per_percent",
-        "kW per 1% venstervermogen",
+        "setting.kw_per_percent",
         "mdi:flash",
         UnitOfPower.KILO_WATT,
         0.01,
@@ -289,7 +289,7 @@ SETTINGS = (
     (
         CONF_GRID_LIMIT_KW,
         "grid_limit_kw",
-        "Aansluitlimiet net (kW)",
+        "setting.grid_limit_kw",
         "mdi:transmission-tower",
         UnitOfPower.KILO_WATT,
         1,
@@ -299,7 +299,7 @@ SETTINGS = (
     (
         CONF_INVERTER_COUNT,
         "inverter_count",
-        "Aantal omvormers",
+        "setting.inverter_count",
         "mdi:solar-power",
         None,
         1,
@@ -309,7 +309,7 @@ SETTINGS = (
     (
         CONF_INVERTER_RATED_KW,
         "inverter_rated_kw",
-        "Omvormer vermogen (kW, 100%)",
+        "setting.inverter_rated_kw",
         "mdi:solar-power",
         UnitOfPower.KILO_WATT,
         1,
@@ -319,7 +319,7 @@ SETTINGS = (
     (
         CONF_CALIBRATION_CAP_PERCENT,
         "charge_control_cap_percent",
-        "Bruikbaar omvormervermogen laden/ontladen (%)",
+        "setting.calibration_cap_percent",
         "mdi:battery-arrow-up-down",
         PERCENTAGE,
         1,
@@ -329,7 +329,7 @@ SETTINGS = (
     (
         CONF_INVERTER_CHARGE_KW,
         "inverter_charge_kw",
-        "Max. laadvermogen omvormer",
+        "setting.inverter_charge_kw",
         "mdi:battery-arrow-down",
         UnitOfPower.KILO_WATT,
         0.1,
@@ -339,7 +339,7 @@ SETTINGS = (
     (
         CONF_INVERTER_DISCHARGE_KW,
         "inverter_discharge_kw",
-        "Max. ontlaadvermogen omvormer",
+        "setting.inverter_discharge_kw",
         "mdi:battery-arrow-up",
         UnitOfPower.KILO_WATT,
         0.1,
@@ -349,7 +349,7 @@ SETTINGS = (
     (
         CONF_BATTERY_COUNT,
         "battery_count",
-        "Aantal batterijen",
+        "setting.battery_count",
         "mdi:battery-multiple",
         None,
         1,
@@ -359,7 +359,7 @@ SETTINGS = (
     (
         CONF_BATTERY_CAPACITY_KWH,
         "battery_capacity_kwh",
-        "Capaciteit per batterij",
+        "setting.battery_capacity_kwh",
         "mdi:battery-high",
         "kWh",
         0.5,
@@ -369,7 +369,7 @@ SETTINGS = (
     (
         CONF_BATTERY_CHARGE_KW,
         "battery_charge_kw",
-        "Max. laadvermogen per batterij",
+        "setting.battery_charge_kw",
         "mdi:battery-plus",
         UnitOfPower.KILO_WATT,
         0.1,
@@ -379,7 +379,7 @@ SETTINGS = (
     (
         CONF_BATTERY_DISCHARGE_KW,
         "battery_discharge_kw",
-        "Max. ontlaadvermogen per batterij",
+        "setting.battery_discharge_kw",
         "mdi:battery-minus",
         UnitOfPower.KILO_WATT,
         0.1,
@@ -389,7 +389,7 @@ SETTINGS = (
     (
         CONF_BATTERY_PHASES,
         "battery_phases",
-        "Aantal fasen",
+        "setting.battery_phases",
         "mdi:transmission-tower",
         None,
         1,
@@ -399,9 +399,9 @@ SETTINGS = (
     (
         CONF_PROFILE_DAYS,
         "profile_days",
-        "Dagen historie profielen (0=onbeperkt)",
+        "setting.profile_days",
         "mdi:calendar-range",
-        "dagen",
+        "unit.days",
         0,
         3650,
         1,
@@ -416,7 +416,20 @@ async def async_setup_entry(
 ) -> None:
     coordinator: GoodweTouCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(TouPowerEntity(coordinator, number) for number in WINDOWS)
-    async_add_entities(SettingNumberEntity(coordinator, *setting) for setting in SETTINGS)
+    async_add_entities(
+        SettingNumberEntity(
+            coordinator,
+            setting[0],
+            setting[1],
+            coordinator._t(setting[2]),
+            setting[3],
+            coordinator._t(setting[4]) if str(setting[4]).startswith("unit.") else setting[4],
+            setting[5],
+            setting[6],
+            setting[7],
+        )
+        for setting in SETTINGS
+    )
 
 
 class TouPowerEntity(GoodweTouEntity, NumberEntity):

@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -78,6 +78,16 @@ const LANGS = {
     cellVolt: "Cell voltage",
     noData: "no data",
   },
+  de: {
+    title: "GoodWe Leistung",
+    import: "Import",
+    export: "Export",
+    idle: "ausgeglichen",
+    soc: "SOC",
+    cellTemp: "Zelltemperatur",
+    cellVolt: "Zellspannung",
+    noData: "keine Daten",
+  }
 };
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.

@@ -113,10 +113,13 @@ class TouAutoReplanSwitch(GoodweTouEntity, RestoreEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self.coordinator.auto_replan_enabled = True
-        self.coordinator.planner_manual_mode = "auto"
+        mode = self.coordinator.planner_manual_mode
+        if mode not in ("auto", "aggressive"):
+            mode = "auto"
+        self.coordinator.planner_manual_mode = mode
         self.coordinator.planner_manual_resume_at = None
         if self.coordinator._plan is not None:
-            self.coordinator._plan["planner_manual_mode"] = "auto"
+            self.coordinator._plan["planner_manual_mode"] = mode
             self.coordinator._plan["planner_manual_resume_at"] = None
             self.coordinator._plan["auto_replan_enabled"] = True
             self.coordinator._plan_store.async_delay_save(lambda: self.coordinator._plan, 2.0)
@@ -227,7 +230,7 @@ class NetExporterSwitch(GoodweTouEntity, SwitchEntity):
         super().__init__(
             coordinator,
             "net_exporter",
-            "Netto-exporteur 2026 (geen EB/BTW terug op surplus)",
+            coordinator._t("entity.net_exporter_2026"),
             "mdi:transmission-tower-export",
             domain="switch",
             object_id="net_exporter_2026",

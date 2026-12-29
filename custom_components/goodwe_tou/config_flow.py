@@ -201,6 +201,7 @@ from .const import (
     DEFAULT_WINDOW_POWER,
     CALIBRATION_MODES,
     DOMAIN,
+    LANGUAGE_DE,
     LANGUAGE_EN,
     LANGUAGE_NL,
     MAX_PROFILE_DAYS,
@@ -214,7 +215,7 @@ from .const import (
     WORK_MODE_REGISTER,
 )
 from .goodwe_udp import GoodweError, GoodweUdpClient
-from .i18n import resolve_language
+from .i18n import resolve_language, translate
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -226,18 +227,18 @@ def _language_selector() -> selector.SelectSelector:
             options=[
                 selector.SelectOptionDict(value=LANGUAGE_NL, label="Nederlands"),
                 selector.SelectOptionDict(value=LANGUAGE_EN, label="English"),
+                selector.SelectOptionDict(value=LANGUAGE_DE, label="Deutsch"),
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
     )
 
 
-def _calibration_mode_selector() -> selector.SelectSelector:
+def _calibration_mode_selector(language: str = "nl") -> selector.SelectSelector:
     """When to measure the inverter's charge/discharge power curve."""
     options = {
-        "assumed": "Use assumed values (100 W per % up to 70%)",
-        "test_now": "Run the test now",
-        "test_window": "Run the test in an appropriate time window",
+        value: translate(language, f"config.calibration_mode.{value}")
+        for value in CALIBRATION_MODES
     }
     return selector.SelectSelector(
         selector.SelectSelectorConfig(
@@ -250,27 +251,22 @@ def _calibration_mode_selector() -> selector.SelectSelector:
     )
 
 
-def _price_source_selector() -> selector.SelectSelector:
+def _price_source_selector(language: str = "nl") -> selector.SelectSelector:
     """Dropdown with the available day-ahead price sources."""
+    sources = (
+        PRICE_SOURCE_ENTSOE,
+        PRICE_SOURCE_TIBBER,
+        PRICE_SOURCE_JEROEN,
+        PRICE_SOURCE_ENERPRICE,
+    )
     return selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=[
                 selector.SelectOptionDict(
-                    value=PRICE_SOURCE_ENTSOE,
-                    label="ENTSO-e / price entity",
-                ),
-                selector.SelectOptionDict(
-                    value=PRICE_SOURCE_TIBBER,
-                    label="Tibber",
-                ),
-                selector.SelectOptionDict(
-                    value=PRICE_SOURCE_JEROEN,
-                    label="Jeroen.nl API",
-                ),
-                selector.SelectOptionDict(
-                    value=PRICE_SOURCE_ENERPRICE,
-                    label="EnerPrice (nl_day_ahead_prices)",
-                ),
+                    value=value,
+                    label=translate(language, f"config.price_source.{value}"),
+                )
+                for value in sources
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
@@ -291,7 +287,7 @@ def _user_schema(language: str) -> vol.Schema:
             vol.Required(CONF_LANGUAGE, default=language): _language_selector(),
             vol.Optional(
                 CONF_PRICE_SOURCE, default=DEFAULT_PRICE_SOURCE
-            ): _price_source_selector(),
+            ): _price_source_selector(language),
             vol.Optional(
                 CONF_JEROEN_API_KEY_FILE, default=DEFAULT_JEROEN_API_KEY_FILE
             ): str,
@@ -299,7 +295,7 @@ def _user_schema(language: str) -> vol.Schema:
             vol.Optional(CONF_INVERTER_SERIAL, default=DEFAULT_INVERTER_SERIAL): str,
             vol.Optional(
                 CONF_CALIBRATION_MODE, default=DEFAULT_CALIBRATION_MODE
-            ): _calibration_mode_selector(),
+            ): _calibration_mode_selector(language),
             vol.Optional(
                 CONF_CALIBRATION_WINDOW, default=DEFAULT_CALIBRATION_WINDOW
             ): str,
@@ -501,7 +497,7 @@ class GoodweTouOptionsFlow(OptionsFlow):
         export_price_default = str(d(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY))
         fields: dict[Any, Any] = {
             vol.Optional(CONF_SUPPLIER_NAME, default=d(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME)): str,
-            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): _price_source_selector(),
+            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): _price_source_selector(resolve_language(d(CONF_LANGUAGE, DEFAULT_LANGUAGE))),
             vol.Optional(CONF_JEROEN_API_KEY_FILE, default=d(CONF_JEROEN_API_KEY_FILE, DEFAULT_JEROEN_API_KEY_FILE)): str,
             vol.Optional(CONF_PRICE_ENTITY, default=price_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
             vol.Optional(CONF_IMPORT_FEE_PER_KWH, default=d(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH)): vol.Coerce(float),

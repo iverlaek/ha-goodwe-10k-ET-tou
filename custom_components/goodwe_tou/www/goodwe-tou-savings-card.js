@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.1.0";
+const CARD_VERSION = "4.2.0";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -18,6 +18,9 @@ const LANGS = {
   en: { title:"Dynamic energy costs", today:"Today", selectedPeriod:"Selected period", dynamicActual:"Net dynamic", importCost:"Import", exportValue:"Export", loading:"loading cost…", noData:"no data",
     detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net",
     graphTitle:"Cumulative dynamic energy costs per day", graphDynamic:"Net dynamic", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Month", periodYear:"Year", periodNow:"Now" },
+  de: { title:"Dynamische Energiekosten", today:"Heute", selectedPeriod:"Ausgewählter Zeitraum", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"Kosten werden geladen…", noData:"keine Daten",
+    detail:"{use} bezogen · {imp} eingespeist · dynamisch: gleicher Import-/Exportpreis", fixedCosts:"Fixkosten", netCost:"Netto",
+    graphTitle:"Kumulative dynamische Energiekosten pro Tag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Woche", periodMonth:"Monat", periodYear:"Jahr", periodNow:"Jetzt" },
 };
 
 const pad = (v) => String(v).padStart(2, "0");

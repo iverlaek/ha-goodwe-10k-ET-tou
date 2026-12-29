@@ -605,11 +605,11 @@ revert_settings:
 
 cycle_planner_manual_mode:
   name: Cycle planner manual mode
-  description: Cycle planner mode auto -> permanent manual -> manual until tomorrow -> auto. Manual modes disable automatic recalculation but keep the programmed scheme.
+  description: Cycle planner mode A auto -> $$ aggressive -> M permanent manual -> M1 manual until tomorrow -> A auto. Manual modes disable automatic recalculation but keep the programmed scheme.
 
 set_planner_manual_mode:
   name: Set planner manual mode
-  description: Set planner mode directly (auto, permanent, until_tomorrow, keep_today, keep_tomorrow).
+  description: Set planner mode directly (auto, aggressive, permanent, until_tomorrow, keep_today, keep_tomorrow).
   fields:
     mode:
       name: Mode
@@ -619,6 +619,7 @@ set_planner_manual_mode:
         select:
           options:
             - auto
+            - aggressive
             - permanent
             - until_tomorrow
             - keep_today
