@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.0.1";
+const CARD_VERSION = "4.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -174,6 +174,10 @@ const LANGS = {
     clickToActivate: "Klik om te activeren",
     socAtMidnight: "SOC om middernacht",
     socNow: "SOC nu",
+    socMidnightEstimate: "Geschatte SOC om middernacht",
+    kwhStored: "kWh opgeslagen",
+    usableAboveMin: "kWh bruikbaar boven",
+    minSoc: "min. SOC",
     priceLabel: "Prijs",
     expectedLabel: "Verwacht",
     expectedCosts: "Verwachte kosten",
@@ -318,6 +322,10 @@ const LANGS = {
     clickToActivate: "Click to activate",
     socAtMidnight: "SOC at midnight",
     socNow: "SOC now",
+    socMidnightEstimate: "Estimated SOC at midnight",
+    kwhStored: "kWh stored",
+    usableAboveMin: "kWh usable above",
+    minSoc: "min SOC",
     priceLabel: "Price",
     expectedLabel: "Expected",
     expectedCosts: "Expected costs",
@@ -446,6 +454,7 @@ const STYLES = `
 
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .plan { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; background: var(--secondary-background-color); }
+  .plan.forecast-plan { border-style: dashed; }
   .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
   .soc { display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 8px; }
   .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
@@ -639,7 +648,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._drag = null;
     this._plan = "today";
     this._plans = {};
-    for (const key of ["today", "tomorrow"]) {
+    for (const key of ["today", "tomorrow", "d2", "d3", "d4", "d5", "d6"]) {
       this._plans[key] = {
         segs: [],
         rows: [],
@@ -647,6 +656,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         dayOffset: 0,
         order: [],
         orderKey: "",
+        panelEl: null,
+        socEl: null,
+        headEl: null,
         rowsEl: null,
         hintEl: null,
         rulerEl: null,
@@ -679,12 +691,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._day = this._todayIdx;
     this._dayOffset = 0;
     this._expectedEndSoc = { today: null, tomorrow: null };
+    this._expectedDayStart = {};
     this._forecastSocPoints = [];
     this._actualSocPoints = [];
     this._forecastSocAt = 0;
     this._pvToday = { at: 0, kwhBySlot: null };
     this._socProfileSeq = 0;
     this._profilePayload = null;
+    this._planningHintAt = 0;
+    this._planningHintSeq = 0;
+    this._planningHintWindows = [];
+    this._planningHintDays = {};
     this._testTodayTemp = null;
     this._testTomorrowTemp = null;
     this._testModalWhich = null;
@@ -709,6 +726,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._reason = "";
     this._costCurrent = null;
     this._costOptimal = null;
+    this._applying = false;
     this._lang = "en";
     this._langOverride = null;
     if (this._spreadCt === undefined) this._spreadCt = 20;
@@ -828,6 +846,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (priceSig !== this._priceSig) {
       const hadTomorrowFallback = this._pricesUsingTomorrowFallback === true;
       this._priceSig = priceSig;
+      this._planningHintAt = 0;
       this._priceSlots = this._detectPrices();
       if (hadTomorrowFallback && !this._pricesUsingTomorrowFallback) {
         void this._calc();
@@ -858,6 +877,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._renderReasons();
     this._renderApplyButtons();
     this._renderTestButtons();
+    this._renderForecastDays();
+    void this._loadPlanningHints();
   }
 
   get hass() {
@@ -1235,6 +1256,28 @@ class GoodweTouPlannerCard extends HTMLElement {
     return DAY_KEYS[this._day];
   }
 
+  _planKeys() {
+    return ["today", "tomorrow", "d2", "d3", "d4", "d5", "d6"];
+  }
+
+  _forecastPlanKeys() {
+    return ["d2", "d3", "d4", "d5", "d6"];
+  }
+
+  _offsetForKey(key) {
+    if (key === "today") return 0;
+    if (key === "tomorrow") return 1;
+    const match = /^d(\d+)$/.exec(String(key || ""));
+    return match ? Number(match[1]) : 0;
+  }
+
+  _keyForOffset(offset) {
+    const n = Math.max(0, Number(offset) || 0);
+    if (n === 0) return "today";
+    if (n === 1) return "tomorrow";
+    return `d${n}`;
+  }
+
   _isToday() {
     return this._day === this._todayIdx;
   }
@@ -1285,11 +1328,12 @@ class GoodweTouPlannerCard extends HTMLElement {
           </div>
         </div>
         <div class="plans">
-          ${["today", "tomorrow"]
-            .map(
-              (key) => `
-          <div class="plan ${key}">
-            <div class="soc" id="soc-${key}" title="${key === "tomorrow" ? "expected soc for the battery at midnight (start of tomorrow)" : ""}">
+          ${this._planKeys()
+            .map((key) => {
+              const forecastOnly = this._offsetForKey(key) > 1;
+              return `
+          <div class="plan ${key}${forecastOnly ? " forecast-plan" : ""}" id="panel-${key}">
+            <div class="soc" id="soc-${key}" title="${forecastOnly ? "estimated soc for the battery at midnight (start of this day)" : (key === "tomorrow" ? "expected soc for the battery at midnight (start of tomorrow)" : "")}">
               <span class="btemp" id="btemp-${key}"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
               <ha-icon icon="mdi:battery"></ha-icon>
               <span class="protect" id="protect-${key}" style="display:none"></span>
@@ -1305,17 +1349,17 @@ class GoodweTouPlannerCard extends HTMLElement {
               <div class="yaxis right" id="yaxis-soc-${key}"></div>
               <div class="tooltip" id="ptip-${key}"></div>
             </div>
-            <div class="band" id="band-${key}"></div>
-            <div class="bandcap" id="bandcap-${key}"></div>
+            ${forecastOnly ? "" : `<div class="band" id="band-${key}"></div>
+            <div class="bandcap" id="bandcap-${key}"></div>`}
             <div class="daycost" id="daycost-${key}"></div>
-            <div class="addrow">
+            ${forecastOnly ? "" : `<div class="addrow">
               <button class="addbtn" id="add-${key}" type="button">+ ${escapeHtml(this._t("addScheme") || "Add scheme")}</button>
               ${key === "tomorrow" ? `<button class="addbtn copy-today" id="copy-today-${key}" type="button" style="display:none;margin-left:8px">${this._t('copyTodayTomorrow') || 'Copy today → tomorrow'}</button><button class="addbtn copy-today" id="copy-tomorrow-today" type="button" style="display:none;margin-left:8px">${this._t('copyTomorrowToday') || 'Copy tomorrow → today'}</button>` : ""}
               <div class="addmenu" id="addmenu-${key}"></div>
             </div>
-            <div class="rows" id="rows-${key}"></div>
-          </div>`
-            )
+            <div class="rows" id="rows-${key}"></div>`}
+          </div>`;
+            })
             .join("")}
         </div>
         <div class="compare" id="compare" style="${this._manualOnly ? 'display:none' : ''}">
@@ -1442,9 +1486,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._reasonsEl = root.querySelector("#reasons");
     this._errorEl = root.querySelector("#error");
 
-    for (const key of ["today", "tomorrow"]) {
+    for (const key of this._planKeys()) {
       this._plan = key;
       const plan = this._plans[key];
+      const forecastOnly = this._offsetForKey(key) > 1;
+      plan.panelEl = root.querySelector(`#panel-${key}`);
       plan.headEl = root.querySelector(`#head-${key}`);
       plan.socEl = root.querySelector(`#soc-${key}`);
       plan.hintEl = root.querySelector(`#hint-${key}`);
@@ -1454,11 +1500,23 @@ class GoodweTouPlannerCard extends HTMLElement {
       plan.plotEl = root.querySelector(`#priceplot-${key}`);
       plan.socAxisEl = root.querySelector(`#yaxis-soc-${key}`);
       plan.tipEl = root.querySelector(`#ptip-${key}`);
+      plan.daycostEl = root.querySelector(`#daycost-${key}`);
+      plan.segs = [];
+      if (forecastOnly) {
+        plan.bandEl = null;
+        plan.bandcapEl = null;
+        plan.sharedTrackEl = null;
+        plan.sharedEmptyEl = null;
+        plan.rowsEl = null;
+        plan.addBtn = null;
+        plan.addMenu = null;
+        plan.rows = [];
+        continue;
+      }
       plan.bandEl = root.querySelector(`#band-${key}`);
       plan.bandcapEl = root.querySelector(`#bandcap-${key}`);
       plan.sharedTrackEl = plan.bandEl; // single timeline row below graph
       plan.sharedEmptyEl = null;
-      plan.daycostEl = root.querySelector(`#daycost-${key}`);
       plan.rowsEl = root.querySelector(`#rows-${key}`);
       plan.addBtn = root.querySelector(`#add-${key}`);
       plan.addMenu = root.querySelector(`#addmenu-${key}`);
@@ -1469,6 +1527,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._wireAddMenu(key);
     }
     this._plan = "today";
+    this._segs = this._plans.today.segs || [];
     root.querySelector("#copy-today-tomorrow")?.addEventListener("click", () =>
       this._copyTodayToTomorrow()
     );
@@ -1546,9 +1605,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     this._syncEconomics();
 
-    // Hover: read the price under the pointer on either price graph.
-    for (const key of ["today", "tomorrow"]) {
+    // Hover: read the price under the pointer on any price graph.
+    for (const key of this._planKeys()) {
       const plot = this._plans[key].plotEl;
+      if (!plot) continue;
       plot.addEventListener("mousemove", (event) =>
         this._withPlan(key, () => this._onPriceMove(event))
       );
@@ -1564,9 +1624,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       plot.addEventListener("touchend", () =>
         this._withPlan(key, () => this._onPriceLeave())
       );
-      plot.addEventListener("click", (event) =>
-        this._withPlan(key, () => this._onPriceClick(event))
-      );
+      if (this._offsetForKey(key) <= 1) {
+        plot.addEventListener("click", (event) =>
+          this._withPlan(key, () => this._onPriceClick(event))
+        );
+      }
     }
 
     this._built = true;
@@ -1771,15 +1833,26 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _withPlan(plan, fn) {
     const previous = this._plan;
+    const previousDay = this._day;
+    const previousOffset = this._dayOffset;
+    const previousSegs = this._segs;
+    const offset = this._offsetForKey(plan);
     this._plan = plan;
-    this._segs = this._plans[plan].segs;
+    this._day = (this._todayIdx + offset) % 7;
+    this._dayOffset = offset;
+    this._segs = (this._plans[plan] && this._plans[plan].segs) || [];
     try {
       return fn();
     } finally {
       // persist segs back
-      this._plans[plan].segs = this._segs;
+      if (this._plans[plan]) this._plans[plan].segs = this._segs;
       this._plan = previous;
-      this._segs = this._plans[previous].segs;
+      this._day = previousDay;
+      this._dayOffset = previousOffset;
+      this._segs =
+        (this._plans[previous] && this._plans[previous].segs) ||
+        previousSegs ||
+        [];
     }
   }
 
@@ -1991,11 +2064,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     const plan = this._state(this._entity("sensor", "plan"));
     const p = (plan && plan.attributes && plan.attributes.pricing) || {};
     const switchover = String(p.switchover_date || p.saldering_end_date || "2027-01-01");
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this._dateKey(new Date());
     const salderingActive = p.saldering_active !== undefined ? Boolean(p.saldering_active) : today < switchover;
-    let postAdj = Number(p.post_saldering_export_adjustment_per_kwh) || 0;
+    const vatPercent = Number(p.vat_percent ?? 21);
+    const postAdjRaw = Number(p.post_saldering_export_adjustment_per_kwh) || 0;
     const taxNext = Number(p.energy_tax_next_year_per_kwh) || 0;
-    if (postAdj === 0 && taxNext > 0) postAdj = -taxNext;
+    const zonneplanMethod = Boolean(p.zonneplan_method);
+    let postAdj = postAdjRaw;
+    if (postAdj === 0) {
+      if (zonneplanMethod) postAdj = 0;
+      else if (taxNext > 0) postAdj = -(taxNext * (1 + vatPercent / 100));
+    }
     const ny = p.next_year || {};
     const thisYear = {
       importFee: Number(p.import_fee_per_kwh) || 0,
@@ -2022,7 +2101,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       switchoverDate: switchover,
       salderingEnd: switchover,
       postAdj,
-      vatPercent: Number(p.vat_percent ?? 21),
+      postAdjRaw,
+      zonneplanMethod,
+      vatPercent,
       netExporter: Boolean(p.net_exporter),
       taxThisYear: thisYear.tax,
       taxNextYear: taxNext,
@@ -2039,8 +2120,22 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (!st) return [];
       const a = st.attributes || {};
       let r = [];
-      if (Array.isArray(a.prices) && a.prices.length) r = a.prices;
+      if (Array.isArray(a.prices) && a.prices.length) r = a.prices.slice();
       else r = [].concat(a.prices_today || [], a.prices_tomorrow || [], a.raw_today || [], a.raw_tomorrow || []);
+      // Compact 6-day forecast tail exposed by the integration's price sensor.
+      if (Array.isArray(a.forecast_prices) && a.forecast_prices_start) {
+        const startMs = new Date(a.forecast_prices_start).getTime();
+        const stepMs = Math.max(1, Number(a.forecast_interval_minutes) || 15) * 60000;
+        if (Number.isFinite(startMs)) {
+          a.forecast_prices.forEach((value, index) => {
+            if (value === null || value === undefined || value === "") return;
+            const price = Number(value);
+            if (!Number.isFinite(price)) return;
+            const moment = new Date(startMs + index * stepMs);
+            r.push({ time: moment.toISOString(), price });
+          });
+        }
+      }
       return r;
     };
     let raw = tryEntity(this._priceEntity);
@@ -2076,7 +2171,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const moment = rawTime instanceof Date ? rawTime : new Date(rawTime);
       const price = Number(rawPrice);
       if (Number.isNaN(moment.getTime()) || Number.isNaN(price)) continue;
-      const slotDate = moment.toISOString().slice(0, 10);
+      const slotDate = this._dateKey(moment);
       const useNext = slotDate >= String(pricing.switchoverDate || "9999-12-31");
       const cfg = useNext ? pricing.nextYear : pricing;
       const importPrice = price + (Number(cfg.importFee) || 0);
@@ -2085,7 +2180,10 @@ class GoodweTouPlannerCard extends HTMLElement {
         const vat = Number(pricing.vatPercent ?? 21);
         if (useNext) {
           const taxNext = Number(pricing.taxNextYear || 0);
-          const adj = (Number(pricing.postAdj) || 0) !== 0 ? Number(pricing.postAdj) : (taxNext > 0 ? -(taxNext * (1 + vat / 100)) : 0);
+          const postAdjRaw = Number(pricing.postAdjRaw) || 0;
+          const adj = (pricing.zonneplanMethod && postAdjRaw === 0)
+            ? 0
+            : (postAdjRaw !== 0 ? postAdjRaw : (taxNext > 0 ? -(taxNext * (1 + vat / 100)) : 0));
           exportBase = price + adj;
         } else if (pricing.netExporter && Number(pricing.taxThisYear || 0) > 0) {
           exportBase = price - (Number(pricing.taxThisYear || 0) * (1 + vat / 100));
@@ -2432,9 +2530,12 @@ class GoodweTouPlannerCard extends HTMLElement {
       Object.assign(data, this._testParams());
       let wins = [];
       try {
-        wins = this._currentBothWindows ? (this._currentBothWindows() || []) : [];
+        if (Array.isArray(this._planningHintWindows) && this._planningHintWindows.length) {
+          wins = wins.concat(this._planningHintWindows);
+        }
+        wins = (this._currentBothWindows ? (this._currentBothWindows() || []) : []).concat(wins);
       } catch (_e) {
-        wins = [];
+        wins = wins || [];
       }
       if (!wins.length && this._optimized) {
         wins = (this._optimized.windows || []).concat(
@@ -2455,22 +2556,34 @@ class GoodweTouPlannerCard extends HTMLElement {
         data
       );
       const now = this._now || new Date();
-      const endToday = new Date(now);
-      endToday.setHours(24, 0, 0, 0);
-      const endTomorrow = new Date(endToday);
-      endTomorrow.setDate(endTomorrow.getDate() + 1);
-      let today = null;
-      let tomorrow = null;
+      const baseDay = startOfDay(now);
       const points = [];
       for (const point of (response && response.points) || []) {
         const moment = new Date(point.time);
         const value = Number(point.soc);
         if (Number.isNaN(value)) continue;
         points.push({ t: moment, soc: value });
-        if (moment <= endToday) today = value;
-        if (moment <= endTomorrow) tomorrow = value;
       }
-      this._expectedEndSoc = { today, tomorrow };
+      points.sort((a, b) => a.t - b.t);
+      const endByOffset = {};
+      for (let offset = 0; offset <= 6; offset++) {
+        const boundary = addDays(baseDay, offset + 1);
+        let value = null;
+        for (const point of points) {
+          if (point.t <= boundary) value = point.soc;
+          else break;
+        }
+        endByOffset[offset] = value;
+      }
+      const dayStart = {};
+      for (let offset = 1; offset <= 6; offset++) {
+        dayStart[offset] = endByOffset[offset - 1];
+      }
+      this._expectedDayStart = dayStart;
+      this._expectedEndSoc = {
+        today: endByOffset[0] ?? null,
+        tomorrow: endByOffset[1] ?? null,
+      };
       this._forecastSocPoints = points;
       if (
         profileSeq === this._socProfileSeq &&
@@ -2511,21 +2624,136 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
     } catch (err) {
       this._expectedEndSoc = { today: null, tomorrow: null };
+      this._expectedDayStart = {};
       this._forecastSocPoints = this._forecastSocPoints || [];
     }
     this._renderSoc();
-    const prev = this._plan;
+    this._renderPlanHead();
     for (const key of ["today", "tomorrow"]) {
-      this._plan = key;
-      this._renderPrices();
+      this._withPlan(key, () => {
+        this._renderPrices();
+        this._renderDayCost();
+      });
     }
-    this._plan = prev;
+    if (this._built) this._renderForecastDays();
     if (profileUpdated && this._built) {
       this._renderBoth();
       this._renderCostChips();
       this._renderCompare();
       this._renderTestButtons();
     }
+  }
+
+  async _loadPlanningHints(force = false) {
+    if (!this._built || !this._hass) return;
+    const at = Date.now();
+    if (!force && this._planningHintAt && at - this._planningHintAt < 5 * 60 * 1000) {
+      return;
+    }
+    this._planningHintAt = at;
+    const seq = ++this._planningHintSeq;
+    try {
+      const planState = this._state(this._entity("sensor", "plan"));
+      const cfgMinSoc = Number(planState?.attributes?.min_soc);
+      const minSoc = Number.isFinite(cfgMinSoc) ? cfgMinSoc : 20;
+      const data = { soc_entity: this._socEntity, min_soc: minSoc, max_soc: 100 };
+      Object.assign(data, this._testParams());
+      let wins = [];
+      try {
+        wins = this._currentBothWindows ? (this._currentBothWindows() || []) : [];
+      } catch (_e) {
+        wins = [];
+      }
+      if (wins.length) data.windows = wins;
+      const response = await this._callServiceWithResponse(
+        "goodwe_tou",
+        "planner_outlook",
+        data
+      );
+      if (seq !== this._planningHintSeq) return;
+      const windows = Array.isArray(response && response.windows)
+        ? response.windows
+        : [];
+      const days = Array.isArray(response && response.days)
+        ? response.days
+        : [];
+      this._planningHintWindows = windows;
+      this._planningHintDays = {};
+      for (const day of days) {
+        if (day && day.date) this._planningHintDays[String(day.date)] = day;
+      }
+      const baseDay = startOfDay(this._now || new Date());
+      for (const offset of [2, 3, 4, 5, 6]) {
+        const key = this._keyForOffset(offset);
+        const plan = this._plans[key];
+        if (!plan) continue;
+        const dateKey = this._dateKey(addDays(baseDay, offset));
+        const entry = this._planningHintDays[dateKey];
+        const dayWindows =
+          entry && Array.isArray(entry.windows) ? entry.windows : [];
+        const segs = dayWindows.map((window, index) =>
+          this._segFromWindow(window, index)
+        );
+        while (segs.length < MAX_WINDOWS) segs.push(this._blankSeg(segs.length));
+        plan.segs = segs;
+      }
+      if (!days.length) {
+        // Retry within a minute when prices/hints were not available yet.
+        this._planningHintAt = Date.now() - 4 * 60 * 1000;
+      }
+      this._forecastSocAt = 0;
+      this._renderPlanHead();
+      this._renderSoc();
+      this._renderForecastDays();
+      this._withPlan("tomorrow", () => this._renderHint());
+      this._renderCostChips();
+      void this._loadExpectedSoc();
+    } catch (_err) {
+      // Planning hints are optional; keep the normal planner view working.
+    }
+  }
+
+  _planningHintSummary(offset) {
+    const dayStart = addDays(startOfDay(this._now || new Date()), offset);
+    const entry = this._planningHintDays && this._planningHintDays[this._dateKey(dayStart)];
+    if (!entry) return "";
+    const windows = (entry.windows || []).filter(
+      (w) =>
+        w &&
+        w.enabled !== false &&
+        Math.abs(Number(w.power) || 0) > PAUSE_MAX_PCT
+    );
+    if (!windows.length) return "";
+    const parts = windows.map((w) => {
+      const power = Number(w.power) || 0;
+      const mode =
+        power < 0
+          ? this._lang === "nl" ? "laden" : "charge"
+          : this._lang === "nl" ? "ontladen" : "discharge";
+      return `${mode} ${String(w.start || "").slice(0, 5)}\u2013${String(w.stop || "").slice(0, 5)}`;
+    });
+    const label = this._lang === "nl" ? "Hint" : "Hint";
+    return `${label}: ${parts.join(" \u00b7 ")}`;
+  }
+
+  _nextForecastChargeHint() {
+    const baseDay = startOfDay(this._now || new Date());
+    for (let offset = 2; offset <= 6; offset++) {
+      const dayStart = addDays(baseDay, offset);
+      const entry = this._planningHintDays && this._planningHintDays[this._dateKey(dayStart)];
+      if (!entry) continue;
+      for (const w of entry.windows || []) {
+        if (!w || w.enabled === false) continue;
+        const power = Number(w.power) || 0;
+        if (power >= 0 || Math.abs(power) <= PAUSE_MAX_PCT) continue;
+        const dateLabel = `${pad(dayStart.getDate())}-${pad(dayStart.getMonth() + 1)}`;
+        const range = `${String(w.start || "").slice(0, 5)}\u2013${String(w.stop || "").slice(0, 5)}`;
+        return this._lang === "nl"
+          ? `Volgende laadhint: ${dateLabel} ${range}`
+          : `Next charge hint: ${dateLabel} ${range}`;
+      }
+    }
+    return "";
   }
 
   _openLog() {
@@ -2612,16 +2840,45 @@ class GoodweTouPlannerCard extends HTMLElement {
     const loadArr = dayProfile.load;
     const impArr = dayProfile.import;
     const expArr = dayProfile.export;
-    const isToday = dayStart.toDateString() === startOfDay(now).toDateString();
-    const planKey = isToday ? "today" : "tomorrow";
-    const segs = (this._plans && this._plans[planKey] && this._plans[planKey].segs) || this._segs || [];
-    const dayKey = isToday ? this._todayIdx : (this._todayIdx + 1) % 7;
-    const dayNameKey = DAY_KEYS[dayKey];
+    const baseDay = startOfDay(now);
+    const dayDiff = Math.round(
+      (Date.UTC(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate()) -
+        Date.UTC(baseDay.getFullYear(), baseDay.getMonth(), baseDay.getDate())) /
+        86400000
+    );
+    const isToday = dayDiff === 0;
+    const planKey = this._keyForOffset(dayDiff);
+    const segs = (this._plans && this._plans[planKey] && this._plans[planKey].segs) || [];
+    const dayNameKey = DAY_KEYS[(this._todayIdx + dayDiff + 700) % 7];
     const planState = this._state ? this._state(this._entity("sensor", "plan")) : null;
     const pAttrs = (planState && planState.attributes) || {};
     const maxCharge = Number(pAttrs.max_charge_power || pAttrs.power_kw || 7) || 7;
     const chargeKw = Number(pAttrs.charge_kw || 0) || maxCharge;
     const dischargeKw = Number(pAttrs.discharge_kw || 0) || maxCharge;
+    const capacityKwh = Math.max(1, Number(pAttrs.capacity_kwh) || 30);
+    const minSoc = Number.isFinite(Number(pAttrs.min_soc)) ? Number(pAttrs.min_soc) : 20;
+    const maxSoc = Number.isFinite(Number(pAttrs.target_soc)) ? Number(pAttrs.target_soc) : 100;
+    const minKwh = capacityKwh * clamp(minSoc, 0, 100) / 100;
+    const maxKwh = capacityKwh * clamp(maxSoc, 0, 100) / 100;
+    const rteState = this._state ? this._state("number.goodwe_time_of_use_rte") : null;
+    const rteValue = Number(rteState && rteState.state);
+    const rte = clamp((Number.isFinite(rteValue) ? rteValue : 95) / 100, 0.1, 1);
+    const batteryCostState = this._state ? this._state("number.goodwe_time_of_use_battery_cost") : null;
+    const batteryCostValue = Number(batteryCostState && batteryCostState.state);
+    const batteryCostPerKwh = (Number.isFinite(batteryCostValue) ? batteryCostValue : 5) / 100;
+    const socState = this._state ? this._state(this._socEntity || "sensor.battery_state_of_charge") : null;
+    const liveSoc = Number(socState && socState.state);
+    const forecastStartSoc = Number(
+      this._expectedDayStart && this._expectedDayStart[dayDiff]
+    );
+    const fallbackSoc = typeof this._socAtMinutes === "function"
+      ? Number(this._socAtMinutes(now.getHours() * 60 + now.getMinutes()))
+      : NaN;
+    const startSoc = isToday
+      ? (Number.isFinite(liveSoc) ? liveSoc : (Number.isFinite(fallbackSoc) ? fallbackSoc : 50))
+      : (Number.isFinite(forecastStartSoc) ? forecastStartSoc : (Number.isFinite(liveSoc) ? liveSoc : 50));
+    const batteryStartSoc = clamp(startSoc, minSoc, maxSoc);
+    let batteryKwh = capacityKwh * batteryStartSoc / 100;
     const activeSeg = (minutes) => {
       for (let i = 0; i < segs.length; i++) {
         const s = segs[i];
@@ -2658,16 +2915,50 @@ class GoodweTouPlannerCard extends HTMLElement {
           if (sm && sm !== "off" && sm !== "auto") { mode = sm; pct = 1; }
         }
         const houseKwh = Math.max(0, Number(loadArr[idx] || 0)) * 0.25;
-        const netHouse = houseKwh - this._pvKwhAtIndex(dayStart, idx);
-        if (mode === "discharge" || ["charge","extra_charge","protective_charge"].includes(mode)) {
-          const net = mode === "discharge"
-            ? (netHouse - dischargeKw * pct * 0.25)
-            : (netHouse + chargeKw * pct * 0.25);
-          if (net >= 0) futureCost += net * Number(s.price); else futureExport += (-net) * Number(s.exportPrice ?? s.price);
+        const pvKwh = Math.max(0, this._pvKwhAtIndex(dayStart, idx));
+        const houseNeed = Math.max(0, houseKwh - Math.min(houseKwh, pvKwh));
+        const pvSurplus = Math.max(0, pvKwh - houseKwh);
+        let gridImport = 0;
+        let gridExport = 0;
+        const isCharge = ["charge", "extra_charge", "protective_charge", "pause"].includes(mode);
+        if (mode === "discharge") {
+          const wanted = Math.max(0, dischargeKw * pct * 0.25);
+          const available = Math.max(0, batteryKwh - minKwh);
+          const delivered = Math.min(wanted, available);
+          batteryKwh -= delivered;
+          const net = houseNeed - delivered;
+          if (net >= 0) gridImport += net;
+          else gridExport += -net;
+          gridExport += pvSurplus;
+        } else if (isCharge) {
+          // Forced/standby charge: grid supplies the house and the charge power;
+          // PV surplus is not counted as extra battery charge in this window.
+          const wanted = Math.max(0, chargeKw * pct * 0.25);
+          const room = Math.max(0, (maxKwh - batteryKwh) / rte);
+          const fromGrid = Math.min(wanted, room);
+          batteryKwh = Math.min(maxKwh, batteryKwh + fromGrid * rte);
+          gridImport += houseNeed + fromGrid;
+          if (mode !== "pause") futureCost += fromGrid * batteryCostPerKwh;
+          gridExport += pvSurplus;
         } else {
-          if (netHouse >= 0) futureCost += netHouse * Number(s.price);
-          else futureExport += (-netHouse) * Number(s.exportPrice ?? s.price);
+          // General/self-consumption and ECO: PV offsets house load first, the
+          // battery covers the remaining house load down to min SOC, and PV
+          // surplus charges the battery before any residual export.
+          if (houseNeed > 0) {
+            const available = Math.max(0, batteryKwh - minKwh);
+            const delivered = Math.min(houseNeed, available);
+            batteryKwh -= delivered;
+            gridImport += houseNeed - delivered;
+          }
+          if (pvSurplus > 0) {
+            const room = Math.max(0, (maxKwh - batteryKwh) / rte);
+            const solarToBattery = Math.min(pvSurplus, room, Math.max(0, chargeKw) * 0.25);
+            batteryKwh = Math.min(maxKwh, batteryKwh + solarToBattery * rte);
+            gridExport += pvSurplus - solarToBattery;
+          }
         }
+        futureCost += gridImport * Number(s.price);
+        futureExport += gridExport * Number(s.exportPrice ?? s.price);
       }
     }
 
@@ -2681,7 +2972,17 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     const x = pastCost - pastExport;
     const y = futureCost - futureExport;
-    return { cost: x + y, used: x, expected: y, hasPrices: slots.length > 0, slots: slots.length };
+    return {
+      cost: x + y,
+      used: x,
+      expected: y,
+      hasPrices: slots.length > 0,
+      slots: slots.length,
+      rte,
+      batteryCostPerKwh,
+      batteryStartSoc,
+      batteryEndSoc: capacityKwh > 0 ? batteryKwh / capacityKwh * 100 : batteryStartSoc,
+    };
   }
 
 
@@ -2984,7 +3285,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const manual = root && root.querySelector("#apply");
     if (manual) {
       manual.textContent = blocked ? "write is blocked" : this._t("apply");
-      manual.disabled = blocked;
+      manual.disabled = blocked || this._applying;
     }
     const remove = root && root.querySelector("#remove_schedule");
     if (remove) remove.disabled = blocked;
@@ -3000,7 +3301,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       forceEco.disabled = blocked;
     }
     const differs = !!this._differs;
-    if (manual) manual.classList.toggle("primary", (isManual || differs) && !blocked);
+    if (manual) manual.classList.toggle("primary", !this._applying && (isManual || differs) && !blocked);
     const info = root && root.querySelector("#programmedInfo");
     if (info) {
       const show = !differs && !blocked;
@@ -3087,9 +3388,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     const state = this._state(this._socEntity);
     const value = state ? Number(state.state) : NaN;
     const current = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
-    const expected = this._expectedEndSoc || {};
-    this._paintSoc(this._plans.today.socEl, current);
-    this._paintSoc(this._plans.tomorrow.socEl, expected.today ?? null);
+    const expectedStart = this._expectedDayStart || {};
+    for (const key of this._planKeys()) {
+      const plan = this._plans[key];
+      if (!plan || !plan.socEl) continue;
+      const offset = this._offsetForKey(key);
+      const soc = offset === 0 ? current : expectedStart[offset];
+      this._paintSoc(plan.socEl, Number.isFinite(Number(soc)) ? Number(soc) : null);
+    }
     this._renderBattTemp();
     this._renderProtection();
   }
@@ -3126,8 +3432,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     const maxT = num("sensor.battery_max_cell_temperature");
     const minV = num("sensor.battery_min_cell_voltage");
     const maxV = num("sensor.battery_max_cell_voltage");
-    for (const key of ["today", "tomorrow"]) {
-      const el = this._root && this._root.querySelector(`#btemp-${key}`);
+    for (const key of this._planKeys()) {
+      const el = this.shadowRoot && this.shadowRoot.querySelector(`#btemp-${key}`);
       if (!el) continue;
       const vals = el.querySelector(".tvals");
       const icon = el.querySelector(".ticon");
@@ -3164,10 +3470,31 @@ class GoodweTouPlannerCard extends HTMLElement {
     const usableKwh = (soc !== null && Number.isFinite(cap) && cap > 0)
       ? Math.max(0, (soc - minSoc) / 100 * cap)
       : null;
+    const storedKwh = (soc !== null && Number.isFinite(cap) && cap > 0)
+      ? soc / 100 * cap
+      : null;
     const pctText = soc === null ? "—" : `${Math.round(soc)}%`;
-    const label = root.id === "soc-tomorrow" ? (this._t("socAtMidnight") || "SOC at midnight") : (this._t("socNow") || "SOC now");
-    root.querySelector(".pct").textContent =
-      usableKwh === null ? `${this._t("estSoc") || "est. SOC"} = ${pctText}` : `${this._t("estSoc") || "est. SOC"} = ${pctText}, ${usableKwh.toFixed(1)} kWh ${this._t("wiggleRoom") || "wiggle room left"}`;
+    const minText = `${Math.round(minSoc)}%`;
+    const socKey = String(root.id || "").replace(/^soc-/, "");
+    const isEstimated = this._offsetForKey(socKey) > 0;
+    let text;
+    if (isEstimated) {
+      const label = this._t("socMidnightEstimate") || "Estimated SOC at midnight";
+      text = `${label}: ${pctText}`;
+      if (usableKwh !== null) {
+        text += ` · ${usableKwh.toFixed(1)} ${this._t("usableAboveMin") || "kWh usable above"} ${minText} ${this._t("minSoc") || "min SOC"}`;
+      }
+    } else {
+      const label = this._t("socNow") || "SOC now";
+      text = `${label}: ${pctText}`;
+      if (storedKwh !== null) {
+        text += ` · ${storedKwh.toFixed(1)} ${this._t("kwhStored") || "kWh stored"}`;
+      }
+      if (usableKwh !== null) {
+        text += ` · ${usableKwh.toFixed(1)} ${this._t("usableAboveMin") || "kWh usable above"} ${minText} ${this._t("minSoc") || "min SOC"}`;
+      }
+    }
+    root.querySelector(".pct").textContent = text;
     root.querySelector(".tail").style.width = soc === null ? "100%" : `${100 - soc}%`;
     root.querySelector(".mark").style.left = soc === null ? "-2px" : `calc(${soc}% - 1px)`;
     root.querySelector("ha-icon").setAttribute(
@@ -3179,11 +3506,10 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderPlanHead() {
-    for (const key of ["today", "tomorrow"]) {
+    for (const key of this._planKeys()) {
       this._withPlan(key, () => {
     const el = this._plans[this._plan].headEl;
     if (!el) return;
-    const tomorrow = this._plan === "tomorrow";
     const dayStart = this._dayStart();
     const summary = this._dayCostSummary(dayStart);
     const x = summary.used;
@@ -3191,7 +3517,13 @@ class GoodweTouPlannerCard extends HTMLElement {
     const z = summary.cost;
     const fmt = (v) => `€${v.toFixed(2)}`;
     const dayName = this._dayFull(this._day);
-    const prefix = this._plan === "today" ? `${this._t("todayColumn")} ${dayName}` : `${this._t("tomorrowColumn")} ${dayName}`;
+    const offset = this._offsetForKey(this._plan);
+    const prefix =
+      offset === 0
+        ? `${this._t("todayColumn")} ${dayName}`
+        : offset === 1
+          ? `${this._t("tomorrowColumn")} ${dayName}`
+          : `${dayName} ${pad(dayStart.getDate())}-${pad(dayStart.getMonth() + 1)}`;
     if (!summary.hasPrices) {
       el.textContent = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
       el.title = "Waiting for price data.";
@@ -3205,10 +3537,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     const salder = pr.salderingActive ? `active (until ${pr.switchoverDate || pr.salderingEnd})` : `ended (${pr.switchoverDate || pr.salderingEnd})`;
     const ny = pr.nextYear || {};
     el.title =
-      `xxx (already used electricity costs - exported energy cost) = ${fmt(x)}\n` +
-      `yyy (expected costs - expected exports) = ${fmt(y)}\n` +
-      `zzz (sum) = ${fmt(x)} + ${fmt(y)} = ${fmt(z)}\n` +
-      `Today past: actual P1 import/export per slot × slot price. Future: profile/plan × slot price.\n` +
+      `Used: import cost − export revenue = ${fmt(x)}\n` +
+      `Expected: forecast import cost − forecast export revenue, including battery charge/discharge and self-consumption = ${fmt(y)}\n` +
+      `Total: ${fmt(x)} + ${fmt(y)} = ${fmt(z)}\n` +
+      `Today past: actual P1 import/export per slot × slot price. Future: house profile/PV/activity plan with battery SOC simulation between min and target SOC, valued at import/export slot prices.\n` +
+      `Battery: ${Number(summary.batteryStartSoc || 0).toFixed(0)}% → ${Number(summary.batteryEndSoc || 0).toFixed(0)}%, RTE ${(Number(summary.rte || 0.95) * 100).toFixed(0)}% (1 kWh stored needs ${(1 / Number(summary.rte || 0.95)).toFixed(3)} kWh grid), charge cost €${Number(summary.batteryCostPerKwh || 0).toFixed(3)}/kWh added on top of import price for grid charging.\n` +
       `This year: import fee €${pr.importFee.toFixed(4)}/kWh, sell fee €${pr.sellFee.toFixed(4)}/kWh, export adj €${pr.exportFee.toFixed(4)}/kWh, tax €${Number(pr.taxThisYear||0).toFixed(4)}/kWh, fixed €${(Number(pr.networkMonthly||0)+Number(pr.supplierMonthly||0)).toFixed(2)}/mo.\n` +
       `Next year (from ${pr.switchoverDate}): import fee €${Number(ny.importFee||0).toFixed(4)}/kWh, sell fee €${Number(ny.sellFee||0).toFixed(4)}/kWh, export adj €${Number(ny.exportFee||0).toFixed(4)}/kWh, tax €${Number(ny.tax||0).toFixed(4)}/kWh, fixed €${(Number(ny.networkMonthly||0)+Number(ny.supplierMonthly||0)).toFixed(2)}/mo.\n` +
       `Post-saldering export adj €${pr.postAdj.toFixed(4)}/kWh, saldering ${salder}.` +
@@ -3219,38 +3552,40 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderHint() {
+    const offset = this._offsetForKey(this._plan);
     const label = `${this._dayFull(this._day)}${
-      this._isToday() ? this._t("todaySuffix") : ""
+      offset === 0 ? this._t("todaySuffix") : ""
     }`;
     this._hintEl.className = "hint";
+    if (offset > 1) {
+      const note =
+        this._lang === "nl"
+          ? "Planningsweergave op basis van de verwachte prijzen — wordt niet naar de omvormer geschreven"
+          : "Planning view based on forecast prices — not written to the inverter";
+      const hint = this._planningHintSummary(offset);
+      this._hintEl.textContent = `${label} \u00b7 ${note}${hint ? ` \u00b7 ${hint}` : ""}`;
+      return;
+    }
     const optimum =
-      this._plan === "tomorrow"
+      offset === 1
         ? (this._optimized && this._optimized.tomorrow) || null
         : this._optimized;
     const eco =
       optimum && !(optimum.windows || []).length
         ? " \u00b7 24 hour self consumption mode"
         : "";
-    this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}`;
+    const nextHint = offset === 1 ? this._nextForecastChargeHint() : "";
+    this._hintEl.textContent = `${label} \u00b7 ${this._t("hint")}${eco}${nextHint ? ` \u00b7 ${nextHint}` : ""}`;
   }
 
   _renderDayCost() {
     const el = this._daycostEl;
     if (!el) return;
     const dayStart = this._dayStart();
-    const next = addDays(dayStart, 1);
-    const slots = (this._priceSlots || []).filter((s) => s.t >= dayStart && s.t < next);
-    const load = this._profileForDay(dayStart).load;
-    if (!slots.length || !load.length) { el.textContent = ""; return; }
-    let cost = 0;
-    for (const s of slots) {
-      const idx = Math.floor((s.t.getHours() * 60 + s.t.getMinutes()) / 15);
-      const kw = Number(load[idx] || 0);
-      const net = kw * 0.25 - this._pvKwhAtIndex(dayStart, idx);
-      cost += net >= 0 ? net * Number(s.price) : net * Number(s.exportPrice ?? s.price);
-    }
-    const label = this._plan === "tomorrow" ? (this._t("predictedCost") || "Predicted cost") : (this._t("estimatedCost") || "Estimated cost");
-    el.textContent = `${label}: €${cost.toFixed(2)}`;
+    const summary = this._dayCostSummary(dayStart);
+    if (!summary.hasPrices) { el.textContent = ""; return; }
+    const label = this._offsetForKey(this._plan) > 0 ? (this._t("predictedCost") || "Predicted cost") : (this._t("estimatedCost") || "Estimated cost");
+    el.textContent = `${label}: €${summary.cost.toFixed(2)}`;
   }
 
   _renderAxis() {
@@ -3433,7 +3768,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     // Fixed scale over last 10 days (when available) so price changes are comparable.
     const t0 = startOfDay(this._now || new Date());
-    const t2 = addDays(t0, 2);
+    const t2 = addDays(t0, 7);
     const tMin10 = addDays(t0, -9);
     const last10 = (this._priceSlots || []).filter((s) => s.t >= tMin10 && s.t < t2);
     const both = (this._priceSlots || []).filter((s) => s.t >= t0 && s.t < t2);
@@ -4927,7 +5262,9 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._renderCostChips();
         this._renderCompare();
         this._renderTestButtons();
+        this._planningHintAt = 0;
         void this._loadExpectedSoc();
+        void this._loadPlanningHints(true);
       })
       .catch((err) => this._showError(err));
   }
@@ -4946,6 +5283,45 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     this._plan = previous;
     this._segs = (this._plans[previous] && this._plans[previous].segs) || this._segs;
+    if (typeof this._renderForecastDays === "function") this._renderForecastDays();
+  }
+
+  _renderForecastDays() {
+    if (!this._built) return;
+    const baseDay = startOfDay(this._now || new Date());
+    const previous = {
+      plan: this._plan,
+      day: this._day,
+      dayOffset: this._dayOffset,
+      segs: this._segs,
+    };
+    for (const offset of [2, 3, 4, 5, 6]) {
+      const key = this._keyForOffset(offset);
+      const plan = this._plans[key];
+      if (!plan || !plan.panelEl) continue;
+      const dayStart = addDays(baseDay, offset);
+      const next = addDays(dayStart, 1);
+      const hasPrices = (this._priceSlots || []).some(
+        (slot) => slot.t >= dayStart && slot.t < next
+      );
+      plan.panelEl.style.display = hasPrices ? "" : "none";
+      if (!hasPrices) continue;
+      this._plan = key;
+      this._day = (this._todayIdx + offset) % 7;
+      this._dayOffset = offset;
+      this._segs = plan.segs || [];
+      try {
+        this._renderAxis();
+        this._renderPrices();
+        this._renderHint();
+        this._renderDayCost();
+      } finally {
+        this._plan = previous.plan;
+        this._day = previous.day;
+        this._dayOffset = previous.dayOffset;
+        this._segs = previous.segs;
+      }
+    }
   }
 
   _applyPlan(windows) {
@@ -4999,6 +5375,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _apply() {
+    if (this._applying) return;
     const todayWindows = this._withPlan("today", () => this._collectWindows());
     const tomorrowWindows = this._withPlan("tomorrow", () => this._collectWindows());
     const windows = todayWindows.concat(tomorrowWindows);
@@ -5012,23 +5389,33 @@ class GoodweTouPlannerCard extends HTMLElement {
     const logged = parts.filter(Boolean).join(" | ");
     const data = logged ? { windows, reason: logged } : { windows };
     this._applyChecks("");
-    this._setApplyStatus("Schrijven naar omvormer...");
+    this._applying = true;
+    this._renderApplyButtons();
+    this._setApplyStatus(this._t("applying") || "Schrijven naar omvormer...", true);
     (tomorrowWindows.length ? this._callService("goodwe_tou", "stage_tomorrow", { windows: tomorrowWindows, reason: logged }) : Promise.resolve())
       .then(() => this._callService("goodwe_tou", "set_windows", data))
       .then(async () => {
-        this._setApplyStatus("Lezen van omvormer...");
+        // The write is confirmed here: the info highlight must drop back to
+        // normal immediately, while the remaining read-back still runs.
+        this._setApplyStatus(this._t("reading") || "Lezen van omvormer...", false);
         await this._callService("button", "press", {entity_id: this._entity("button", "read_from_inverter")});
         this._currentWindows = windows;
         this._dirty = false;
+        this._applying = false;
+        this._renderApplyButtons();
         this._applyChecks("✓ ✓ ✓");
-        this._setApplyStatus("OK");
+        this._setApplyStatus("OK", false);
         this._forecastSocAt = 0;
+        this._planningHintAt = 0;
         void this._loadExpectedSoc();
-        setTimeout(()=>this._setApplyStatus(""), 3000);
+        void this._loadPlanningHints(true);
+        setTimeout(()=>this._setApplyStatus("", false), 3000);
       })
       .catch((err) => {
+        this._applying = false;
+        this._renderApplyButtons();
         this._applyChecks("");
-        this._setApplyStatus("");
+        this._setApplyStatus("", false);
         this._showError(err);
       });
   }
@@ -5089,13 +5476,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
   }
 
-  _setApplyStatus(text) {
+  _setApplyStatus(text, forceWait = false) {
     const el = this.shadowRoot && this.shadowRoot.querySelector("#applyStatus");
     if (!el) return;
-    const wait = typeof text === "string" && text.toLowerCase().includes("wait");
-    el.textContent = wait && !text.includes("(!)") ? `(!) ${text}` : text;
+    const legacyWait = typeof text === "string" && text.toLowerCase().includes("wait");
+    const wait = forceWait === true || legacyWait;
+    el.textContent = legacyWait && !text.includes("(!)") ? `(!) ${text}` : text;
     el.classList.toggle("show", !!text);
-    el.classList.toggle("wait", wait);
+    el.classList.toggle("wait", !!wait && !!text);
   }
 
   _callService(domain, service, data) {

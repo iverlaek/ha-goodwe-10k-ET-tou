@@ -11,14 +11,15 @@ set_cheapest_hours:
       description: >-
         Where to read the forecast from: `entity` uses the price entity below
         (ENTSO-e/Nordpool style), `tibber` uses the day-ahead prices the
-        integration fetches from Tibber itself. Defaults to the configured
-        option.
+        integration fetches from Tibber itself, `jeroen` uses the Jeroen.nl
+        dynamic-price API. Defaults to the configured option.
       required: false
       selector:
         select:
           options:
             - entity
             - tibber
+            - jeroen
     price_entity:
       name: Price entity
       description: >-
@@ -181,14 +182,15 @@ calculate_cheapest_hours:
       description: >-
         Where to read the forecast from: `entity` uses the price entity below
         (ENTSO-e/Nordpool style), `tibber` uses the day-ahead prices the
-        integration fetches from Tibber itself. Defaults to the configured
-        option.
+        integration fetches from Tibber itself, `jeroen` uses the Jeroen.nl
+        dynamic-price API. Defaults to the configured option.
       required: false
       selector:
         select:
           options:
             - entity
             - tibber
+            - jeroen
     price_entity:
       name: Price entity
       description: >-

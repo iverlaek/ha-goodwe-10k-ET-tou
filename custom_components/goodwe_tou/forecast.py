@@ -64,7 +64,10 @@ def _number(value: Any) -> float | None:
 
 
 def visible_slots(
-    slots: Sequence[Mapping[str, Any]], now: dt.datetime
+    slots: Sequence[Mapping[str, Any]],
+    now: dt.datetime,
+    *,
+    max_days: int = 1,
 ) -> list[dict[str, Any]]:
     """Normalise slots to ``{time, price}`` and hide future days until the afternoon.
 
@@ -72,10 +75,12 @@ def visible_slots(
     kept exactly as supplied (ISO string or datetime) and the order is preserved.
     Unusable entries are skipped rather than raising. Published tomorrow slots
     stay visible as soon as the source provides them; the planner supplies a
-    copy of today's prices only when they are absent.
+    copy of today's prices only when they are absent. ``max_days`` lets the
+    planner include forecast days beyond tomorrow (e.g. Jeroen's 6-day outlook).
     """
     today = now.date()
     tomorrow = today + dt.timedelta(days=1)
+    horizon = today + dt.timedelta(days=max(1, int(max_days)))
     visible: list[dict[str, Any]] = []
     for slot in slots:
         if not isinstance(slot, Mapping):
@@ -85,7 +90,9 @@ def visible_slots(
         price = _number(slot.get("price", slot.get("value")))
         if moment is None or price is None:
             continue
-        if moment.date() > tomorrow:
+        if moment.date() > horizon:
+            continue
+        if moment.date() == tomorrow and now.hour < TOMORROW_HOUR:
             continue
         visible.append({"time": raw_time, "price": price})
     return visible

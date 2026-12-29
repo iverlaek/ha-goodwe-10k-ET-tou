@@ -18,7 +18,9 @@
           "charge_control_cap_percent": "Usable charge/discharge power (%) (70% on 10 kW = 7 kW)",
           "grid_limit_kw": "Grid connection limit (kW, 3x25A = 17.25)",
           "p1_power_entity": "P1 meter power sensor (grid import/export, W)",
-          "inverter_rated_kw": "Inverter rated power (kW @100%)"
+          "inverter_rated_kw": "Inverter rated power (kW @100%)",
+          "price_source": "Price source for the planner (ENTSO-e/price entity, Tibber, Jeroen.nl API, or EnerPrice)",
+          "jeroen_api_key_file": "Jeroen.nl API key file (default /config/.jeroen_token)"
         }
       }
     },
@@ -109,7 +111,7 @@
         "title": "Supplier prices & fees",
         "data": {
           "supplier_name": "Supplier name (e.g. Tibber)",
-          "price_source": "Price source for the planner (ENTSO-e/price entity, Tibber, or EnerPrice)",
+          "price_source": "Price source for the planner (ENTSO-e/price entity, Tibber, Jeroen.nl API, or EnerPrice)",
           "price_entity": "Price entity (quarter-hourly forecast)",
           "export_price_entity": "Export price entity (optional, quarter-hourly)",
           "import_fee_per_kwh": "Import fee/surcharge (€/kWh, added to import price)",
@@ -124,7 +126,8 @@
           "sell_fee_next_year_per_kwh": "New sell fee (€/kWh, from switchover)",
           "network_monthly_next_year_eur": "New network fixed cost (€/month, from switchover)",
           "supplier_monthly_next_year_eur": "New supplier fixed cost (€/month, from switchover)",
-          "tariff_profile_file": "Tariff profile file (YAML)"
+          "tariff_profile_file": "Tariff profile file (YAML)",
+          "jeroen_api_key_file": "Jeroen.nl API key file (default /config/.jeroen_token)"
         }
       }
     }

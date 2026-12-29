@@ -18,21 +18,30 @@ from .const import (
     CONF_CAPACITY_KWH,
     CONF_EXPORT_PRICE_ENTITY,
     CONF_P1_POWER_ENTITY,
+    CONF_PRICE_SOURCE,
     CONF_TIBBER_PRICES,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_COUNT,
     DEFAULT_CAPACITY_KWH,
     DEFAULT_EXPORT_PRICE_ENTITY,
     DEFAULT_P1_POWER_ENTITY,
+    DEFAULT_PRICE_SOURCE,
     DEFAULT_TIBBER_PRICES,
+    PRICE_SOURCE_JEROEN,
+    PLANNER_HORIZON_DAYS,
     DEVICE_NAME,
     DEVICE_SLUG,
     DOMAIN,
     MANUFACTURER,
     MODEL,
 )
-from .coordinator import GoodweTouCoordinator, TibberPriceCoordinator
+from .coordinator import (
+    GoodweTouCoordinator,
+    JeroenPriceCoordinator,
+    TibberPriceCoordinator,
+)
 from .entity import GoodweTouEntity
+from .forecast import as_local
 from .prices import current_price
 
 # Keep the state attributes comfortably under Home Assistant's 16 KB limit; the
@@ -59,7 +68,13 @@ async def async_setup_entry(
         TouTrustSensor(coordinator, "solar"),
         TouBatteryDischargeMeterSensor(coordinator),
     ]
-    if coordinator.price_coordinator is not None and coordinator.config_entry.options.get(
+    price_source = coordinator.config_entry.options.get(
+        CONF_PRICE_SOURCE,
+        coordinator.config_entry.data.get(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE),
+    )
+    if price_source == PRICE_SOURCE_JEROEN and coordinator.jeroen_price_coordinator is not None:
+        entities.append(TouPricesSensor(coordinator, coordinator.jeroen_price_coordinator))
+    elif coordinator.price_coordinator is not None and coordinator.config_entry.options.get(
         CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES
     ):
         entities.append(TouPricesSensor(coordinator, coordinator.price_coordinator))
@@ -158,7 +173,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
     """
 
     _unrecorded_attributes = frozenset(
-        {"windows", "reasons", "notes", "tomorrow", "decision_history", "rolling_windows"}
+        {"windows", "reasons", "notes", "tomorrow", "decision_history", "rolling_windows", "pricing"}
     )
 
     def __init__(self, coordinator: GoodweTouCoordinator) -> None:
@@ -193,6 +208,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "summary": plan.get("summary"),
             "notes": plan.get("notes", []),
             "tomorrow": plan.get("tomorrow"),
+            "pricing": plan.get("pricing") or {},
             "export_min_spread": plan.get("export_min_spread"),
             "fixed_price": plan.get("fixed_price"),
             "planned_at": plan.get("planned_at"),
@@ -390,14 +406,14 @@ class TouRetrySensor(GoodweTouEntity, SensorEntity):
         }
 
 
-class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
-    """The Tibber day-ahead prices, with the full list as a ``prices`` attribute.
+class TouPricesSensor(CoordinatorEntity, SensorEntity):
+    """The selected feed-in price list, with the full list as a ``prices`` attribute.
 
     The state is the price of the quarter hour that is running now; ``prices``
     holds every slot for today and tomorrow as ``{time, price}`` records, which is
     the same shape the ENTSO-e/Nordpool sensors use and which the price graph
-    draws. The list is fetched through the ``tibber.get_prices`` service by the
-    dedicated :class:`~.coordinator.TibberPriceCoordinator`.
+    draws. The list comes from the Tibber or Jeroen.nl price coordinator,
+    depending on the configured price source.
     """
 
     _attr_has_entity_name = True
@@ -407,12 +423,12 @@ class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
 
     # The full two-day list is large and only needed live by the price card, so it
     # is kept out of the recorder database.
-    _unrecorded_attributes = frozenset({"prices"})
+    _unrecorded_attributes = frozenset({"prices", "forecast_prices"})
 
     def __init__(
         self,
         coordinator: GoodweTouCoordinator,
-        prices: TibberPriceCoordinator,
+        prices: TibberPriceCoordinator | JeroenPriceCoordinator,
     ) -> None:
         super().__init__(prices)
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_tibber_prices"
@@ -430,9 +446,10 @@ class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        # Tibber may load after us; start the price list and its polling once
-        # this entity is listening, not only during config entry setup.
-        await self.coordinator.async_request_refresh()
+        # Start the price list once if setup has not filled it yet. Avoid a
+        # second API call when the integration already refreshed the prices.
+        if not (self.coordinator.data or {}).get("prices"):
+            await self.coordinator.async_request_refresh()
 
     @property
     def native_value(self) -> float | None:
@@ -443,11 +460,56 @@ class TouPricesSensor(CoordinatorEntity[TibberPriceCoordinator], SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data or {}
-        return {
-            "prices": data.get("prices", []),
+        now = dt.datetime.now(dt.UTC).astimezone()
+        today = now.date()
+        tomorrow = today + dt.timedelta(days=1)
+        by_moment: dict[int, float] = {}
+        near: list[dict[str, Any]] = []
+        for record in data.get("prices") or []:
+            if not isinstance(record, dict):
+                continue
+            raw_time = record.get("time")
+            raw_price = record.get("price")
+            try:
+                moment = as_local(dt.datetime.fromisoformat(str(raw_time)))
+                price = round(float(raw_price), 6)
+            except (TypeError, ValueError):
+                continue
+            by_moment[int(moment.timestamp())] = price
+            if moment.date() <= tomorrow:
+                near.append({"time": raw_time, "price": price})
+        near.sort(key=lambda item: str(item.get("time")))
+        # Keep the entity comfortably under Home Assistant's 16 KB attribute
+        # limit: today/tomorrow stay as {time, price} records for compatibility,
+        # while the 5-day forecast tail is packed as 15-minute price values.
+        forecast_days = max(0, int(PLANNER_HORIZON_DAYS) - 1)
+        forecast_start = None
+        forecast_prices: list[float | None] = []
+        if forecast_days:
+            start_day = today + dt.timedelta(days=2)
+            start = as_local(
+                dt.datetime.combine(start_day, dt.time(0, 0))
+            ).replace(second=0, microsecond=0)
+            forecast_start = start.isoformat()
+            slots = forecast_days * 96
+            for index in range(slots):
+                moment = as_local(
+                    dt.datetime.combine(start_day, dt.time(0, 0))
+                    + dt.timedelta(minutes=15 * index)
+                )
+                forecast_prices.append(by_moment.get(int(moment.timestamp())))
+        attrs = {
+            "prices": near,
             "home": data.get("home"),
             "updated": data.get("updated"),
         }
+        if forecast_start is not None and any(
+            value is not None for value in forecast_prices
+        ):
+            attrs["forecast_prices_start"] = forecast_start
+            attrs["forecast_interval_minutes"] = 15
+            attrs["forecast_prices"] = forecast_prices
+        return attrs
 
 
 class TouBatteryDischargeMeterSensor(GoodweTouEntity, SensorEntity):

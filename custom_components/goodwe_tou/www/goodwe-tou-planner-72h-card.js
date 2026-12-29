@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.0.1";
+const CARD_VERSION = "4.1.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1846,9 +1846,15 @@ class GoodweTouPlannerCard extends HTMLElement {
     const switchover = String(p.switchover_date || p.saldering_end_date || "2027-01-01");
     const today = new Date().toISOString().slice(0, 10);
     const salderingActive = p.saldering_active !== undefined ? Boolean(p.saldering_active) : today < switchover;
-    let postAdj = Number(p.post_saldering_export_adjustment_per_kwh) || 0;
+    const vatPercent = Number(p.vat_percent ?? 21);
+    const postAdjRaw = Number(p.post_saldering_export_adjustment_per_kwh) || 0;
     const taxNext = Number(p.energy_tax_next_year_per_kwh) || 0;
-    if (postAdj === 0 && taxNext > 0) postAdj = -taxNext;
+    const zonneplanMethod = Boolean(p.zonneplan_method);
+    let postAdj = postAdjRaw;
+    if (postAdj === 0) {
+      if (zonneplanMethod) postAdj = 0;
+      else if (taxNext > 0) postAdj = -(taxNext * (1 + vatPercent / 100));
+    }
     const ny = p.next_year || {};
     const thisYear = {
       importFee: Number(p.import_fee_per_kwh) || 0,
@@ -1875,7 +1881,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       switchoverDate: switchover,
       salderingEnd: switchover,
       postAdj,
-      vatPercent: Number(p.vat_percent ?? 21),
+      postAdjRaw,
+      zonneplanMethod,
+      vatPercent,
       netExporter: Boolean(p.net_exporter),
       taxThisYear: thisYear.tax,
       taxNextYear: taxNext,
@@ -1938,7 +1946,10 @@ class GoodweTouPlannerCard extends HTMLElement {
         const vat = Number(pricing.vatPercent ?? 21);
         if (useNext) {
           const taxNext = Number(pricing.taxNextYear || 0);
-          const adj = (Number(pricing.postAdj) || 0) !== 0 ? Number(pricing.postAdj) : (taxNext > 0 ? -(taxNext * (1 + vat / 100)) : 0);
+          const postAdjRaw = Number(pricing.postAdjRaw) || 0;
+          const adj = (pricing.zonneplanMethod && postAdjRaw === 0)
+            ? 0
+            : (postAdjRaw !== 0 ? postAdjRaw : (taxNext > 0 ? -(taxNext * (1 + vat / 100)) : 0));
           exportBase = price + adj;
         } else if (pricing.netExporter && Number(pricing.taxThisYear || 0) > 0) {
           exportBase = price - (Number(pricing.taxThisYear || 0) * (1 + vat / 100));
@@ -2859,10 +2870,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     const salder = pr.salderingActive ? `active (until ${pr.switchoverDate || pr.salderingEnd})` : `ended (${pr.switchoverDate || pr.salderingEnd})`;
     const ny = pr.nextYear || {};
     el.title =
-      `xxx (already used electricity costs - exported energy cost) = ${fmt(x)}\n` +
-      `yyy (expected costs - expected exports) = ${fmt(y)}\n` +
-      `zzz (sum) = ${fmt(x)} + ${fmt(y)} = ${fmt(z)}\n` +
-      `Today past: actual P1 import/export per slot × slot price. Future: profile/plan × slot price.\n` +
+      `Used: import cost − export revenue = ${fmt(x)}\n` +
+      `Expected: forecast import cost − forecast export revenue, including battery charge/discharge and self-consumption = ${fmt(y)}\n` +
+      `Total: ${fmt(x)} + ${fmt(y)} = ${fmt(z)}\n` +
+      `Today past: actual P1 import/export per slot × slot price. Future: house profile/PV/activity plan with battery SOC simulation between min and target SOC, valued at import/export slot prices.\n` +
       `This year: import fee €${pr.importFee.toFixed(4)}/kWh, sell fee €${pr.sellFee.toFixed(4)}/kWh, export adj €${pr.exportFee.toFixed(4)}/kWh, tax €${Number(pr.taxThisYear||0).toFixed(4)}/kWh, fixed €${(Number(pr.networkMonthly||0)+Number(pr.supplierMonthly||0)).toFixed(2)}/mo.\n` +
       `Next year (from ${pr.switchoverDate}): import fee €${Number(ny.importFee||0).toFixed(4)}/kWh, sell fee €${Number(ny.sellFee||0).toFixed(4)}/kWh, export adj €${Number(ny.exportFee||0).toFixed(4)}/kWh, tax €${Number(ny.tax||0).toFixed(4)}/kWh, fixed €${(Number(ny.networkMonthly||0)+Number(ny.supplierMonthly||0)).toFixed(2)}/mo.\n` +
       `Post-saldering export adj €${pr.postAdj.toFixed(4)}/kWh, saldering ${salder}.` +

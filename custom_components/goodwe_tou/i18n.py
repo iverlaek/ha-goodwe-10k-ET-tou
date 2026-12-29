@@ -84,6 +84,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "setting.battery_chemistry.lto": "LTO (lithium-titanaat)",
         "setting.price_source.entsoe": "ENTSO-e / prijs-entiteit",
         "setting.price_source.tibber": "Tibber",
+        "setting.price_source.enerprice": "EnerPrice",
+        "setting.price_source.jeroen": "Jeroen.nl API",
         "setting.battery_coupled.shared": "Gekoppeld op één aansluiting",
         "setting.battery_coupled.separate": "Gescheiden aansluitingen / fasen",
         # -- days and modes ------------------------------------------------
@@ -295,6 +297,13 @@ CATALOG: dict[str, dict[str, str]] = {
         "error.tibber_no_values": (
             "De Tibber-prijzen bevatten geen bruikbare waarden"
         ),
+        "error.jeroen_not_fetched": (
+            "De Jeroen.nl-prijzen zijn nog niet opgehaald. Controleer het "
+            "API-sleutelbestand en probeer het zo opnieuw."
+        ),
+        "error.jeroen_no_values": (
+            "De Jeroen.nl-prijzen bevatten geen bruikbare waarden"
+        ),
     },
     "en": {
         # -- entity names --------------------------------------------------
@@ -335,6 +344,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "setting.battery_chemistry.lto": "LTO (lithium titanate)",
         "setting.price_source.entsoe": "ENTSO-e / price entity",
         "setting.price_source.tibber": "Tibber",
+        "setting.price_source.enerprice": "EnerPrice",
+        "setting.price_source.jeroen": "Jeroen.nl API",
         "setting.battery_coupled.shared": "Coupled on one connection",
         "setting.battery_coupled.separate": "Separate connections / phases",
         # -- days and modes ------------------------------------------------
@@ -537,6 +548,13 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "error.tibber_no_values": (
             "The Tibber prices contain no usable values"
+        ),
+        "error.jeroen_not_fetched": (
+            "The Jeroen.nl prices have not been fetched yet. Check the API key "
+            "file and try again."
+        ),
+        "error.jeroen_no_values": (
+            "The Jeroen.nl prices contain no usable values"
         ),
     },
 }

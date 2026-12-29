@@ -104,6 +104,7 @@ from .const import (
     CONF_TARGET_SOC,
     CONF_TIBBER_HOME,
     CONF_TIBBER_PRICES,
+    CONF_JEROEN_API_KEY_FILE,
     CONF_SUPPLIER_NAME,
     CONF_TARIFF_PROFILE_FILE,
     CONF_WEATHER_ENTITY,
@@ -194,6 +195,7 @@ from .const import (
     DEFAULT_SUPPLIER_NAME,
     DEFAULT_TARIFF_PROFILE_FILE,
     DEFAULT_TIBBER_PRICES,
+    DEFAULT_JEROEN_API_KEY_FILE,
     DEFAULT_TIMEOUT,
     DEFAULT_WEATHER_ENTITY,
     DEFAULT_WINDOW_POWER,
@@ -207,6 +209,7 @@ from .const import (
     PRICE_SOURCE_ENTSOE,
     PRICE_SOURCE_TIBBER,
     PRICE_SOURCE_ENERPRICE,
+    PRICE_SOURCE_JEROEN,
     RECHECK_CHOICES,
     WORK_MODE_REGISTER,
 )
@@ -247,6 +250,33 @@ def _calibration_mode_selector() -> selector.SelectSelector:
     )
 
 
+def _price_source_selector() -> selector.SelectSelector:
+    """Dropdown with the available day-ahead price sources."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                selector.SelectOptionDict(
+                    value=PRICE_SOURCE_ENTSOE,
+                    label="ENTSO-e / price entity",
+                ),
+                selector.SelectOptionDict(
+                    value=PRICE_SOURCE_TIBBER,
+                    label="Tibber",
+                ),
+                selector.SelectOptionDict(
+                    value=PRICE_SOURCE_JEROEN,
+                    label="Jeroen.nl API",
+                ),
+                selector.SelectOptionDict(
+                    value=PRICE_SOURCE_ENERPRICE,
+                    label="EnerPrice (nl_day_ahead_prices)",
+                ),
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
 def _user_schema(language: str) -> vol.Schema:
     """The install form: connection, language and charge-control calibration."""
     return vol.Schema(
@@ -259,6 +289,12 @@ def _user_schema(language: str) -> vol.Schema:
                 int, vol.Range(min=1, max=255)
             ),
             vol.Required(CONF_LANGUAGE, default=language): _language_selector(),
+            vol.Optional(
+                CONF_PRICE_SOURCE, default=DEFAULT_PRICE_SOURCE
+            ): _price_source_selector(),
+            vol.Optional(
+                CONF_JEROEN_API_KEY_FILE, default=DEFAULT_JEROEN_API_KEY_FILE
+            ): str,
             vol.Optional(CONF_INVERTER_TYPE, default=DEFAULT_INVERTER_TYPE): str,
             vol.Optional(CONF_INVERTER_SERIAL, default=DEFAULT_INVERTER_SERIAL): str,
             vol.Optional(
@@ -463,11 +499,11 @@ class GoodweTouOptionsFlow(OptionsFlow):
         if self.hass.states.get(price_default) is None:
             price_default = self._first_existing(price_default, "sensor.average_electricity_price", "sensor.akkerv5_electricity_price") or price_default
         export_price_default = str(d(CONF_EXPORT_PRICE_ENTITY, DEFAULT_EXPORT_PRICE_ENTITY))
-        schema = vol.Schema({
+        fields: dict[Any, Any] = {
             vol.Optional(CONF_SUPPLIER_NAME, default=d(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME)): str,
-            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=PRICE_SOURCE_ENTSOE, label="ENTSO-e / price entity"), selector.SelectOptionDict(value=PRICE_SOURCE_TIBBER, label="Tibber"), selector.SelectOptionDict(value=PRICE_SOURCE_ENERPRICE, label="EnerPrice (nl_day_ahead_prices)")], mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Optional(CONF_PRICE_SOURCE, default=(PRICE_SOURCE_ENTSOE if d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) in (PRICE_SOURCE_ENTITY, PRICE_SOURCE_ENTSOE) else d(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE))): _price_source_selector(),
+            vol.Optional(CONF_JEROEN_API_KEY_FILE, default=d(CONF_JEROEN_API_KEY_FILE, DEFAULT_JEROEN_API_KEY_FILE)): str,
             vol.Optional(CONF_PRICE_ENTITY, default=price_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
-            vol.Optional(CONF_EXPORT_PRICE_ENTITY, default=export_price_default): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
             vol.Optional(CONF_IMPORT_FEE_PER_KWH, default=d(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH)): vol.Coerce(float),
             vol.Optional(CONF_EXPORT_FEE_PER_KWH, default=d(CONF_EXPORT_FEE_PER_KWH, DEFAULT_EXPORT_FEE_PER_KWH)): vol.Coerce(float),
             vol.Optional(CONF_SELL_FEE_PER_KWH, default=d(CONF_SELL_FEE_PER_KWH, DEFAULT_SELL_FEE_PER_KWH)): vol.Coerce(float),
@@ -481,5 +517,10 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR, default=d(CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR, DEFAULT_NETWORK_MONTHLY_NEXT_YEAR_EUR)): vol.Coerce(float),
             vol.Optional(CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR, default=d(CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR, DEFAULT_SUPPLIER_MONTHLY_NEXT_YEAR_EUR)): vol.Coerce(float),
             vol.Optional(CONF_TARIFF_PROFILE_FILE, default=d(CONF_TARIFF_PROFILE_FILE, DEFAULT_TARIFF_PROFILE_FILE)): str,
-        })
-        return self.async_show_form(step_id="supplier", data_schema=schema)
+        }
+        export_selector = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+        if export_price_default:
+            fields[vol.Optional(CONF_EXPORT_PRICE_ENTITY, default=export_price_default)] = export_selector
+        else:
+            fields[vol.Optional(CONF_EXPORT_PRICE_ENTITY)] = export_selector
+        return self.async_show_form(step_id="supplier", data_schema=vol.Schema(fields))

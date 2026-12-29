@@ -55,6 +55,9 @@ from .const import (
     CONF_TARGET_SOC,
     CONF_TIBBER_HOME,
     CONF_TIBBER_PRICES,
+    CONF_JEROEN_API_KEY_FILE,
+    CONF_ENERGY_TAX_THIS_YEAR_PER_KWH,
+    CONF_VAT_PERCENT,
     CONF_WINDOW_POWER,
     DEFAULT_CALIBRATION_MODE,
     DEFAULT_CALIBRATION_WINDOW,
@@ -67,12 +70,21 @@ from .const import (
     DEFAULT_RETRIES,
     DEFAULT_TIBBER_HOME,
     DEFAULT_TIBBER_PRICES,
+    DEFAULT_JEROEN_API_KEY_FILE,
+    DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH,
+    DEFAULT_VAT_PERCENT,
     DEFAULT_TIMEOUT,
     DOMAIN,
     PRICE_SOURCES,
+    PRICE_SOURCE_JEROEN,
     PRICE_SOURCE_TIBBER,
 )
-from .coordinator import GoodweTouCoordinator, TibberPriceCoordinator, window_to_dict
+from .coordinator import (
+    GoodweTouCoordinator,
+    JeroenPriceCoordinator,
+    TibberPriceCoordinator,
+    window_to_dict,
+)
 from .goodwe_udp import GoodweUdpClient
 from .i18n import translate
 
@@ -93,6 +105,7 @@ SERVICE_CALCULATE_CHEAPEST_HOURS = "calculate_cheapest_hours"
 SERVICE_SET_WINDOWS = "set_windows"
 SERVICE_STAGE_TOMORROW = "stage_tomorrow"
 SERVICE_FORECAST_SOC = "forecast_soc"
+SERVICE_PLANNER_OUTLOOK = "planner_outlook"
 SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_INVOICE = "get_invoice"
 SERVICE_GET_COST_SERIES = "get_cost_series"
@@ -143,6 +156,7 @@ SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_PRICE_ENTITY): cv.entity_id,
         vol.Optional(CONF_PRICE_SOURCE): vol.In(PRICE_SOURCES),
+        vol.Optional(CONF_JEROEN_API_KEY_FILE, default=DEFAULT_JEROEN_API_KEY_FILE): str,
         vol.Optional(CONF_SOC_ENTITY): cv.entity_id,
         vol.Optional(CONF_PV_ENTITY): cv.entity_id,
         vol.Optional(CONF_CAPACITY_KWH): vol.All(
@@ -612,14 +626,45 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # on every poll. It is created when the user asked for the price sensor *or*
     # chose Tibber as the planner's price source; the first fetch never fails
     # setup (a missing Tibber just leaves it empty).
-    price_source = entry.options.get(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE)
-    if entry.options.get(CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES) or (
-        price_source == PRICE_SOURCE_TIBBER
-    ):
+    price_source = entry.options.get(
+        CONF_PRICE_SOURCE,
+        entry.data.get(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE),
+    )
+    if (
+        entry.options.get(CONF_TIBBER_PRICES, DEFAULT_TIBBER_PRICES)
+        and price_source != PRICE_SOURCE_JEROEN
+    ) or price_source == PRICE_SOURCE_TIBBER:
         coordinator.price_coordinator = TibberPriceCoordinator(
             hass,
             home=str(entry.options.get(CONF_TIBBER_HOME, DEFAULT_TIBBER_HOME) or ""),
         )
+    if price_source == PRICE_SOURCE_JEROEN:
+        coordinator.jeroen_price_coordinator = JeroenPriceCoordinator(
+            hass,
+            api_key_file=str(
+                coordinator._option(
+                    CONF_JEROEN_API_KEY_FILE, DEFAULT_JEROEN_API_KEY_FILE
+                )
+                or DEFAULT_JEROEN_API_KEY_FILE
+            ),
+            fallback_tax=float(
+                coordinator._option(
+                    CONF_ENERGY_TAX_THIS_YEAR_PER_KWH,
+                    DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH,
+                )
+                or 0.0
+            ),
+            fallback_vat=float(
+                coordinator._option(CONF_VAT_PERCENT, DEFAULT_VAT_PERCENT)
+                or DEFAULT_VAT_PERCENT
+            )
+            / 100.0,
+        )
+        await coordinator.jeroen_price_coordinator.async_load_cache()
+        try:
+            await coordinator.jeroen_price_coordinator.async_refresh()
+        except Exception:  # pragma: no cover - never let prices block setup
+            _LOGGER.warning("Could not fetch the Jeroen.nl prices", exc_info=True)
 
     # The GoodWe blocks all export when its Feed Power limit is 0, which silently
     # stops the discharge windows. Push the configured limit on every start and
@@ -655,6 +700,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.async_create_task(_run_price_update())
 
         entry.async_on_unload(coordinator.price_coordinator.async_add_listener(_on_price_update))
+
+    if coordinator.jeroen_price_coordinator is not None:
+        def _on_jeroen_price_update() -> None:
+            hass.async_create_task(_run_price_update())
+
+        entry.async_on_unload(
+            coordinator.jeroen_price_coordinator.async_add_listener(
+                _on_jeroen_price_update
+            )
+        )
 
     price_entity = str(
         entry.options.get(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY) or ""
@@ -802,9 +857,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator.async_cancel_pending_writes()
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        prices = getattr(coordinator, "price_coordinator", None)
-        if prices is not None:
-            await prices.async_shutdown()
+        for prices in (
+            getattr(coordinator, "price_coordinator", None),
+            getattr(coordinator, "jeroen_price_coordinator", None),
+        ):
+            if prices is not None:
+                await prices.async_shutdown()
         hass.data[DOMAIN].pop(entry.entry_id, None)
     return unload_ok
 
@@ -947,6 +1005,24 @@ def _async_register_services(hass: HomeAssistant) -> None:
             DOMAIN,
             SERVICE_FORECAST_SOC,
             _handle_forecast_soc,
+            schema=SERVICE_FORECAST_SOC_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_PLANNER_OUTLOOK):
+
+        async def _handle_planner_outlook(
+            call: ServiceCall,
+        ) -> dict[str, object]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
+            return await coordinators[0].async_planner_outlook(call.data)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_PLANNER_OUTLOOK,
+            _handle_planner_outlook,
             schema=SERVICE_FORECAST_SOC_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )

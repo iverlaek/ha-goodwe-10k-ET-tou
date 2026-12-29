@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import json
 import logging
 import random
 import time
+from pathlib import Path
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
@@ -15,6 +17,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -108,6 +111,7 @@ from .const import (
     CONF_VASTE_LEVERING_PER_MONTH_EUR,
     CONF_VERMINDERING_EB_PER_DAY_EUR,
     CONF_PRICE_SOURCE,
+    CONF_JEROEN_API_KEY_FILE,
     CONF_PV_ENTITY,
     CONF_PV_FACTOR,
     CONF_PV_POWER_ENTITY,
@@ -190,6 +194,10 @@ from .const import (
     DEFAULT_MIN_SOC,
     DEFAULT_PRICE_ENTITY,
     DEFAULT_PRICE_SOURCE,
+    DEFAULT_JEROEN_API_KEY_FILE,
+    JEROEN_API_URL,
+    JEROEN_FORECAST_URL,
+    PLANNER_HORIZON_DAYS,
     DEFAULT_PV_ENTITY,
     DEFAULT_PV_FACTOR,
     DEFAULT_PV_POWER_ENTITY,
@@ -221,6 +229,7 @@ from .const import (
     MIN_PROFILE_DAYS,
     PRICE_SOURCE_TIBBER,
     PRICE_SOURCE_ENERPRICE,
+    PRICE_SOURCE_JEROEN,
     WINDOWS,
     WORK_MODE_REGISTER,
 )
@@ -260,7 +269,16 @@ from .optimizer import (
     slots_from_prices,
     windows_cost,
 )
-from .prices import TIBBER_DOMAIN, TIBBER_SERVICE, tibber_prices
+from .prices import (
+    TIBBER_DOMAIN,
+    TIBBER_SERVICE,
+    apply_jeroen_tariff,
+    infer_jeroen_tariff,
+    jeroen_forecast_market_prices,
+    jeroen_prices,
+    jeroen_tariff,
+    tibber_prices,
+)
 from .registers import (
     TouWindow,
     base_for,
@@ -394,6 +412,372 @@ class TibberPriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Tibber returned no usable prices")
             return self.data
         return {"prices": records, "home": home, "updated": now.isoformat()}
+
+
+class _JeroenRateLimited(Exception):
+    """Raised when Jeroen.nl asks us to stop requesting until later."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__("rate_limited")
+        self.retry_after = max(60, int(retry_after or 60))
+
+
+class JeroenPriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Fetch the Jeroen.nl dynamic prices for the price card and planner.
+
+    The API key is read from a local file (default ``/config/.jeroen_token``)
+    so it never has to be duplicated into the config entry or the dashboard.
+    Day-ahead prices are static once published, so today/tomorrow are only
+    requested when missing and the result is cached across restarts. Prices for
+    the rest of the week come from Jeroen.nl's public forecast page, which needs
+    no API key and therefore works even when the daily API limit is exhausted.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        api_key_file: str = DEFAULT_JEROEN_API_KEY_FILE,
+        *,
+        fallback_tax: float = 0.0,
+        fallback_vat: float = 0.21,
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_jeroen_prices",
+            update_interval=dt.timedelta(minutes=15),
+        )
+        self.api_key_file = str(api_key_file or DEFAULT_JEROEN_API_KEY_FILE)
+        self.fallback_tax = max(0.0, float(fallback_tax or 0.0))
+        self.fallback_vat = max(0.0, float(fallback_vat or 0.21))
+        self._store = Store(hass, 1, f"{DOMAIN}_jeroen_prices")
+        self._blocked_until: dt.datetime | None = None
+        self.data = {
+            "prices": [],
+            "home": None,
+            "updated": None,
+            "error": None,
+            "tariff": None,
+            "forecast_updated": None,
+        }
+
+    async def async_load_cache(self) -> None:
+        """Restore cached prices/backoff so a restart does not spend requests."""
+        try:
+            saved = await self._store.async_load()
+        except Exception:  # pragma: no cover - missing/corrupt cache is harmless
+            saved = None
+        if not isinstance(saved, Mapping):
+            return
+        prices = saved.get("prices")
+        if isinstance(prices, list):
+            self.data["prices"] = [
+                dict(record)
+                for record in prices
+                if isinstance(record, Mapping)
+                and isinstance(record.get("time"), str)
+            ]
+        self.data["home"] = saved.get("home")
+        self.data["updated"] = saved.get("updated")
+        self.data["error"] = saved.get("error")
+        tariff = saved.get("tariff")
+        if isinstance(tariff, (list, tuple)) and len(tariff) == 2:
+            try:
+                self.data["tariff"] = [float(tariff[0]), float(tariff[1])]
+            except (TypeError, ValueError):
+                self.data["tariff"] = None
+        elif isinstance(tariff, Mapping):
+            try:
+                self.data["tariff"] = [
+                    float(tariff.get("energiebelasting", 0.0)),
+                    float(tariff.get("vat_rate", 0.21)),
+                ]
+            except (TypeError, ValueError):
+                self.data["tariff"] = None
+        self.data["forecast_updated"] = saved.get("forecast_updated")
+        blocked = saved.get("blocked_until")
+        if isinstance(blocked, str):
+            try:
+                self._blocked_until = dt.datetime.fromisoformat(blocked)
+            except ValueError:
+                self._blocked_until = None
+
+    async def _save_cache(self, data: Mapping[str, Any]) -> None:
+        try:
+            await self._store.async_save(
+                {
+                    "prices": list(data.get("prices") or []),
+                    "home": data.get("home"),
+                    "updated": data.get("updated"),
+                    "error": data.get("error"),
+                    "tariff": data.get("tariff"),
+                    "forecast_updated": data.get("forecast_updated"),
+                    "blocked_until": (
+                        self._blocked_until.isoformat()
+                        if self._blocked_until is not None
+                        else None
+                    ),
+                }
+            )
+        except Exception:  # pragma: no cover - cache is an optimisation only
+            _LOGGER.debug("Could not save Jeroen.nl price cache", exc_info=True)
+
+    def _read_api_key(self) -> str | None:
+        raw = str(self.api_key_file or "").strip()
+        if not raw:
+            return None
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = Path(self.hass.config.config_dir) / path
+        try:
+            return path.read_text(encoding="utf-8").strip() or None
+        except OSError:
+            return None
+
+    async def _fetch_period(
+        self, session: Any, key: str, period: str
+    ) -> list[dict[str, Any]]:
+        params = {"period": period, "type": "json", "key": key}
+        async with asyncio.timeout(30):
+            async with session.get(
+                JEROEN_API_URL,
+                params=params,
+                headers={"Accept": "application/json"},
+            ) as response:
+                if response.status == 429:
+                    retry_after = 60
+                    try:
+                        retry_after = int(float(response.headers.get("Retry-After", 60)))
+                    except (TypeError, ValueError):
+                        pass
+                    raise _JeroenRateLimited(retry_after)
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}")
+                return json.loads(await response.text())
+
+    async def _fetch_forecast_page(self, session: Any) -> str:
+        async with asyncio.timeout(30):
+            async with session.get(
+                JEROEN_FORECAST_URL,
+                headers={"Accept": "text/html"},
+            ) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}")
+                return await response.text()
+
+    @staticmethod
+    def _forecast_is_stale(value: Any, now: dt.datetime) -> bool:
+        if not isinstance(value, str):
+            return True
+        try:
+            updated = dt.datetime.fromisoformat(value)
+        except ValueError:
+            return True
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=now.tzinfo)
+        return now - updated > dt.timedelta(hours=1) or updated.date() != now.date()
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        now = dt.datetime.now(dt.UTC).astimezone()
+        previous = self.data or {}
+        today = now.date()
+        tomorrow = today + dt.timedelta(days=1)
+        horizon_day = today + dt.timedelta(days=PLANNER_HORIZON_DAYS)
+        previous_prices = [
+            record
+            for record in (previous.get("prices") or [])
+            if isinstance(record, Mapping)
+            and isinstance(record.get("time"), str)
+        ]
+        kept: dict[str, dict[str, Any]] = {}
+        for record in previous_prices:
+            try:
+                day = dt.datetime.fromisoformat(record["time"]).date()
+            except ValueError:
+                continue
+            if today <= day <= horizon_day:
+                item = dict(record)
+                item.setdefault("source", "api")
+                kept[record["time"]] = item
+
+        def has_api_day(day: dt.date) -> bool:
+            return any(
+                dt.datetime.fromisoformat(r["time"]).date() == day
+                and r.get("source") != "forecast"
+                for r in kept.values()
+            )
+
+        # Day-ahead prices are static once published. Fetch today only when
+        # missing, and tomorrow only when missing and past the publication
+        # window, keeping API calls within the daily Jeroen.nl limit.
+        periods: list[tuple[str, dt.date]] = []
+        if not has_api_day(today):
+            periods.append(("vandaag", today))
+        if not has_api_day(tomorrow) and now.hour >= 13:
+            periods.append(("morgen", tomorrow))
+
+        errors: list[str] = []
+        blocked = self._blocked_until is not None and now < self._blocked_until
+        if blocked:
+            errors.append("rate_limited")
+
+        key = await self.hass.async_add_executor_job(self._read_api_key)
+        if not key:
+            _LOGGER.debug(
+                "Jeroen.nl API key file is missing or empty: %s",
+                self.api_key_file,
+            )
+            errors.append("missing_key")
+            periods = []
+
+        session = async_get_clientsession(self.hass)
+        records: list[dict[str, Any]] = []
+        supplier: str | None = None
+        tariff: list[float] | None = None
+        stored_tariff = previous.get("tariff")
+        if isinstance(stored_tariff, (list, tuple)) and len(stored_tariff) == 2:
+            try:
+                tariff = [float(stored_tariff[0]), float(stored_tariff[1])]
+            except (TypeError, ValueError):
+                tariff = None
+
+        if periods and key and not blocked:
+            for period, day in periods:
+                try:
+                    rows = await self._fetch_period(session, key, period)
+                    parsed = [
+                        record
+                        for record in jeroen_prices(rows)
+                        if dt.datetime.fromisoformat(record["time"]).date() == day
+                    ]
+                    if parsed:
+                        if supplier is None:
+                            for row in rows or []:
+                                if isinstance(row, Mapping) and row.get("leverancier"):
+                                    supplier = str(row["leverancier"])
+                                    break
+                        tax, vat = jeroen_tariff(rows)
+                        tariff = [tax, vat]
+                        for record in parsed:
+                            records.append({**record, "source": "api"})
+                    else:
+                        errors.append(f"{period}:empty")
+                except _JeroenRateLimited as err:
+                    errors.append(f"{period}:rate_limited")
+                    self._blocked_until = now + dt.timedelta(seconds=err.retry_after)
+                    break
+                except Exception as err:  # noqa: BLE001 - never leak URL/key or break setup
+                    errors.append(f"{period}:{type(err).__name__}")
+                    if previous.get("error") != ";".join(errors):
+                        _LOGGER.warning(
+                            "Could not fetch Jeroen.nl prices for %s: %s",
+                            period,
+                            type(err).__name__,
+                        )
+
+        # Public 6-day forecast (no API key): fills days after tomorrow and
+        # also serves as a fallback for today/tomorrow while the API is limited.
+        forecast_updated = previous.get("forecast_updated")
+        future_present = any(
+            today + dt.timedelta(days=2)
+            <= dt.datetime.fromisoformat(r["time"]).date()
+            <= horizon_day
+            for r in kept.values()
+        )
+        forecast_due = (
+            not future_present
+            or tariff is None
+            or self._forecast_is_stale(forecast_updated, now)
+        )
+        forecast_records: list[dict[str, Any]] = []
+        if forecast_due:
+            try:
+                html = await self._fetch_forecast_page(session)
+                market = [
+                    record
+                    for record in jeroen_forecast_market_prices(html, now=now)
+                    if today
+                    <= dt.datetime.fromisoformat(record["time"]).date()
+                    <= horizon_day
+                ]
+                if market:
+                    known = [
+                        r
+                        for r in kept.values()
+                        if r.get("source") != "forecast"
+                    ] + records
+                    if tariff is None:
+                        inferred = infer_jeroen_tariff(market, known)
+                        if inferred is not None:
+                            tariff = [inferred[0], inferred[1]]
+                        else:
+                            tariff = [self.fallback_tax, self.fallback_vat]
+                    tax, vat = tariff
+                    forecast_records = [
+                        {**record, "source": "forecast"}
+                        for record in apply_jeroen_tariff(market, tax, vat)
+                    ]
+                    forecast_updated = now.isoformat()
+                else:
+                    errors.append("forecast:empty")
+            except Exception as err:  # noqa: BLE001 - forecast is best effort
+                errors.append(f"forecast:{type(err).__name__}")
+                if previous.get("error") != ";".join(errors):
+                    _LOGGER.warning(
+                        "Could not fetch Jeroen.nl forecast page: %s",
+                        type(err).__name__,
+                    )
+
+        if records:
+            for record in records:
+                kept[record["time"]] = record
+        if forecast_records:
+            # Replace old forecast records with the fresh public forecast, but
+            # keep API-fetched prices for today/tomorrow.
+            for key_time in [
+                k
+                for k, r in kept.items()
+                if r.get("source") == "forecast"
+            ]:
+                kept.pop(key_time, None)
+            for record in forecast_records:
+                try:
+                    day = dt.datetime.fromisoformat(record["time"]).date()
+                except ValueError:
+                    continue
+                existing = kept.get(record["time"])
+                if (
+                    existing is not None
+                    and existing.get("source") != "forecast"
+                    and day <= tomorrow
+                ):
+                    continue
+                kept[record["time"]] = record
+
+        if not kept:
+            result = {
+                **previous,
+                "prices": previous.get("prices") or [],
+                "error": ";".join(errors) or "empty",
+            }
+            await self._save_cache(result)
+            return result
+
+        prices = sorted(
+            kept.values(),
+            key=lambda record: dt.datetime.fromisoformat(record["time"]),
+        )
+        changed = bool(records or forecast_records)
+        result = {
+            "prices": prices,
+            "home": supplier or previous.get("home"),
+            "updated": now.isoformat() if changed else previous.get("updated"),
+            "error": ";".join(errors) if errors else None,
+            "tariff": tariff,
+            "forecast_updated": forecast_updated,
+        }
+        await self._save_cache(result)
+        return result
 
 
 class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -592,6 +976,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.discharge_curve = list(self.charge_curve)
         #: Optional Tibber price coordinator backing the price sensor.
         self.price_coordinator: TibberPriceCoordinator | None = None
+        #: Optional Jeroen.nl price coordinator backing the price sensor/planner.
+        self.jeroen_price_coordinator: JeroenPriceCoordinator | None = None
         #: Writes that failed and are waiting to be re-sent (see
         #: :meth:`_schedule_write_retry`), keyed by the kind of write so a newer
         #: write of the same kind replaces the pending retry.
@@ -3994,11 +4380,28 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(self._t("error.tibber_no_values"))
         return self._with_tomorrow_price_fallback(self._apply_export_prices(slots))
 
+    def _jeroen_slots(self) -> list:
+        """The Jeroen.nl API prices as price slots."""
+        coordinator = self.jeroen_price_coordinator
+        records = (coordinator.data or {}).get("prices") if coordinator else None
+        if not records:
+            raise HomeAssistantError(self._t("error.jeroen_not_fetched"))
+        records = visible_slots(
+            records,
+            dt.datetime.now(dt.UTC).astimezone(),
+            max_days=PLANNER_HORIZON_DAYS,
+        )
+        slots = slots_from_prices(records)
+        if not slots:
+            raise HomeAssistantError(self._t("error.jeroen_no_values"))
+        return self._with_tomorrow_price_fallback(self._apply_export_prices(slots))
+
     def _price_slots_for(self, overrides: Mapping[str, Any]) -> list:
         """The forecast slots for the configured price source.
 
         ``price_source`` picks between an existing price entity (ENTSO-e/Nordpool
-        style, the default) and the Tibber prices the integration fetches itself.
+        style, the default), the Tibber prices the integration fetches itself,
+        or the Jeroen.nl dynamic-price API.
         """
         source = overrides.get(CONF_PRICE_SOURCE) or self._option(
             CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE
@@ -4006,6 +4409,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         entity = overrides.get(CONF_PRICE_ENTITY) or self._option(
             CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY
         )
+        if source == PRICE_SOURCE_JEROEN:
+            return self._jeroen_slots()
         if source == PRICE_SOURCE_TIBBER:
             try:
                 return self._tibber_slots()
@@ -4021,7 +4426,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         source = self._option(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE)
         entity = str(self._option(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY) or "")
         records: list[Any] = []
-        if source == PRICE_SOURCE_TIBBER or entity == f"sensor.{DEVICE_SLUG}_stroomprijzen":
+        if source == PRICE_SOURCE_JEROEN:
+            if self.jeroen_price_coordinator is not None:
+                records = list(
+                    (self.jeroen_price_coordinator.data or {}).get("prices") or []
+                )
+        elif source == PRICE_SOURCE_TIBBER or entity == f"sensor.{DEVICE_SLUG}_stroomprijzen":
             if self.price_coordinator is not None:
                 records = list((self.price_coordinator.data or {}).get("prices") or [])
         if not records and entity:
@@ -4068,15 +4478,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return await self.async_recalculate_costs(force=True)
 
     async def _async_refresh_tibber_prices(self) -> None:
-        """Fetch prices on demand if the Tibber coordinator is still empty.
+        """Fetch selected price sources on demand if their coordinator is empty.
 
-        Tibber can load after us on a cold start; without this the planner would
-        silently fall back to a price entity that has no data either.
+        Tibber/Jeroen can load after us on a cold start; without this the planner
+        would silently fall back to a price entity that has no data either.
         """
-        prices = self.price_coordinator
-        if prices is None or (prices.data or {}).get("prices"):
-            return
-        await prices.async_refresh()
+        for prices in (self.price_coordinator, self.jeroen_price_coordinator):
+            if prices is None or (prices.data or {}).get("prices"):
+                continue
+            await prices.async_refresh()
 
     def _soc_reserve_adjustment(self) -> float:
         """Extra reserve above GoodWe BMS reserve (danger zone)."""
@@ -4768,12 +5178,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> list[tuple[dt.datetime, float]]:
         """Project the battery state of charge for the *current* windows.
 
-        Starts at the battery's current state of charge and walks forward to the
-        end of tomorrow, following the Time-of-Use windows that are configured on
-        the inverter right now. The house's standby consumption is drawn from the
-        battery too, so the forecast shows the real drain. This is what the week
-        card draws after the measured part of its graph: the state of charge you
-        get if you leave the plan as it is.
+        Starts at the battery's current state of charge and walks forward through
+        the planner horizon, following the Time-of-Use windows that are configured
+        on the inverter right now. The house's standby consumption is drawn from
+        the battery too, so the forecast shows the real drain. This is what the
+        planner and week card draw after the measured part of the graph: the state
+        of charge you get if you leave today's plan as it is.
         """
         overrides = overrides or {}
         test_today, test_tomorrow = self._test_temp_overrides(overrides)
@@ -4834,8 +5244,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             windows = list(self.data["windows"].values())
 
         now = dt.datetime.now(dt.UTC).astimezone()
-        end = (now + dt.timedelta(days=2)).replace(
-            hour=0, minute=0, second=0, microsecond=0
+        # Planner-only view: show the expected SoC across the full 7-day
+        # price horizon. This never programs future windows into the inverter.
+        end = (
+            now + dt.timedelta(days=PLANNER_HORIZON_DAYS + 1)
+        ).replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(
+            seconds=1
         )
         return forecast_soc(
             windows,
@@ -4854,6 +5268,155 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             max_soc=max_soc,
             rte=rte,
         )
+
+    async def async_planner_outlook(
+        self, overrides: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Planner-only charging hints for forecast days beyond tomorrow.
+
+        This reuses the optimizer's cost settings per future day, but is strictly
+        for the 7-day planner view. The returned windows are never written to the
+        inverter or staged for programming.
+        """
+        overrides = overrides or {}
+        try:
+            slots = self._price_slots_for(overrides)
+        except HomeAssistantError:
+            return {"windows": [], "days": []}
+        now = dt.datetime.now(dt.UTC).astimezone()
+        today = now.date()
+        horizon_last = today + dt.timedelta(days=PLANNER_HORIZON_DAYS)
+        by_day: dict[dt.date, list[PriceSlot]] = {}
+        for slot in slots:
+            day = slot.time.date()
+            if today + dt.timedelta(days=2) <= day <= horizon_last:
+                by_day.setdefault(day, []).append(slot)
+        if not by_day:
+            return {"windows": [], "days": []}
+
+        def setting(key: str, default: Any) -> Any:
+            if key in overrides and overrides[key] is not None:
+                return overrides[key]
+            return self._option(key, default)
+
+        test_today, test_tomorrow = self._test_temp_overrides(overrides)
+        capacity_kwh = max(
+            0.0, float(setting(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH))
+        )
+        charge_kw, discharge_kw = self._power_settings(overrides)
+        standby_kw = self._standby_setting(overrides)
+        target_soc = 100.0
+        min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
+        max_soc = float(overrides.get("max_soc", target_soc) or target_soc)
+        rte = float(setting(CONF_RTE, DEFAULT_RTE))
+        battery_cost = float(
+            setting(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH)
+        )
+        export_hours = setting(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)
+        export_min_spread = float(
+            setting(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)
+        )
+        charge_windows = int(setting(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS))
+        discharge_windows = int(
+            setting(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)
+        )
+        window_power = max(
+            1, min(100, int(setting(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER)))
+        )
+        charge_kw = min(
+            charge_kw,
+            curve_value(self.charge_curve, window_power) * 100 / window_power,
+        )
+        discharge_kw = min(
+            discharge_kw,
+            curve_value(self.discharge_curve, window_power) * 100 / window_power,
+        )
+        load_profile = self._load_profile_sequence(test_today, test_tomorrow)
+        pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
+
+        try:
+            actual_points = await self.async_forecast_soc(overrides)
+        except Exception:
+            actual_points = []
+        tomorrow_end = (
+            now + dt.timedelta(days=2)
+        ).replace(hour=0, minute=0, second=0, microsecond=0)
+        day_soc = self._float_state(DEFAULT_SOC_ENTITY, target_soc)
+        for moment, value in actual_points:
+            if moment <= tomorrow_end:
+                day_soc = float(value)
+            else:
+                break
+
+        hint_windows: list[dict[str, Any]] = []
+        days: list[dict[str, Any]] = []
+        for offset in range(2, PLANNER_HORIZON_DAYS + 1):
+            day = today + dt.timedelta(days=offset)
+            if day not in by_day:
+                break
+            day_start = dt.datetime.combine(
+                day, dt.time(0, 0), tzinfo=now.tzinfo
+            )
+            day_end = day_start + dt.timedelta(days=1)
+            day_slots = [
+                slot for slot in by_day[day] if day_start <= slot.time < day_end
+            ]
+            if not day_slots:
+                break
+            plan = build_plan(
+                day_slots,
+                day_start,
+                soc=day_soc,
+                capacity_kwh=capacity_kwh,
+                charge_power_kw=charge_kw,
+                discharge_power_kw=discharge_kw,
+                target_soc=target_soc,
+                min_soc=min_soc,
+                pv_credit_kwh=0.0,
+                pv_profile=pv_profile,
+                standby_kw=standby_kw,
+                load_profile=load_profile,
+                export_hours=None if export_hours is None else float(export_hours),
+                export_min_spread=export_min_spread,
+                high_price_threshold=float(setting("high_price_threshold", 0.30)),
+                rte=rte,
+                battery_cost_per_kwh=battery_cost,
+                charge_windows=charge_windows,
+                discharge_windows=discharge_windows,
+                power_percent=window_power,
+                lang=self.language,
+                end=day_end,
+            )
+            points = forecast_soc(
+                plan.windows,
+                day_start,
+                day_end,
+                soc=day_soc,
+                capacity_kwh=capacity_kwh,
+                charge_power_kw=charge_kw,
+                discharge_power_kw=discharge_kw,
+                charge_curve=self.charge_curve,
+                discharge_curve=self.discharge_curve,
+                base_load_kw=standby_kw,
+                load_profile=load_profile,
+                pv_profile=pv_profile,
+                min_soc=min_soc,
+                max_soc=max_soc,
+                rte=rte,
+            )
+            end_soc = float(points[-1][1]) if points else day_soc
+            windows = [window_to_dict(window) for window in plan.windows]
+            hint_windows.extend(windows)
+            days.append(
+                {
+                    "date": day.isoformat(),
+                    "windows": windows,
+                    "start_soc": round(day_soc, 1),
+                    "end_soc": round(end_soc, 1),
+                }
+            )
+            day_soc = end_soc
+        return {"windows": hint_windows, "days": days}
 
     async def async_set_cheapest_hours(
         self,

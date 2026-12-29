@@ -73,6 +73,7 @@ CONF_MIN_CELL_VOLTAGE: Final = "min_cell_voltage"
 CONF_MANUAL_WINDOW: Final = "manual_window"
 CONF_TIBBER_PRICES: Final = "tibber_prices"
 CONF_TIBBER_HOME: Final = "tibber_home"
+CONF_JEROEN_API_KEY_FILE: Final = "jeroen_api_key_file"
 CONF_SUPPLIER_NAME: Final = "supplier_name"
 CONF_TARIFF_PROFILE_FILE: Final = "tariff_profile_file"
 
@@ -157,14 +158,29 @@ DEFAULT_GRID_LIMIT_KW: Final = 17.25
 DEFAULT_PRICE_ENTITY: Final = "sensor.average_electricity_price"
 DEFAULT_EXPORT_PRICE_ENTITY: Final = ""
 #: Where the planner reads its forecast: an existing price entity ("entity",
-#: ENTSO-e/Nordpool style) or the Tibber prices the integration fetches itself.
+#: ENTSO-e/Nordpool style), the Tibber prices the integration fetches itself,
+#: or the Jeroen.nl dynamic-price API.
 DEFAULT_PRICE_SOURCE: Final = "entsoe"
 PRICE_SOURCE_ENTITY: Final = "entity"  # legacy alias
 PRICE_SOURCE_ENTSOE: Final = "entsoe"
 PRICE_SOURCE_TIBBER: Final = "tibber"
 PRICE_SOURCE_ENERPRICE: Final = "enerprice"
+PRICE_SOURCE_JEROEN: Final = "jeroen"
 #: Options allowed for the price source.
-PRICE_SOURCES: Final = (PRICE_SOURCE_ENTSOE, PRICE_SOURCE_TIBBER, PRICE_SOURCE_ENERPRICE)
+PRICE_SOURCES: Final = (
+    PRICE_SOURCE_ENTSOE,
+    PRICE_SOURCE_TIBBER,
+    PRICE_SOURCE_ENERPRICE,
+    PRICE_SOURCE_JEROEN,
+)
+#: Jeroen.nl API key file and endpoints.
+DEFAULT_JEROEN_API_KEY_FILE: Final = "/config/.jeroen_token"
+JEROEN_API_URL: Final = "https://jeroen.nl/api/dynamische-energieprijzen/v2/"
+JEROEN_FORECAST_URL: Final = (
+    "https://jeroen.nl/dynamische-energie/stroom/prijzen/voorspelling"
+)
+#: Planner horizon: today plus this many days ahead.
+PLANNER_HORIZON_DAYS: Final = 6
 DEFAULT_SOC_ENTITY: Final = "sensor.battery_state_of_charge"
 DEFAULT_PV_ENTITY: Final = "sensor.energy_production_today_remaining"
 #: Nominal battery capacity. The optimizer subtracts min_soc itself, so a

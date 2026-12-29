@@ -25,10 +25,11 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.0.1)
+## Current status (v4.1.0)
 
-- Release: `v4.0.1` (manifest/tag aligned).
+- Release: `v4.1.0` (manifest/tag aligned).
 - Planner: temperature-matched load prediction, manual/permanent calculation mode, 100% charge target, battery budget with standby charge windows, tomorrow-price fallback and automatic recalculation, and PV forecast with actual GoodWe history for current/past slots.
+- Price sources: ENTSO-e/price entity, Tibber, EnerPrice and Jeroen.nl API; with Jeroen the planner shows a 6-day forecast horizon with planning-only charge hints (not written to the inverter).
 - PV accounting: PV first offsets house load, excess PV charges the battery before export, and costs/savings use import/export prices accordingly.
 - Settings: official HA integration options flow plus the bundled settings pages; cards auto-register from the integration.
 - Language: follows the HA user profile; UI texts use the translation tables (`translations/*.json`, `i18n.py`, `www/goodwe-tou-i18n.js`).
