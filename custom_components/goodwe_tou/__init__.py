@@ -16,7 +16,11 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
 
 from .activity import MAX_ENTRIES
 from .calibration import parse_window
@@ -57,6 +61,7 @@ from .const import (
     DEFAULT_COMM_ADDR,
     DEFAULT_LANGUAGE,
     DEFAULT_PORT,
+    DEFAULT_PRICE_ENTITY,
     DEFAULT_PRICE_SOURCE,
     DEFAULT_RECHECK_MINUTES,
     DEFAULT_RETRIES,
@@ -94,7 +99,6 @@ SERVICE_GET_COST_SERIES = "get_cost_series"
 SERVICE_GET_PLAN_HISTORY = "get_plan_history"
 SERVICE_GET_PREREQUISITES = "get_prerequisites"
 SERVICE_SET_MIN_SOC = "set_min_soc"
-SERVICE_SET_TARGET_SOC = "set_target_soc"
 SERVICE_LOAD_SUPPLIER_PROFILE = "load_supplier_profile"
 SERVICE_LOAD_TAX_PROFILE = "load_tax_profile"
 SERVICE_GET_PROFILE = "get_profile"
@@ -114,7 +118,6 @@ SERVICE_CLEAR_PLAN_SCHEMES = "clear_plan_schemes"
 
 _URL_PATH = "/goodwe_tou"
 _CARD_FILES = [
-    "goodwe-tou-i18n.js",
     "goodwe-tou-card.js",
     "goodwe-tou-planner-card.js",
     "goodwe-tou-log-card.js",
@@ -125,7 +128,6 @@ _CARD_FILES = [
     "goodwe-tou-savings-card.js",
     "goodwe-tou-deviation-card.js",
     "goodwe-tou-mode-card.js",
-    "goodwe-tou-weather-summary-card.js",
 ]
 _FRONTEND_KEY = "__frontend__"
 
@@ -194,14 +196,12 @@ SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
         vol.Optional(CONF_MIN_CELL_VOLTAGE): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=4000)
         ),
-        vol.Optional("scope"): vol.In(["today", "tomorrow", "both"]),
-        vol.Optional("price_reference_date"): cv.string,
-        vol.Optional("temperature_reference_date"): cv.string,
-        vol.Optional("weather_reference_date"): cv.string,
-        vol.Optional("load_reference_date"): cv.string,
-        vol.Optional("pv_reference_date"): cv.string,
-        vol.Optional("load_profile"): [vol.Coerce(float)],
-        vol.Optional("soc_start"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        vol.Optional("test_today_temp"): vol.All(
+            vol.Coerce(float), vol.Range(min=-60, max=60)
+        ),
+        vol.Optional("test_tomorrow_temp"): vol.All(
+            vol.Coerce(float), vol.Range(min=-60, max=60)
+        ),
     }
 )
 
@@ -233,10 +233,12 @@ SERVICE_FORECAST_SOC_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0.1, max=1)
         ),
         vol.Optional("windows"): list,
-        vol.Optional("load_reference_date"): cv.string,
-        vol.Optional("pv_reference_date"): cv.string,
-        vol.Optional("load_profile"): [vol.Coerce(float)],
-        vol.Optional("soc_start"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        vol.Optional("test_today_temp"): vol.All(
+            vol.Coerce(float), vol.Range(min=-60, max=60)
+        ),
+        vol.Optional("test_tomorrow_temp"): vol.All(
+            vol.Coerce(float), vol.Range(min=-60, max=60)
+        ),
     }
 )
 
@@ -334,9 +336,6 @@ SERVICE_GET_PREREQUISITES_SCHEMA = vol.Schema({})
 SERVICE_SET_MIN_SOC_SCHEMA = vol.Schema({
     vol.Required("min_soc"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
 })
-SERVICE_SET_TARGET_SOC_SCHEMA = vol.Schema({
-    vol.Required("target_soc"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
-})
 
 SERVICE_LOAD_SUPPLIER_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string})
 SERVICE_LOAD_TAX_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string, vol.Optional("slot"): cv.string, vol.Optional("switchover_date"): cv.string})
@@ -396,12 +395,12 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
                 requires_auth = False
                 async def get(self, request):
                     from aiohttp import web
-                    raise web.HTTPFound("/config/integrations/integration/goodwe_tou")
+                    raise web.HTTPFound("/goodwe_tou/instellingen/configuration-settings.html")
             http.register_view(_InstellingenRedirect)
         except Exception:
             _LOGGER.debug("Could not register instellingen redirect")
 
-        for name in _CARD_FILES:
+        for name in _CARD_FILES[:7]:
             add_extra_js_url(hass, f"{_URL_PATH}/{name}?v={version}")
     except Exception:
         _LOGGER.warning(
@@ -633,6 +632,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    async def _run_price_update() -> None:
+        try:
+            coordinator._record_training_snapshot("price_update")
+        except Exception:  # pragma: no cover
+            _LOGGER.debug("Training snapshot on price update failed", exc_info=True)
+        try:
+            await coordinator.async_check_price_update()
+        except Exception as err:  # pragma: no cover - never let a price update break setup
+            coordinator.record_auto_replan_error(err)
+            _LOGGER.warning("Price-update recalculation failed", exc_info=True)
+        else:
+            coordinator.clear_auto_replan_error()
+
     if coordinator.price_coordinator is not None:
         try:
             await coordinator.price_coordinator.async_refresh()
@@ -640,12 +652,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.warning("Could not fetch the Tibber prices", exc_info=True)
 
         def _on_price_update() -> None:
-            try:
-                coordinator._record_training_snapshot("price_update")
-            except Exception:  # pragma: no cover
-                _LOGGER.debug("Training snapshot on price update failed", exc_info=True)
+            hass.async_create_task(_run_price_update())
 
         entry.async_on_unload(coordinator.price_coordinator.async_add_listener(_on_price_update))
+
+    price_entity = str(
+        entry.options.get(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY) or ""
+    )
+    if price_entity:
+        async def _on_price_entity_change(_event: Any) -> None:
+            await _run_price_update()
+
+        entry.async_on_unload(
+            async_track_state_change_event(
+                hass, [price_entity], _on_price_entity_change
+            )
+        )
 
     await _async_register_frontend(hass)
     try:
@@ -662,8 +684,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def _startup_replan(_now: object) -> None:
         try:
             await coordinator.async_auto_replan()
-        except Exception:  # pragma: no cover - never let startup planning block setup
+        except Exception as err:  # pragma: no cover - never let startup planning block setup
+            coordinator.record_auto_replan_error(err)
             _LOGGER.warning("Automatic re-planning on startup failed", exc_info=True)
+        else:
+            coordinator.clear_auto_replan_error()
 
     from homeassistant.helpers.event import async_call_later
     entry.async_on_unload(async_call_later(hass, 30, _startup_replan))
@@ -672,8 +697,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         """Quarter-hour re-check: keep the plan on the minimum-cost line."""
         try:
             await coordinator.async_auto_replan()
-        except Exception:  # pragma: no cover - never let the scheduler die
+        except Exception as err:  # pragma: no cover - never let the scheduler die
+            coordinator.record_auto_replan_error(err)
             _LOGGER.warning("Automatic re-planning failed", exc_info=True)
+        else:
+            coordinator.clear_auto_replan_error()
 
     entry.async_on_unload(
         async_track_time_change(
@@ -695,26 +723,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     async def _rotate_plans(_now: object) -> None:
-        """Make tomorrow's plan today's and open a fresh tomorrow column."""
-        try:
-            await coordinator.async_rotate_plans()
-            await coordinator.async_auto_replan()
-        except Exception:  # pragma: no cover - never let the scheduler die
-            _LOGGER.warning("The midnight plan rotation failed", exc_info=True)
-
-    entry.async_on_unload(
-        async_track_time_change(hass, _rotate_plans, hour=0, minute=0, second=10)
-    )
-
-    async def _refresh_profile(_now: object) -> None:
-        """Rebuild the consumption profile once a day (and on startup if empty)."""
+        """Refresh the profile, select matching days and rotate the plan at midnight."""
         try:
             await coordinator.async_refresh_profile()
         except Exception:  # pragma: no cover - never let the scheduler die
-            _LOGGER.warning("Could not refresh the consumption profile", exc_info=True)
+            _LOGGER.warning("The midnight profile refresh failed", exc_info=True)
+        try:
+            await coordinator._capture_weather_forecast(
+                dt.datetime.now(dt.UTC).astimezone()
+            )
+        except Exception:  # pragma: no cover - weather is best effort
+            _LOGGER.debug("The midnight weather forecast refresh failed", exc_info=True)
+        try:
+            await coordinator.async_rotate_plans()
+            await coordinator.async_auto_replan()
+        except Exception as err:  # pragma: no cover - never let the scheduler die
+            coordinator.record_auto_replan_error(err)
+            _LOGGER.warning("The midnight plan rotation failed", exc_info=True)
+        else:
+            coordinator.clear_auto_replan_error()
 
     entry.async_on_unload(
-        async_track_time_change(hass, _refresh_profile, hour=0, minute=5, second=0)
+        async_track_time_change(hass, _rotate_plans, hour=0, minute=0, second=10)
     )
 
     async def _refresh_trust(_now: object) -> None:
@@ -810,7 +840,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
                 raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
-            plan = await coordinators[0].async_calculate_cheapest_hours(call.data)
+            coordinator = coordinators[0]
+            plan = await coordinator.async_calculate_cheapest_hours(call.data)
             tomorrow = plan.tomorrow
             return {
                 "windows": [window_to_dict(window) for window in plan.windows],
@@ -826,6 +857,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     "summary": tomorrow.summary if tomorrow else "",
                     "notes": list(tomorrow.notes) if tomorrow else [],
                 },
+                "profile": coordinator.planner_profile_payload(call.data),
             }
 
         hass.services.async_register(
@@ -901,16 +933,15 @@ def _async_register_services(hass: HomeAssistant) -> None:
             coordinators = _coordinators(hass)
             if not coordinators:
                 raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
-            res = await coordinators[0].async_forecast_soc(call.data)
-            if isinstance(res, dict):
-                points = res.get("points") or []
-                low = res.get("points_low") or []
-                high = res.get("points_high") or []
-            else:
-                points, low, high = res, [], []
-            def _fmt(pts):
-                return [{"time": moment.isoformat(), "soc": round(value, 1)} for moment, value in pts]
-            return {"points": _fmt(points), "points_low": _fmt(low), "points_high": _fmt(high)}
+            coordinator = coordinators[0]
+            points = await coordinator.async_forecast_soc(call.data)
+            return {
+                "points": [
+                    {"time": moment.isoformat(), "soc": round(value, 1)}
+                    for moment, value in points
+                ],
+                "profile": coordinator.planner_profile_payload(call.data),
+            }
 
         hass.services.async_register(
             DOMAIN,
@@ -1060,25 +1091,6 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_SET_MIN_SOC,
             _handle_set_min_soc,
             schema=SERVICE_SET_MIN_SOC_SCHEMA,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_SET_TARGET_SOC):
-
-        async def _handle_set_target_soc(call: ServiceCall) -> None:
-            coordinators = _coordinators(hass)
-            if not coordinators:
-                raise HomeAssistantError(translate(DEFAULT_LANGUAGE, "error.no_entry"))
-            coord = coordinators[0]
-            target_soc = int(call.data["target_soc"])
-            new_options = {**coord.entry.options, CONF_TARGET_SOC: target_soc}
-            hass.config_entries.async_update_entry(coord.entry, options=new_options)
-            coord._publish(coord.data)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_SET_TARGET_SOC,
-            _handle_set_target_soc,
-            schema=SERVICE_SET_TARGET_SOC_SCHEMA,
         )
 
     async def _load_profile(kind: str, profile: str, slot: str = '') -> dict[str, Any]:

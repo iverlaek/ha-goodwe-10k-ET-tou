@@ -324,6 +324,26 @@ def _select_indices(
     return [index for index, _ in ordered[:count]]
 
 
+def _lowest_price_block(
+    indexed: Sequence[tuple[int, PriceSlot]], count: int
+) -> list[int]:
+    """Indices of the ``count`` consecutive future slots with lowest total price."""
+    if count <= 0 or not indexed:
+        return []
+    if count >= len(indexed):
+        return [index for index, _ in indexed]
+    prices = [float(slot.price) for _, slot in indexed]
+    window = sum(prices[:count])
+    best_sum = window
+    best_start = 0
+    for start in range(1, len(prices) - count + 1):
+        window += prices[start + count - 1] - prices[start - 1]
+        if window < best_sum - 1e-12:
+            best_sum = window
+            best_start = start
+    return [indexed[i][0] for i in range(best_start, best_start + count)]
+
+
 def _best_contiguous_block(
     day_slots: Sequence[tuple[int, PriceSlot]], count: int
 ) -> list[int]:
@@ -474,18 +494,17 @@ def _resolve_profile(
     if profile is None:
         return None
     if isinstance(profile, Mapping):
+        matched_days = profile.get("days")
+        if isinstance(matched_days, Mapping):
+            values = matched_days.get(moment.date().isoformat())
+            if isinstance(values, (list, tuple)) and values:
+                return [float(v) for v in values]
         flat = profile.get("flat") or profile.get("load")
         temp_bins = profile.get("temp_bins") or profile.get("bins")
         if not isinstance(flat, list):
             return None
         day_temps = profile.get("day_temps") or {}
-        day_key = moment.date().isoformat()
-        temp_c = day_temps.get(day_key)
-        if temp_c is None:
-            # No matching bin for this day: use today's temp for tomorrow (1-day horizon only).
-            today_key = dt.datetime.now(moment.tzinfo).date().isoformat() if moment.tzinfo else None
-            if today_key and day_key > today_key:
-                temp_c = day_temps.get(today_key)
+        temp_c = day_temps.get(moment.date().isoformat())
         if temp_c is None:
             # try datetime key or fallback
             temp_c = profile.get("default_temp_c")
@@ -590,6 +609,43 @@ def _simulate_cost(
     return cost
 
 
+def _projected_soc_kwh(
+    future: Sequence[PriceSlot],
+    profile: Sequence[float] | Mapping[str, Any] | None,
+    standby_kw: float,
+    slot_minutes: int,
+    *,
+    start_index: int,
+    soc_kwh: float,
+    usable_kwh: float,
+    discharge_kw: float,
+    rte: float,
+    pv_credit_kwh: float = 0.0,
+    pv_profile: Mapping[dt.datetime, float] | None = None,
+) -> float:
+    """Project battery energy above min before ``start_index`` without charging."""
+    slot_hours = slot_minutes / 60.0
+    soc = max(0.0, min(usable_kwh, float(soc_kwh)))
+    pv_per_slot = (
+        max(0.0, float(pv_credit_kwh)) / len(future) if future else 0.0
+    )
+    for slot in future[: max(0, int(start_index))]:
+        load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+        solar = pv_per_slot
+        if pv_profile:
+            key = slot.time.replace(second=0, microsecond=0)
+            solar = max(0.0, float(pv_profile.get(key, 0.0))) * 0.5
+        solar_to_house = min(load, solar)
+        load -= solar_to_house
+        solar_left = solar - solar_to_house
+        if solar_left > 0 and soc < usable_kwh - 1e-9:
+            soc = min(usable_kwh, soc + solar_left * rte)
+        if load > 0 and soc > 0:
+            discharge = min(load, soc, max(0.0, discharge_kw) * slot_hours)
+            soc = max(0.0, soc - discharge)
+    return soc
+
+
 def _hold_starts(
     future: Sequence[PriceSlot],
     now: dt.datetime,
@@ -667,15 +723,49 @@ def _choose_charge(
     best_hold_cost: float | None = None
     morning_peak = False
     if usable_kwh - soc_kwh > 1e-9:
-        night, _, _ = _morning_charge_indices(
-            indexed, battery_cost_per_kwh=battery_cost_per_kwh
+        # Full-charge budget: project the battery energy at the start of the
+        # cheapest charging block, because house load between now and then
+        # drains the battery. Pick a consecutive block of cheapest slots long
+        # enough to refill the battery from that projected level.
+        per_slot = max(1e-6, charge_kw * rte * slot_hours)
+        count = min(
+            len(future), max(1, math.ceil((usable_kwh - soc_kwh) / per_slot))
         )
-        if night:
-            # A long midnight-to-06:00 window wins even when a shorter cheap
-            # block looks marginally better on paper: the last 20% charges
-            # slowly, and those hours stay among the cheapest of the day.
-            chosen = frozenset(night)
-            best_cost = _simulate_cost(
+        block = _lowest_price_block(indexed, count)
+        for _ in range(8):
+            if not block:
+                break
+            start_index = int(block[0])
+            soc_before = _projected_soc_kwh(
+                future,
+                profile,
+                standby_kw,
+                slot_minutes,
+                start_index=start_index,
+                soc_kwh=soc_kwh,
+                usable_kwh=usable_kwh,
+                discharge_kw=discharge_kw,
+                rte=rte,
+                pv_credit_kwh=pv_credit_kwh,
+                pv_profile=pv_profile,
+            )
+            needed = max(0.0, usable_kwh - soc_before)
+            new_count = (
+                min(len(future), math.ceil(needed / per_slot))
+                if needed > 1e-6
+                else 0
+            )
+            if new_count <= 0:
+                count = 0
+                block = []
+                break
+            if new_count == count:
+                break
+            count = new_count
+            block = _lowest_price_block(indexed, count)
+        if block:
+            chosen = frozenset(block)
+            cost = _simulate_cost(
                 future,
                 profile,
                 standby_kw,
@@ -683,48 +773,9 @@ def _choose_charge(
                 charge_idx=chosen,
                 **common,
             )
-            best_charge_cost = best_cost
-            best_idx = night
-            morning_peak = True
-        else:
-            per_slot = max(1e-6, charge_kw * rte * slot_hours)
-            max_slots = min(
-                len(future), max(1, math.ceil((usable_kwh - soc_kwh) / per_slot))
-            )
-            for count in range(1, max_slots + 1):
-                chosen = frozenset(_select_indices(indexed, count, cheapest=True))
-                cost = _simulate_cost(
-                    future,
-                    profile,
-                    standby_kw,
-                    slot_minutes,
-                    charge_idx=chosen,
-                    **common,
-                )
-                if best_charge_cost is None or cost < best_charge_cost:
-                    best_charge_cost = cost
-                if cost < best_cost - 1e-9:
-                    best_cost = cost
-                    best_idx = sorted(chosen)
-                    best_hold = None
-            if hold_kw > 0:
-                for start in _hold_starts(future, now, slot_minutes):
-                    hold = frozenset(range(0, start))
-                    cost = _simulate_cost(
-                        future,
-                        profile,
-                        standby_kw,
-                        slot_minutes,
-                        hold_idx=hold,
-                        hold_kw=hold_kw,
-                        **common,
-                    )
-                    if best_hold_cost is None or cost < best_hold_cost:
-                        best_hold_cost = cost
-                    if cost < best_cost - 1e-9:
-                        best_cost = cost
-                        best_idx = []
-                        best_hold = (0, start - 1)
+            best_cost = cost
+            best_charge_cost = cost
+            best_idx = sorted(block)
     return _ChargeChoice(
         baseline=baseline,
         cost=best_cost,
@@ -827,14 +878,10 @@ def build_plan(
     temp_profile: Mapping[str, Any] | None = (
         load_profile if isinstance(load_profile, Mapping) else None
     )
-    profile: list[float] | None = (
-        None
-        if temp_profile is not None
-        else (
-            [max(0.0, float(value)) for value in load_profile]
-            if load_profile
-            else None
-        )
+    profile: Sequence[float] | Mapping[str, Any] | None = (
+        [max(0.0, float(value)) for value in load_profile]
+        if load_profile and not isinstance(load_profile, Mapping)
+        else load_profile
     )
 
     def _drain_kwh(begin: dt.datetime, finish: dt.datetime) -> float:
@@ -898,6 +945,27 @@ def build_plan(
     choice: _ChargeChoice | None = None
     usable_kwh = max(0.0, (target_soc - min_soc) / 100.0 * capacity_kwh)
     soc_above_min = max(0.0, (soc - min_soc) / 100.0 * capacity_kwh)
+
+    # Battery energy budget for the full days covered by the price horizon:
+    # required battery energy = total house load - expected PV input.
+    # Forced discharge is only allowed from battery energy above that reserve.
+    horizon_days = sorted({slot.time.date() for slot in future})
+    total_house_load_kwh = 0.0
+    for day in horizon_days:
+        day_start = dt.datetime.combine(day, dt.time(0, 0), tzinfo=now.tzinfo)
+        total_house_load_kwh += _drain_kwh(
+            day_start, day_start + dt.timedelta(days=1)
+        )
+    expected_pv_kwh = max(0.0, float(pv_credit_kwh))
+    if pv_profile:
+        pv_total = 0.0
+        for slot in future:
+            key = slot.time.replace(second=0, microsecond=0)
+            pv_total += max(0.0, float(pv_profile.get(key, 0.0))) * 0.5
+        expected_pv_kwh = max(expected_pv_kwh, pv_total)
+    required_battery_budget_kwh = max(0.0, total_house_load_kwh - expected_pv_kwh)
+    forced_discharge_kwh = max(0.0, available_kwh - required_battery_budget_kwh)
+
     # A 1% trickle charge was meant to reserve energy, but it won over real
     # overnight charging and read as "pause" to the user. Night charging and
     # self consumption cover the peak instead.
@@ -941,12 +1009,19 @@ def build_plan(
             solar_kwh = min(expected_load_kwh, max(0.0, pv_credit_kwh))
         net_need_kwh = max(0.0, expected_load_kwh - solar_kwh)
         deficit_kwh = max(0.0, net_need_kwh - soc_above_min)
-        if deficit_kwh > 1e-6 and charge_power_kw > 0:
+        if deficit_kwh > 1e-6 and charge_power_kw > 0 and not charge_idx:
             per_slot_stored = max(0.001, charge_power_kw * rte * slot_hours)
-            needed_slots = min(len(future), math.ceil(deficit_kwh / per_slot_stored))
-            cheapest = _select_indices(indexed, needed_slots, cheapest=True)
-            merged = sorted(set(charge_idx) | set(cheapest))
-            charge_idx = merged
+            room_kwh = max(0.0, usable_kwh - soc_above_min)
+            needed_energy = min(deficit_kwh, room_kwh)
+            needed_slots = (
+                min(len(future), math.ceil(needed_energy / per_slot_stored))
+                if needed_energy > 1e-6
+                else 0
+            )
+            if needed_slots > 0:
+                cheapest = _select_indices(indexed, needed_slots, cheapest=True)
+                merged = sorted(set(charge_idx) | set(cheapest))
+                charge_idx = merged
 
         # High-price zone rule: if price >= threshold in consecutive slots and
         # predicted usage in that zone <= usable battery energy, charge to 100%
@@ -1092,7 +1167,9 @@ def build_plan(
             for index, slot in remaining
             if float(slot.export_price) + 1e-9 >= export_floor
         ]
-        export_skipped = available_kwh > 0 and bool(remaining) and not candidates
+        export_skipped = (
+            forced_discharge_kwh > 0 and bool(remaining) and not candidates
+        )
     if hold_run is not None:
         # The energy is being held for the peak at the end of the hold, so do
         # not export it on an earlier peak that the hold window covers.
@@ -1107,7 +1184,7 @@ def build_plan(
             _discharge_runs_per_day(
                 candidates,
                 discharge_per_slot=discharge_per_slot,
-                total_energy_kwh=available_kwh,
+                total_energy_kwh=forced_discharge_kwh,
                 per_day_energy_kwh=export_cap_kwh,
                 max_runs=discharge_windows,
             )
@@ -1116,8 +1193,11 @@ def build_plan(
         )
     else:
         count = (
-            min(len(candidates), math.ceil(available_kwh / discharge_per_slot))
-            if available_kwh > 0
+            min(
+                len(candidates),
+                math.ceil(forced_discharge_kwh / discharge_per_slot),
+            )
+            if forced_discharge_kwh > 0
             else 0
         )
         discharge_idx = _select_indices(candidates, count, cheapest=False)
@@ -1129,7 +1209,7 @@ def build_plan(
 
     # -- bulb discharge: price > 4x day min => reserve self-consumption, export rest
     bulb_discharge_pct: dict[int, int] = {}
-    if capacity_kwh > 0 and discharge_power_kw > 0:
+    if capacity_kwh > 0 and discharge_power_kw > 0 and forced_discharge_kwh > 0:
         by_day_prices: dict[dt.date, list[tuple[int, PriceSlot]]] = {}
         for i, s in enumerate(future):
             by_day_prices.setdefault(s.time.date(), []).append((i, s))
@@ -1170,7 +1250,9 @@ def build_plan(
                     s_kwh = max(0.0, s_kwh - min(max(0.0, discharge_power_kw) * slot_hours, s_kwh))
                 else:
                     s_kwh = max(0.0, s_kwh - min(load, s_kwh, max(0.0, discharge_power_kw) * slot_hours))
-            export_kwh = max(0.0, s_kwh - load_kwh)
+            export_kwh = min(
+                max(0.0, s_kwh - load_kwh), forced_discharge_kwh
+            )
             # assign discharge: highest price gets 100% (capped 70), others load+20%
             bulb_by_price = sorted(bulb, key=lambda x: x[1].price, reverse=True)
             for rank, (i, s) in enumerate(bulb_by_price):
@@ -1308,8 +1390,86 @@ def build_plan(
     protective_charge_idx = sorted(set(protective_charge_idx))
     protective_charge_runs = _group_runs(protective_charge_idx) if protective_charge_idx else []
 
+    # -- standby at minimum SOC: hold the reserve with a 1% charge window --
+    # Once the battery reaches min_soc, normal general mode would keep drawing
+    # from it. A 1% charge window makes the inverter hold that reserve and lets
+    # the grid supply the house load instead.
+    standby_runs: list[tuple[int, int]] = []
+    if capacity_kwh > 0 and future:
+        planned_charge_slots = (
+            set(charge_idx) | set(extra_charge_idx) | set(protective_charge_idx)
+        )
+        if hold_run is not None:
+            planned_charge_slots.update(range(hold_run[0], hold_run[1] + 1))
+        planned_discharge_slots = set(discharge_idx)
+        for run_start, run_stop in discharge_runs:
+            planned_discharge_slots.update(range(run_start, run_stop + 1))
+        for idx, pct in bulb_discharge_pct.items():
+            if pct > 0:
+                planned_discharge_slots.add(idx)
+        soc_kwh = max(0.0, min(usable_kwh, soc_above_min))
+        in_standby = False
+        standby_start: int | None = None
+        for idx, slot in enumerate(future):
+            is_charge = idx in planned_charge_slots
+            is_discharge = idx in planned_discharge_slots
+            if soc_kwh <= 1e-9 and not is_charge and not is_discharge:
+                if not in_standby:
+                    in_standby = True
+                    standby_start = idx
+                continue
+            if in_standby and (is_charge or is_discharge):
+                if standby_start is not None and idx - 1 >= standby_start:
+                    standby_runs.append((standby_start, idx - 1))
+                in_standby = False
+                standby_start = None
+            load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
+            if is_charge:
+                kw = max(0.0, charge_power_kw)
+                if usable_kwh > 0:
+                    frac = max(0.0, min(1.0, soc_kwh / usable_kwh))
+                    if frac >= 0.9:
+                        kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
+                soc_kwh = min(usable_kwh, soc_kwh + kw * rte * slot_hours)
+            elif is_discharge:
+                soc_kwh = max(
+                    0.0, soc_kwh - max(0.0, discharge_power_kw) * slot_hours
+                )
+            else:
+                discharge = min(
+                    load, soc_kwh, max(0.0, discharge_power_kw) * slot_hours
+                )
+                soc_kwh = max(0.0, soc_kwh - discharge)
+        if in_standby and standby_start is not None:
+            standby_runs.append((standby_start, len(future) - 1))
+
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
+    if standby_runs:
+        if lang == "nl":
+            notes.append(
+                f"Standby 1% laden: minimum SOC {min_soc:.0f}% bereikt; "
+                "de batterij wordt op de minimumreserve gehouden en het net "
+                "levert het huisverbruik."
+            )
+        else:
+            notes.append(
+                f"Standby 1% charge: minimum SOC {min_soc:.0f}% reached; "
+                "the battery is held at its minimum reserve and the grid "
+                "supplies the house load."
+            )
+    if lang == "nl":
+        notes.append(
+            f"Budget: huisverbruik {total_house_load_kwh:.1f} kWh − PV {expected_pv_kwh:.1f} kWh "
+            f"= {required_battery_budget_kwh:.1f} kWh nodig; batterij boven min {available_kwh:.1f} kWh; "
+            f"geforceerd ontladen {forced_discharge_kwh:.1f} kWh."
+        )
+    else:
+        notes.append(
+            f"Budget: house load {total_house_load_kwh:.1f} kWh − PV {expected_pv_kwh:.1f} kWh "
+            f"= {required_battery_budget_kwh:.1f} kWh required; battery above min {available_kwh:.1f} kWh; "
+            f"forced discharge {forced_discharge_kwh:.1f} kWh."
+        )
     if protective_note:
         notes.append(protective_note)
     if extra_charge_note:
@@ -1357,18 +1517,28 @@ def build_plan(
                     kwh=charged_kwh,
                 )
             )
+            saving = choice.baseline - choice.cost
             if choice.morning_peak:
                 notes.append(translate(lang, "plan.morning_peak_charge"))
-            else:
+            elif saving > 0:
                 notes.append(
                     translate(
                         lang,
                         "plan.charge_worth_it",
                         cost=choice.cost,
                         baseline=choice.baseline,
-                        saving=choice.baseline - choice.cost,
+                        saving=saving,
                     )
                 )
+            else:
+                if lang == "nl":
+                    notes.append(
+                        f"Volledig-laden-budget: {len(charge_idx)} kwartieren op de goedkoopste momenten gekozen om 100% te bereiken."
+                    )
+                else:
+                    notes.append(
+                        f"Full-charge budget: {len(charge_idx)} quarter hours chosen at the cheapest available moments to reach 100%."
+                    )
         else:
             best_charge = (
                 choice.charge_cost
@@ -1467,39 +1637,71 @@ def build_plan(
                 )
             )
     if profile is not None:
-        flat_profile = profile.get("flat", profile) if isinstance(profile, Mapping) else profile
-        if isinstance(flat_profile, (list, tuple)):
-            daily = _profile_daily_kwh(flat_profile, slot_minutes=slot_minutes)
-            notes.append(
-                translate(
-                    lang,
-                    "plan.profile_note",
-                    load=daily / 24.0,
-                    kwh=daily,
+        matched_days = (
+            profile.get("days") if isinstance(profile, Mapping) else None
+        )
+        if isinstance(matched_days, Mapping) and matched_days:
+            matches = profile.get("matches") or {}
+            parts: list[str] = []
+            for day_key in sorted(matched_days):
+                info = matches.get(day_key) if isinstance(matches, Mapping) else None
+                if not isinstance(info, Mapping):
+                    continue
+                source = info.get("source_date")
+                target_t = info.get("target_temp")
+                source_t = info.get("source_temp")
+                if source is None or target_t is None or source_t is None:
+                    continue
+                near = ""
+                if not info.get("exact"):
+                    near = " dichtstbijzijnde" if lang == "nl" else " nearest"
+                parts.append(
+                    f"{day_key}: {float(target_t):.1f}°C → {source} "
+                    f"({float(source_t):.1f}°C{near})"
                 )
+            if parts:
+                head = "Verbruiksprofiel" if lang == "nl" else "Load profile"
+                notes.append(f"{head}: " + "; ".join(parts))
+        else:
+            flat_profile = (
+                profile.get("flat", profile) if isinstance(profile, Mapping) else profile
             )
-        if isinstance(profile, Mapping) and profile.get("temp_bins"):
-            day_temps = profile.get("day_temps") or {}
-            temp_c = day_temps.get(now.date().isoformat(), profile.get("default_temp_c"))
-            if temp_c is not None:
-                bin_c = float(profile.get("bin_c", 1.0))
-                bin_t = int(round(float(temp_c) / max(0.5, bin_c)) * max(0.5, bin_c))
-                resolved = _resolve_profile(profile, now)
-                if isinstance(resolved, (list, tuple)):
-                    step = max(1, int(slot_minutes))
-                    start_idx = (now.hour * 60 + now.minute) // step
-                    parts = []
-                    for i in range(start_idx, 96):
-                        h, m = divmod(i * step, 60)
-                        if h >= 24:
-                            break
-                        val = float(resolved[i]) if i < len(resolved) else 0.0
-                        parts.append(f"{h:02d}:{m:02d} {val:.2f}kW")
-                    if parts:
-                        notes.append(
-                            f"Verbruiksprofiel {float(temp_c):.1f}°C → {bin_t}°C (bin): "
-                            + ", ".join(parts)
-                        )
+            if isinstance(flat_profile, (list, tuple)):
+                daily = _profile_daily_kwh(flat_profile, slot_minutes=slot_minutes)
+                notes.append(
+                    translate(
+                        lang,
+                        "plan.profile_note",
+                        load=daily / 24.0,
+                        kwh=daily,
+                    )
+                )
+            if isinstance(profile, Mapping) and profile.get("temp_bins"):
+                day_temps = profile.get("day_temps") or {}
+                temp_c = day_temps.get(
+                    now.date().isoformat(), profile.get("default_temp_c")
+                )
+                if temp_c is not None:
+                    bin_c = float(profile.get("bin_c", 1.0))
+                    bin_t = int(
+                        round(float(temp_c) / max(0.5, bin_c)) * max(0.5, bin_c)
+                    )
+                    resolved = _resolve_profile(profile, now)
+                    if isinstance(resolved, (list, tuple)):
+                        step = max(1, int(slot_minutes))
+                        start_idx = (now.hour * 60 + now.minute) // step
+                        parts = []
+                        for i in range(start_idx, 96):
+                            h, m = divmod(i * step, 60)
+                            if h >= 24:
+                                break
+                            val = float(resolved[i]) if i < len(resolved) else 0.0
+                            parts.append(f"{h:02d}:{m:02d} {val:.2f}kW")
+                        if parts:
+                            notes.append(
+                                f"Verbruiksprofiel {float(temp_c):.1f}°C → {bin_t}°C (bin): "
+                                + ", ".join(parts)
+                            )
     elif standby_kw > 0:
         notes.append(translate(lang, "plan.standby_note", standby=standby_kw))
 
@@ -1516,6 +1718,15 @@ def build_plan(
         )
     for run in discharge_runs:
         planned.append(("discharge", run, discharge_power_kw, power_percent))
+    for run in standby_runs:
+        planned.append(
+            (
+                "standby",
+                run,
+                charge_power_kw * DEFAULT_HOLD_WINDOW_PERCENT / 100.0,
+                DEFAULT_HOLD_WINDOW_PERCENT,
+            )
+        )
     planned.sort(key=lambda item: item[1][0])
 
     windows: list[TouWindow] = []
@@ -1524,7 +1735,11 @@ def build_plan(
         stats = _run_stats(run, future, slot_minutes, power_kw)
         # A hold is a physical charge window at a trickle; only the explanation
         # and the per-day overview call it "hold".
-        physical_mode = "charge" if mode in ("hold", "extra_charge", "protective_charge") else mode
+        physical_mode = (
+            "charge"
+            if mode in ("hold", "extra_charge", "protective_charge", "standby")
+            else mode
+        )
         first_number = len(windows) + 1
         for window in _run_to_windows(
             run, future, slot_minutes, physical_mode, percent
@@ -1532,7 +1747,18 @@ def build_plan(
             windows.append(window)
         if len(windows) < first_number:
             continue
-        if mode == "hold":
+        if mode == "standby":
+            if lang == "nl":
+                text = (
+                    f"Standby: 1% laden om minimum SOC {min_soc:.0f}% te handhaven; "
+                    "net levert huisverbruik, batterij ontlaadt niet verder."
+                )
+            else:
+                text = (
+                    f"Standby: 1% charge to hold minimum SOC {min_soc:.0f}%; "
+                    "grid supplies house load, battery does not discharge further."
+                )
+        elif mode == "hold":
             peak = max(
                 (slot.price for slot in future[run[1] + 1 :]), default=0.0
             )
@@ -1622,6 +1848,9 @@ def build_plan(
     discharge_set = set(discharge_idx)
     extra_set = set(extra_charge_idx)
     protective_set = set(protective_charge_idx)
+    standby_set = set()
+    for run_start, run_stop in standby_runs:
+        standby_set.update(range(run_start, run_stop + 1))
     hold_set = set()
     if hold_run is not None:
         hold_set = set(range(hold_run[0], hold_run[1] + 1))
@@ -1629,6 +1858,8 @@ def build_plan(
     for idx, slot in enumerate(future):
         if idx in hold_set:
             mode, pct = "charge", int(DEFAULT_HOLD_WINDOW_PERCENT)
+        elif idx in standby_set:
+            mode, pct = "pause", int(DEFAULT_HOLD_WINDOW_PERCENT)
         elif idx in protective_set:
             mode, pct = "protective_charge", int(power_percent)
         elif idx in extra_set:
@@ -1656,295 +1887,6 @@ def build_plan(
         slot_schedule=slot_schedule,
     )
 
-
-
-def build_slot_match_plan(
-    prices: Sequence[PriceSlot],
-    now: dt.datetime,
-    *,
-    soc: float,
-    capacity_kwh: float = DEFAULT_CAPACITY_KWH,
-    charge_power_kw: float = DEFAULT_CHARGE_KW,
-    discharge_power_kw: float = DEFAULT_DISCHARGE_KW,
-    target_soc: float = DEFAULT_TARGET_SOC,
-    min_soc: float = DEFAULT_MIN_SOC,
-    load_profile: Sequence[float] | Mapping[str, Any] | None = None,
-    pv_profile: Mapping[dt.datetime, float] | None = None,
-    standby_kw: float = DEFAULT_STANDBY_KW,
-    rte: float = DEFAULT_RTE,
-    battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
-    export_min_spread: float = DEFAULT_EXPORT_MIN_SPREAD,
-    max_windows: int = 8,
-    charge_windows: int = 2,
-    discharge_windows: int = 2,
-    power_percent: int = 100,
-    pv_credit_kwh: float = 0.0,
-    export_hours: float | None = None,
-    high_price_threshold: float = 0.30,
-    low_spread_buffer_enabled: bool = True,
-    low_spread_buffer_threshold: float = 0.05,
-    slot_minutes: int = SLOT_MINUTES,
-    lang: str = DEFAULT_LANGUAGE,
-    end: dt.datetime | None = None,
-) -> Plan:
-    """Draft greedy slot matcher (pure). Units kWh/15min.
-
-    Goal: avoid grid import at expensive times. Charge in cheapest slots just
-    enough to cover load in expensive/deficit slots, respecting SOC.
-    """
-    if not prices:
-        return Plan(notes=[translate(lang, "plan.no_prices")], lang=lang)
-    future = [slot for slot in prices if slot.time >= now and (end is None or slot.time < end)]
-    if not future:
-        return Plan(notes=[translate(lang, "plan.no_future_prices")], lang=lang)
-
-    slot_hours = slot_minutes / 60.0
-    max_charge = max(0.0, float(charge_power_kw)) * slot_hours
-    max_discharge = max(0.0, float(discharge_power_kw)) * slot_hours
-    cap = max(0.0, float(capacity_kwh))
-    soc = min(100.0, max(0.0, float(soc)))
-    min_soc = min(100.0, max(0.0, float(min_soc)))
-    target_soc = min(100.0, max(min_soc, float(target_soc)))
-    rte = min(1.0, max(0.01, float(rte)))
-    soc_kwh = cap * soc / 100.0
-    min_kwh = cap * min_soc / 100.0
-    target_kwh = cap * target_soc / 100.0
-
-    temp_profile = load_profile if isinstance(load_profile, Mapping) else None
-    profile = None if temp_profile is not None else ([max(0.0, float(v)) for v in load_profile] if load_profile else None)
-
-    def _load_kwh_for_slot(t: dt.datetime) -> float:
-        resolved = _resolve_profile(temp_profile, t) if temp_profile is not None else profile
-        end_t = t + dt.timedelta(minutes=slot_minutes)
-        if resolved is not None:
-            return max(0.0, _profile_load_kwh(resolved, t, end_t, slot_minutes=slot_minutes, fallback_kw=standby_kw))
-        return max(0.0, float(standby_kw)) * slot_hours
-
-    loads = []
-    for slot in future:
-        load = _load_kwh_for_slot(slot.time)
-        pv = float(pv_profile.get(slot.time, 0.0) or 0.0) if pv_profile else 0.0
-        loads.append(max(0.0, load - pv))
-
-    buy = [float(slot.price) + max(0.0, float(battery_cost_per_kwh)) for slot in future]
-    sell = [float(slot.export_price if slot.export_price is not None else slot.price) for slot in future]
-
-    actions = ["off"] * len(future)
-    powers = [0] * len(future)
-    comp: list[str] = []
-    charge_kwh_by_slot = [0.0] * len(future)
-
-    spread = (max(buy) - min(buy)) if buy else 0.0
-    low_spread = bool(low_spread_buffer_enabled) and spread <= float(low_spread_buffer_threshold)
-    if low_spread:
-        # Low price spread: keep battery full as grid-outage buffer; no arbitrage.
-        buffer_target_soc = max(float(target_soc), 80.0)
-        buffer_target_kwh = cap * min(100.0, buffer_target_soc) / 100.0
-        need_kwh = max(0.0, buffer_target_kwh - soc_kwh)
-        median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
-        cheap_slots = [i for i in range(len(future)) if buy[i] <= median_buy]
-        order = sorted(cheap_slots, key=lambda i: buy[i]) or sorted(range(len(future)), key=lambda i: buy[i])
-        for ci in order:
-            if need_kwh <= 0.001:
-                break
-            room = max(0.0, max_charge - loads[ci])
-            take = min(need_kwh, room * rte)
-            if take <= 0.001:
-                continue
-            charge_kwh_by_slot[ci] += take / rte
-            need_kwh -= take
-        for i in range(len(future)):
-            if charge_kwh_by_slot[i] > 0.001:
-                actions[i] = "compensate"
-                powers[i] = 100 if charge_power_kw > 0 else 0
-        slot_schedule = [{"time": sl.time.isoformat(), "mode": actions[i], "power": int(powers[i])} for i, sl in enumerate(future)]
-        windows: list[TouWindow] = []
-        reasons: list[PlanReason] = []
-        i = 0
-        while i < len(future):
-            mode = actions[i]; power = powers[i]
-            j = i
-            while j + 1 < len(future) and actions[j+1] == mode and powers[j+1] == power and future[j+1].time == future[j].time + dt.timedelta(minutes=slot_minutes) and future[j+1].time.date() == future[i].time.date():
-                j += 1
-            if mode != "off" and power > 0:
-                start_t = future[i].time
-                stop_t = future[j].time + dt.timedelta(minutes=slot_minutes)
-                stop_time = stop_t.time().replace(tzinfo=None)
-                if stop_time == dt.time(0,0):
-                    stop_time = dt.time(23,59)
-                windows.append(TouWindow(start=start_t.time().replace(tzinfo=None), stop=stop_time, mode=mode, power=max(1,min(100,int(power))), days=mask_to_days(day_bit(start_t))))
-                reasons.append(PlanReason(len(windows), mode, f"compensation charge 100% {start_t.strftime('%H:%M')}-{stop_time.strftime('%H:%M')} | low spread {spread:.3f}€/kWh: keep battery full"))
-            i = j + 1
-        notes = [f"Low spread ({spread:.3f}€/kWh <= {float(low_spread_buffer_threshold):.3f}): keep battery >=80% as buffer; no arbitrage."]
-        return Plan(windows=windows, reasons=reasons, notes=notes, lang=lang, export_min_spread=export_min_spread, slot_schedule=slot_schedule)
-
-    # Deficits: cover house load in expensive slots so battery/grid avoids high buy price.
-    # Use median price as split: protect above-median slots; always respect min_soc.
-    median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
-    protect_price = min(median_buy, float(high_price_threshold) + max(0.0, float(battery_cost_per_kwh)))
-    protect_price = median_buy  # protect expensive half
-    sim_soc = soc_kwh
-    deficits: list[tuple[int, float]] = []
-    for i in range(len(future)):
-        can_discharge = max(0.0, min(max_discharge, sim_soc - min_kwh))
-        # in cheap slots, don't spend battery; keep it for expensive slots
-        if buy[i] <= protect_price and sim_soc <= target_kwh:
-            served = 0.0
-        else:
-            served = min(loads[i], can_discharge)
-        sim_soc -= served
-        unmet = max(0.0, loads[i] - served) if buy[i] > protect_price else 0.0
-        # also deficit if below min_soc hard
-        hard_unmet = max(0.0, loads[i] - min(loads[i], can_discharge))
-        need = max(unmet, hard_unmet if sim_soc < min_kwh else 0.0)
-        if need > 0.001:
-            deficits.append((i, need))
-
-    deliverable = [max(0.0, max_charge - loads[i]) * rte for i in range(len(future))]
-    deficits_sorted = sorted(deficits, key=lambda x: (buy[x[0]], loads[x[0]]), reverse=True)
-    cheap = sorted(range(len(future)), key=lambda i: buy[i])
-    planned_charge_delivered = 0.0
-
-    for di, req_kwh in deficits_sorted:
-        req = req_kwh
-        for pass_after in (False, True):
-            for ci in cheap:
-                if req <= 0.001:
-                    break
-                if ci == di or deliverable[ci] <= 0.001:
-                    continue
-                is_after = future[ci].time > future[di].time
-                if (not pass_after and is_after) or (pass_after and not is_after):
-                    continue
-                headroom = max(0.0, target_kwh - (soc_kwh + planned_charge_delivered))
-                take = min(req, deliverable[ci], headroom)
-                if take <= 0.001:
-                    continue
-                charge_kwh_by_slot[ci] += take / rte
-                deliverable[ci] -= take
-                planned_charge_delivered += take
-                req -= take
-                comp.append(f"{future[ci].time.strftime('%H:%M')}->{future[di].time.strftime('%H:%M')} {take:.2f}kWh")
-
-    # Precharge: only fill what is needed (deficits already covered above).
-    # No forced 80% buffer in normal spread mode; minimum cost = charge only when useful.
-    median_buy = sorted(buy)[len(buy) // 2] if buy else 0.0
-    cheap_threshold = median_buy
-    cheap_block = [i for i in range(len(future)) if buy[i] <= cheap_threshold]
-    buffer_target_kwh = target_kwh
-    need_buf = max(0.0, buffer_target_kwh - (soc_kwh + planned_charge_delivered))
-    precharge_order = sorted(cheap_block, key=lambda i: (buy[i], i)) if cheap_block else cheap
-    for ci in precharge_order:
-        if need_buf <= 0.001:
-            break
-        if deliverable[ci] <= 0.001:
-            continue
-        take = min(need_buf, deliverable[ci], max(0.0, buffer_target_kwh - (soc_kwh + planned_charge_delivered)))
-        if take <= 0.001:
-            continue
-        charge_kwh_by_slot[ci] += take / rte
-        deliverable[ci] -= take
-        planned_charge_delivered += take
-        need_buf -= take
-        comp.append(f"{future[ci].time.strftime('%H:%M')}->buffer {take:.2f}kWh")
-
-    # Repair pass: keep SOC above min through horizon (add cheap charge before dips).
-    def _simulate_end_soc():
-        soc_sim = soc_kwh
-        for k in range(len(future)):
-            # charge
-            if charge_kwh_by_slot[k] > 0.001:
-                soc_sim = min(cap, soc_sim + charge_kwh_by_slot[k] * rte)
-            # serve load from battery in expensive slots / always when available
-            can = max(0.0, min(max_discharge, soc_sim - min_kwh))
-            soc_sim -= min(loads[k], can)
-        return soc_sim
-
-    for _ in range(30):
-        soc_sim = soc_kwh
-        deficit_at = None
-        for k in range(len(future)):
-            if charge_kwh_by_slot[k] > 0.001:
-                soc_sim = min(cap, soc_sim + charge_kwh_by_slot[k] * rte)
-            can = max(0.0, min(max_discharge, soc_sim - min_kwh))
-            served = min(loads[k], can)
-            soc_sim -= served
-            if soc_sim < min_kwh + 0.01:
-                deficit_at = k
-                break
-        if deficit_at is None:
-            break
-        # add cheapest slot before deficit_at
-        best = None
-        for ci in cheap:
-            if ci > deficit_at or deliverable[ci] <= 0.001 or charge_kwh_by_slot[ci] > 0.001:
-                continue
-            best = ci
-            break
-        if best is None:
-            break
-        take = min(deliverable[best], max_charge)
-        charge_kwh_by_slot[best] += take / rte
-        deliverable[best] -= take
-        planned_charge_delivered += take
-        comp.append(f"{future[best].time.strftime('%H:%M')}->buffer {take:.2f}kWh")
-
-    for i in range(len(future)):
-        if charge_kwh_by_slot[i] > 0.001:
-            actions[i] = "compensate"
-            powers[i] = 100 if charge_power_kw > 0 else 0
-
-    # No forced discharge/export in draft: let ECO/self-consumption cover expensive hours.
-    # (Discharge mode can export; avoid draining battery.)
-    min_buy = min(buy) if buy else 0.0
-    _export_disabled = True
-    if not _export_disabled:
-        for i in sorted(range(len(future)), key=lambda x: sell[x], reverse=True):
-            if actions[i] == "charge":
-                continue
-            if sell[i] < (min_buy + float(export_min_spread)):
-                continue
-            room = max(0.0, max_discharge - loads[i])
-            if room <= 0:
-                continue
-            actions[i] = "discharge"
-            powers[i] = 100 if discharge_power_kw > 0 else 0
-
-    slot_schedule = [{"time": sl.time.isoformat(), "mode": actions[i], "power": int(powers[i])} for i, sl in enumerate(future)]
-    windows: list[TouWindow] = []
-    reasons: list[PlanReason] = []
-    i = 0
-    while i < len(future):
-        mode = actions[i]; power = powers[i]
-        j = i
-        while j + 1 < len(future) and actions[j+1] == mode and powers[j+1] == power and future[j+1].time == future[j].time + dt.timedelta(minutes=slot_minutes) and future[j+1].time.date() == future[i].time.date():
-            j += 1
-        if mode != "off" and power > 0:
-            start_t = future[i].time
-            stop_t = future[j].time + dt.timedelta(minutes=slot_minutes)
-            stop_time = stop_t.time().replace(tzinfo=None)
-            if stop_time == dt.time(0, 0):
-                stop_time = dt.time(23, 59)
-            win_comps = []
-            for c in comp:
-                try:
-                    c_start = c.split('->',1)[0]
-                    hh,mm = c_start.split(':')
-                    ct = start_t.replace(hour=int(hh), minute=int(mm), second=0, microsecond=0)
-                    if start_t <= ct <= future[j].time:
-                        win_comps.append(c)
-                except Exception:
-                    pass
-            extra = (" | comp: " + ", ".join(win_comps[:6])) if (mode == 'charge' and win_comps) else ""
-            windows.append(TouWindow(start=start_t.time().replace(tzinfo=None), stop=stop_time, mode=mode, power=max(1,min(100,int(power))), days=mask_to_days(day_bit(start_t))))
-            label = 'compensate' if mode == 'compensate' else mode
-            reasons.append(PlanReason(len(windows), mode, f"{('compensation charge' if mode=='compensate' else ('compensation discharge' if mode=='discharge' else label))} {power}% {start_t.strftime('%H:%M')}-{stop_time.strftime('%H:%M')}{extra}"))
-        i = j + 1
-
-    notes = [f"Slot-match draft: {sum(1 for a in actions if a in ('charge','compensate'))} compensation-charge slots, {sum(1 for a in actions if a=='discharge')} discharge slots. deficits={len(deficits)}"]
-    if comp:
-        notes.append("Compensation: " + ", ".join(comp[:30]))
-    return Plan(windows=windows, reasons=reasons, notes=notes, lang=lang, export_min_spread=export_min_spread, slot_schedule=slot_schedule)
 
 def plan_windows(
     prices: Sequence[PriceSlot],
@@ -2069,9 +2011,12 @@ def forecast_soc(
     the matching power). ``rte`` is the round-trip efficiency, applied when
     charging, so only ``rte`` of the energy taken from the grid lands in the
     battery. ``base_load_kw`` is the house's standby consumption, which the
-    battery also covers, so it lowers the state of charge in every step. The
-    result is clamped to ``[min_soc, max_soc]``. Returns ``(moment, soc)`` pairs,
-    including the value at ``start``.
+    battery also covers, so it lowers the state of charge in every step outside
+    a forced charge window; during a charge window the grid supplies the house
+    load and the battery receives the full charge power. ``pv_profile`` is the
+    predicted PV energy per slot; it first offsets the house load, and any
+    surplus charges the battery. The result is clamped to ``[min_soc, max_soc]``.
+    Returns ``(moment, soc)`` pairs, including the value at ``start``.
 
     Pure (no Home Assistant imports), so the card's forecast is easy to test.
     Windows are day-local, so a window never crosses midnight.
@@ -2086,14 +2031,10 @@ def forecast_soc(
     temp_profile: Mapping[str, Any] | None = (
         load_profile if isinstance(load_profile, Mapping) else None
     )
-    profile: list[float] | None = (
-        None
-        if temp_profile is not None
-        else (
-            [max(0.0, float(value)) for value in load_profile]
-            if load_profile
-            else None
-        )
+    profile: Sequence[float] | Mapping[str, Any] | None = (
+        [max(0.0, float(value)) for value in load_profile]
+        if load_profile and not isinstance(load_profile, Mapping)
+        else load_profile
     )
     rte = min(1.0, max(0.1, float(rte)))
     step = dt.timedelta(minutes=max(1, int(step_minutes)))
@@ -2119,15 +2060,23 @@ def forecast_soc(
             if resolved is not None
             else base_load_kw
         )
-        pv_kw = 0.0
+        load_kwh = load_kw * hours
+        pv_kwh = 0.0
         if pv_profile:
-            key = moment.replace(minute=(moment.minute // step_minutes) * step_minutes, second=0, microsecond=0)
-            # PV profile is already reliability-scaled by coordinator (fallback 0.5).
-            pv_kw = max(0.0, float(pv_profile.get(key, 0.0))) / max(hours, 1e-9)
-        net_load_kw = max(0.0, load_kw - pv_kw)
-        surplus_pv_kw = max(0.0, pv_kw - load_kw)
-        # Surplus PV charges battery (self-consumption / general mode).
-        delta = (-net_load_kw + surplus_pv_kw * rte) * hours / capacity_kwh * 100.0
+            pv_key = moment.replace(
+                minute=(moment.minute // step_minutes) * step_minutes,
+                second=0,
+                microsecond=0,
+            )
+            try:
+                pv_kwh = max(0.0, float(pv_profile.get(pv_key, 0.0) or 0.0))
+            except (TypeError, ValueError):
+                pv_kwh = 0.0
+        solar_to_house = min(load_kwh, pv_kwh)
+        load_after_solar = max(0.0, load_kwh - solar_to_house)
+        solar_surplus = max(0.0, pv_kwh - load_kwh)
+        delta = 0.0
+        charge_hours = 0.0
         day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
         weekday_bit = day_bit(day)
         for window in windows:
@@ -2141,6 +2090,7 @@ def forecast_soc(
                 continue
             overlap_hours = (overlap_stop - overlap_start).total_seconds() / 3600.0
             if window.mode == "charge":
+                charge_hours += overlap_hours
                 kw = (
                     min(charge_kw, curve_value(charge_curve, window.power))
                     if charge_curve
@@ -2162,6 +2112,19 @@ def forecast_soc(
             else:
                 energy_kwh = 0.0
             delta += energy_kwh / capacity_kwh * 100.0
+        load_hours = max(0.0, hours - min(hours, charge_hours))
+        load_fraction = (load_hours / hours) if hours > 0 else 0.0
+        delta -= (
+            load_after_solar * load_fraction / capacity_kwh * 100.0
+        )
+        if solar_surplus > 0 and load_fraction > 0:
+            solar_to_battery = min(
+                solar_surplus,
+                max(0.0, charge_kw) * hours * load_fraction,
+            )
+            delta += (
+                solar_to_battery * rte / capacity_kwh * 100.0
+            )
         current = min(max_soc, max(min_soc, current + delta))
         moment = boundary
         points.append((moment, current))

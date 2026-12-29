@@ -59,6 +59,10 @@ async function openInvoice(){
   show('Laden factuur...');
   try{ const r=await callService('goodwe_tou','get_invoice',{}); const d=r?.service_response||r?.response||r; show(typeof d==='string'?d:JSON.stringify(d,null,2)); }catch(e){ show('Fout: '+e.message); }
 }
+function getLang(){const hass=getHass(); const candidates=hass?[hass.language,hass.locale&&hass.locale.language,hass.selectedLanguage]:[]; for(const c of candidates){const base=String(c||'').toLowerCase().replace('_','-').split('-')[0]; if(base==='nl') return 'nl';} return 'en';}
+function t(k){const d={en:{invoice:'Invoice',history:'History',loading:'Loading...',error:'Error'},nl:{invoice:'Factuur',history:'Geschiedenis',loading:'Laden...',error:'Fout'}}; const lang=getLang(); return (d[lang]&&d[lang][k])||d.en[k]||k;}
+document.getElementById('loadInvoice').textContent=t('invoice');
+document.getElementById('loadHistory').textContent=t('history');
 document.getElementById('loadInvoice').onclick=()=>openInvoice();
-document.getElementById('loadHistory').onclick=()=>openHistory().catch(e=>show('Fout: '+e.message));
+document.getElementById('loadHistory').onclick=()=>openHistory().catch(e=>show(t('error')+': '+e.message));
 </script></body></html>

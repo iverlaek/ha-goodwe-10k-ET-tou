@@ -72,11 +72,10 @@ class BatteryChemistrySelect(_SettingSelect):
         super().__init__(
             coordinator,
             "battery_chemistry",
-            None,
+            coordinator._t("entity.battery_chemistry"),
             "mdi:flask",
             domain="select",
             object_id="battery_chemistry",
-            translation_key="battery_chemistry",
         )
 
 
@@ -90,11 +89,10 @@ class BatteryCouplingSelect(_SettingSelect):
         super().__init__(
             coordinator,
             "battery_coupled",
-            None,
+            coordinator._t("entity.battery_coupled"),
             "mdi:connection",
             domain="select",
             object_id="battery_coupled",
-            translation_key="battery_coupled",
         )
 
 class PriceSourceSelect(_SettingSelect):
@@ -107,11 +105,10 @@ class PriceSourceSelect(_SettingSelect):
         super().__init__(
             coordinator,
             "price_source",
-            None,
+            coordinator._t("entity.price_source"),
             "mdi:currency-eur",
             domain="select",
             object_id="price_source",
-            translation_key="price_source",
         )
 
     @property
@@ -160,11 +157,10 @@ class BatteryChemistrySelect(_SettingSelect):
         super().__init__(
             coordinator,
             "battery_chemistry",
-            None,
+            coordinator._t("entity.battery_chemistry"),
             "mdi:flask",
             domain="select",
             object_id="battery_chemistry",
-            translation_key="battery_chemistry",
         )
 
 
@@ -178,11 +174,10 @@ class BatteryCouplingSelect(_SettingSelect):
         super().__init__(
             coordinator,
             "battery_coupled",
-            None,
+            coordinator._t("entity.battery_coupled"),
             "mdi:connection",
             domain="select",
             object_id="battery_coupled",
-            translation_key="battery_coupled",
         )
 
 class PriceSourceSelect(_SettingSelect):
@@ -195,11 +190,10 @@ class PriceSourceSelect(_SettingSelect):
         super().__init__(
             coordinator,
             "price_source",
-            None,
+            coordinator._t("entity.price_source"),
             "mdi:currency-eur",
             domain="select",
             object_id="price_source",
-            translation_key="price_source",
         )
 
     @property

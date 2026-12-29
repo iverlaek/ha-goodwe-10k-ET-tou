@@ -196,6 +196,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "export_min_spread": plan.get("export_min_spread"),
             "fixed_price": plan.get("fixed_price"),
             "planned_at": plan.get("planned_at"),
+            "auto_replan_error": self.coordinator.data.get("auto_replan_error"),
             "decision_history": plan.get("decision_history", [])[:5],
             "slot_schedule": plan.get("slot_schedule", []),
             "rolling_windows": plan.get("rolling_windows", []),
@@ -209,7 +210,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "max_charge_power": float(opts.get("inverter_rated_kw", 10.0) or 10.0) * float(opts.get("charge_control_cap_percent", 70) or 70) / 100.0,
             "capacity_kwh": capacity_kwh,
             "min_soc": float(opts.get("min_soc", 20) or 20),
-            "target_soc": float(opts.get("target_soc", 100) or 100),
+            "target_soc": 100.0,
         }
 
 
@@ -254,7 +255,7 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
     _attr_native_unit_of_measurement = "kWh"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    _unrecorded_attributes = frozenset({"load", "import", "export", "temp_bins", "temp_bin_days", "consumers"})
+    _unrecorded_attributes = frozenset({"load", "import", "export", "temp_bins", "temp_bin_days", "consumers", "planner_profile"})
 
     def __init__(self, coordinator: GoodweTouCoordinator) -> None:
         super().__init__(
@@ -294,6 +295,7 @@ class TouProfileSensor(GoodweTouEntity, SensorEntity):
             "load_entity": summary.get("load_entity"),
             "grid_entity": summary.get("grid_entity"),
             "updated": summary.get("updated"),
+            "planner_profile": self.coordinator.planner_profile_payload({}),
             # The cards read the language from here when they have no override.
             "language": self.coordinator.language,
         }

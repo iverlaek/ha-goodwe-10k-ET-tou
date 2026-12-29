@@ -25,12 +25,14 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v3.1.0)
+## Current status (v4.0.1)
 
-- Release: `v3.1.0` (manifest/tag aligned).
-- Settings: use the official HA integration options flow (grouped steps + tooltips). The old custom settings HTML page was removed.
-- Language: follows HA user profile (`nl/en/de`); UI texts are being moved to translation tables (`translations/*.json`, `i18n.py`, `www/goodwe-tou-i18n.js`).
-- Planning screenshots below are the main UI reference; some screenshots may still show mixed-language remnants while translation cleanup continues.
+- Release: `v4.0.1` (manifest/tag aligned).
+- Planner: temperature-matched load prediction, manual/permanent calculation mode, 100% charge target, battery budget with standby charge windows, tomorrow-price fallback and automatic recalculation, and PV forecast with actual GoodWe history for current/past slots.
+- PV accounting: PV first offsets house load, excess PV charges the battery before export, and costs/savings use import/export prices accordingly.
+- Settings: official HA integration options flow plus the bundled settings pages; cards auto-register from the integration.
+- Language: follows the HA user profile; UI texts use the translation tables (`translations/*.json`, `i18n.py`, `www/goodwe-tou-i18n.js`).
+- Planning screenshots below are retained from `v3.1.0` as UI reference.
 
 ## Screenshots (v3.1.0)
 

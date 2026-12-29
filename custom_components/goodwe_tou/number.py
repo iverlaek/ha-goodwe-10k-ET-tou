@@ -19,7 +19,6 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_MIN_SPREAD,
     CONF_FIXED_PRICE,
-    CONF_TARGET_SOC,
     CONF_EXPORT_FEE_PER_KWH,
     CONF_IMPORT_FEE_PER_KWH,
     CONF_EXPORT_FEE_PER_KWH,
@@ -59,7 +58,7 @@ SETTINGS = (
     (
         CONF_EXPORT_MIN_SPREAD,
         "export_min_spread",
-        "Minimum export spread",
+        "Minimale export-spread",
         "mdi:swap-horizontal",
         "ct/kWh",
         0,
@@ -69,7 +68,7 @@ SETTINGS = (
     (
         CONF_EXPORT_HOURS,
         "export_hours",
-        "Max export duration at full power (h/day)",
+        "Max. terugleverduur op vol vermogen (uur/dag)",
         "mdi:timer-outline",
         "h",
         0,
@@ -79,7 +78,7 @@ SETTINGS = (
     (
         CONF_FIXED_PRICE,
         "fixed_price_kwh",
-        "Fixed comparison price (graph threshold)",
+        "Kleurgrens grafiekprijs",
         "mdi:palette",
         "€/kWh",
         -1,
@@ -87,19 +86,9 @@ SETTINGS = (
         0.01,
     ),
     (
-        CONF_TARGET_SOC,
-        "target_soc",
-        "Target SOC",
-        "mdi:battery-charging-high",
-        "%",
-        0,
-        100,
-        1,
-    ),
-    (
         CONF_BATTERY_COST_PER_KWH,
         "battery_cost",
-        "Battery cost",
+        "Batterijkosten",
         "mdi:cash-minus",
         "ct/kWh",
         0,
@@ -447,14 +436,12 @@ class TouPowerEntity(GoodweTouEntity, NumberEntity):
         super().__init__(
             coordinator,
             f"w{window}_power",
-            None,
+            coordinator._t("entity.window_power", n=window),
             "mdi:battery-charging",
             domain="number",
             object_id=f"window_{window}_power",
-            translation_key="window_power",
         )
         self._window = window
-        self._attr_translation_placeholders = {"n": str(window)}
 
     @property
     def native_value(self) -> float | None:
@@ -494,11 +481,10 @@ class SettingNumberEntity(GoodweTouEntity, NumberEntity):
         super().__init__(
             coordinator,
             key,
-            None,
+            name,
             icon,
             domain="number",
             object_id=object_id,
-            translation_key=object_id,
         )
         self._key = key
         self._attr_native_unit_of_measurement = unit

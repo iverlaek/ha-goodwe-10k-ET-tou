@@ -70,9 +70,12 @@ def visible_slots(
 
     Both ``{time, price}`` and ``{start, value}`` inputs are accepted; the time is
     kept exactly as supplied (ISO string or datetime) and the order is preserved.
-    Unusable entries are skipped rather than raising.
+    Unusable entries are skipped rather than raising. Published tomorrow slots
+    stay visible as soon as the source provides them; the planner supplies a
+    copy of today's prices only when they are absent.
     """
-    show_future = tomorrow_available(now)
+    today = now.date()
+    tomorrow = today + dt.timedelta(days=1)
     visible: list[dict[str, Any]] = []
     for slot in slots:
         if not isinstance(slot, Mapping):
@@ -82,7 +85,7 @@ def visible_slots(
         price = _number(slot.get("price", slot.get("value")))
         if moment is None or price is None:
             continue
-        if not show_future and moment.date() > now.date():
+        if moment.date() > tomorrow:
             continue
         visible.append({"time": raw_time, "price": price})
     return visible

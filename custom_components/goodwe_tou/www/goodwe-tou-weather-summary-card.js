@@ -1,4 +1,4 @@
-const CARD_VERSION = "3.1.0";
+const CARD_VERSION = "4.0.1";
 
 class GoodweTouWeatherSummaryCard extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._render(); }
@@ -8,10 +8,6 @@ class GoodweTouWeatherSummaryCard extends HTMLElement {
   _t(key, fallback) {
     const hass = this._hass;
     const lang = (window.goodweTouLang ? window.goodweTouLang(hass) : 'en');
-    const dict = (window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[lang] || window.GOODWE_TOU_I18N.en)) || {};
-    const en = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) || {};
-    if (dict[key] != null) return dict[key];
-    if (en[key] != null) return en[key];
     const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key];
     if (central && central[lang]) return central[lang];
     if (central && central.en) return central.en;

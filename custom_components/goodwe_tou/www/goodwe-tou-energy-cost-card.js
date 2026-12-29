@@ -1,7 +1,7 @@
 /* goodwe-tou-energy-cost-card – Energy-dashboard style bars, but in €.
  * Sources/colors (HA Energy): grid=#488fc2, solar=#ffce45, battery=#58c189, export=#a280d9
  */
-const CARD_VERSION = "3.1.0";
+const CARD_VERSION = "4.0.1";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];
@@ -85,6 +85,8 @@ class GoodweTouEnergyCostCard extends HTMLElement {
 
       const pm=priceMap(this._hass.states[PRICE]);
       const fallback=finite(this._hass.states[PRICE]?.state) ?? 0;
+      const pRows=Array.isArray(this._hass.states[PRICE]?.attributes?.prices)?this._hass.states[PRICE].attributes.prices:[];
+      this._quarterPrices = pRows.map(r=>{ const t=new Date(String(r?.time||'').replace(' ','T')); const p=finite(r?.price); return (p!=null && !Number.isNaN(t.getTime())) ? {t,p} : null; }).filter(Boolean);
       const prof=this._hass.states['sensor.goodwe_time_of_use_verbruiksprofiel'];
       const load=Array.isArray(prof?.attributes?.load) && prof.attributes.load.length===96 ? prof.attributes.load.map(v=>Number(v)||0) : null;
       const pvToday = finite(this._hass.states['sensor.energy_production_today']?.state) ?? 0;
@@ -104,6 +106,8 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       const exportState = exportEntity ? this._hass.states[exportEntity] : null;
       const exportPrice = finite(exportState?.state);
       const expP = (exportPrice!=null ? exportPrice : 0);
+      const battWear = finite(pa.battery_cost_per_kwh ?? pa.battery_cost ?? pa.battery_wear_cost_per_kwh) ?? 0;
+      this._battWear = battWear;
 
       const hoursCount = Math.max(1, Math.round((endHour-startHour)/3600000));
       const rows=[];
@@ -122,14 +126,14 @@ class GoodweTouEnergyCostCard extends HTMLElement {
           const grid=imK.get(k)||0; const exportKwh=exK.get(k)||0; const pvKwh=pvK.get(k)||0; const batt=batK.get(k)||0; const battIn=batInK.get(k)||0;
           const solarHome=Math.max(0, pvKwh - exportKwh);
           const expP = (exportPrice!=null ? exportPrice : 0);
-          rows.push({t,h, grid, solarHome, batt, battIn, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:batt*p, battInCost:battIn*p, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:batt, battInKwh:battIn, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, estimated:false, loadKwh});
+          rows.push({t,h, grid, solarHome, batt, battIn, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:batt*battWear, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:batt, battInKwh:battIn, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:false, loadKwh});
         } else {
           const pvKwh=pvKwhEst;
           const solarHome=Math.min(pvKwh, loadKwh);
           const grid=Math.max(0, loadKwh - solarHome);
           const exportKwh=Math.max(0, pvKwh - solarHome);
           const expP = (exportPrice!=null ? exportPrice : 0);
-          rows.push({t,h, grid, solarHome, batt:0, battIn:0, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:0, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:0, battInKwh:0, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, estimated:true, loadKwh});
+          rows.push({t,h, grid, solarHome, batt:0, battIn:0, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:0, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:0, battInKwh:0, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:true, loadKwh});
         }
       }
       // cumulative per day
@@ -159,7 +163,7 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       this._priceUpdated = priceState?.attributes?.updated || null;
       const src = this._hass.states['select.goodwe_time_of_use_price_source'];
       this._priceSource = (src?.state && src.state !== 'unknown' && src.state !== 'unavailable') ? src.state : 'Tibber';
-      this._rows48=rows; this._startHour=startHour; this._now=now; this._err=null;
+      this._rows48=rows; this._startHour=startHour; this._endHour=endHour; this._now=now; this._err=null;
 
       // SOC lines (real/adjusted actual + predicted)
       try{
@@ -269,8 +273,8 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         }
         const src = this._priceSource || 'Tibber';
         titleEl.textContent = rel
-          ? `${src} ${this._t('pricesOf','prijzen van')} ${rel}`
-          : `${src} ${this._t('pricesWord','prijzen')}`;
+          ? `${src} ${this._t('pricesOf','prijzen van')} ${rel} (v${CARD_VERSION})`
+          : `${src} ${this._t('pricesWord','prijzen')} (v${CARD_VERSION})`;
       }
     }
     host.innerHTML = `<div class="day" id="daywrap" style="grid-column:1/-1"><svg class="chart" viewBox="0 0 1400 350" preserveAspectRatio="none"></svg><div class="tip" id="tip"></div></div>`;
@@ -417,6 +421,25 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     // SOC axis labels
     out+=`<text x="${pL+2}" y="${pT+10}" fill="#4caf50" font-size="9">SOC 100%</text>`;
     out+=`<text x="${pL+2}" y="${y0-2}" fill="#4caf50" font-size="9">0%</text>`;
+    // quarter-hour price vertical bars
+    const plotW = W-pL-pR;
+    const qStart = this._startHour || start;
+    const qEnd = this._endHour || new Date(qStart.getTime() + rows.length*3600000);
+    const qPrices = (this._quarterPrices||[]).filter(x=>x.t>=qStart && x.t<=qEnd);
+    const pMax = Math.max(0.01, ...(qPrices.length ? qPrices.map(x=>x.p) : rows.map(r=>Number(r.p)||0)));
+    if (qPrices.length) {
+      const totalMs = Math.max(1, qEnd - qStart);
+      qPrices.forEach(pt=>{
+        const x = pL + ((pt.t - qStart)/totalMs) * plotW;
+        const h = (Number(pt.p)||0)/pMax * plotH;
+        const y = pT + plotH - h;
+        out += `<rect x="${(x-0.8).toFixed(1)}" y="${y.toFixed(1)}" width="1.6" height="${Math.max(0.5,h).toFixed(1)}" fill="#ff9800" opacity="0.28"></rect>`;
+      });
+    } else {
+      let pd=''; rows.forEach((r,i)=>{ const x=pL+i*band+band*0.5; const y=pT + (plotH - (Number(r.p)||0)/pMax*plotH); pd += (i?'L':'M')+` ${x.toFixed(1)} ${y.toFixed(1)} `; });
+      out+=`<path d="${pd}" fill="none" stroke="#ff9800" stroke-width="1.2" opacity="0.9"/>`;
+    }
+    out+=`<text x="${W-4}" y="${pT+10}" text-anchor="end" fill="#ff9800" font-size="9">€${pMax.toFixed(2)}/kWh</text>`;
     svg.innerHTML=out;
     // hover tooltip
     const showTip = (evt) => {
@@ -430,18 +453,31 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       const socNear = (arr)=>{ if(!arr||!arr.length) return null; let best=null,bd=Infinity; for(const p of arr){ const d=Math.abs(p.t-r.t); if(d<bd){bd=d; best=p;} } return best&&bd<90*60*1000?best.soc:null; };
       const socR=socNear(this._socReal), socA=socNear(this._socAdjusted), socP=socNear(this._socPred);
       const t = (k,fb)=>this._t(k,fb);
+      const price = Number(r.p||0);
+      const battWear = Number(r.battWear ?? this._battWear ?? 0);
+      const calc = (kwh, p=price)=> `${Number(kwh||0).toFixed(2)} kWh × €${Number(p).toFixed(3)} = €${(Number(kwh||0)*Number(p)).toFixed(3)}`;
+      const energyTotal = (Number(r.solarKwh||0) + Number(r.battKwh||0) + Number(r.gridKwh||0));
       tip.innerHTML = `<b>${this._fmtDateTime(r.t,{weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}${r.estimated?' ('+t('estimatedShort','est')+')':''}</b>`
-        + `<br>${t('gridLabel','Grid')}: ${fmt(cost?r.gridCost:r.gridKwh)}`
-        + `<br>${t('battChargeLabel','Battery charge')}: ${fmt(cost?(r.battInCost||0):(r.battInKwh||0))}`
-        + `<br>${t('selfUse','Solar self-use')}: ${fmt(cost?r.solarValue:r.solarKwh)}`
-        + `<br>${t('battDischargeLabel','Battery discharge')}: ${fmt(cost?r.battCost:r.battKwh)}`
-        + `<br>${t('exportLabel','Export')}: ${fmt(cost?r.exportValue:r.exportKwh2)}`
-        + `<br>${t('loadLabel','Load')}: ${(r.loadKwh||0).toFixed(2)} kWh`
-        + `<br>${t('pvYield','PV yield')}: ${(r.pvTotalKwh||0).toFixed(2)} kWh (${fmt(cost?(r.pvTotalValue||0):(r.pvTotalKwh||0))})`
-        + `<br>SOC BMS: ${socR==null?'—':socR.toFixed(1)+'%'} | ${t('adjustedShort','Adjusted')}: ${socA==null?'—':socA.toFixed(1)+'%'} | ${t('predShort','Pred')}: ${socP==null?'—':socP.toFixed(1)+'%'}`
-        + `<br>${t('priceLabel','Price')}: €${(r.p||0).toFixed(3)}/kWh`
-        + `<br><b>${t('cumNetShort','Cum net')}: ${cost ? '€'+(r.cumNet||0).toFixed(2) : (r.cumNetKwh||0).toFixed(2)+' kWh'}</b>`
-        + `<br><b>${t('cumFixedShort','Cum fixed')}: ${cost ? '€'+(r.cumFixed||0).toFixed(2)+' (load×'+(this._fixedPrice||0.5).toFixed(2)+')' : (r.cumLoadKwh||0).toFixed(2)+' kWh'}</b>`;
+        + `<br><br><b>${t('energy','Energy')}</b>`
+        + `<br>${(r.loadKwh||0).toFixed(2)} kWh : ${t('loadLabel','House load')}`
+        + `<br>${(r.solarKwh||0).toFixed(2)} kWh : ${t('selfUse','Solar self-use')}`
+        + `<br>${(r.battKwh||0).toFixed(2)} kWh : ${t('battDischargeLabel','Battery discharge')}`
+        + `<br>${(r.battInKwh||0).toFixed(2)} kWh : ${t('battChargeLabel','Battery charge')}`
+        + `<br>${(r.gridKwh||0).toFixed(2)} kWh : ${t('gridLabel','Grid import')}`
+        + `<br>${(r.exportKwh2||0).toFixed(2)} kWh : ${t('exportLabel','Export')}`
+        + `<br>${(r.pvTotalKwh||0).toFixed(2)} kWh : ${t('pvYield','PV yield')}`
+        + `<br><b>${energyTotal.toFixed(2)} kWh : ${t('total','Total')}</b>`
+        + `<br><br><b>${t('pricesWord','Prices')}</b>`
+        + `<br>€${price.toFixed(3)}/kWh : ${t('priceLabel','Price')}`
+        + `<br>${calc(r.solarKwh)} : ${t('selfUse','Solar self-use')}`
+        + `<br>${calc(r.battKwh||0, battWear)} : ${t('battDischargeLabel','Battery discharge')} (${t('batteryWearCost','battery wear')})`
+        + `<br>${calc(r.gridKwh||0)} : ${t('gridLabel','Grid import')}`
+        + `<br>${calc(r.exportKwh2||0)} : ${t('exportLabel','Export')}`
+        + `<br><b>€${Number(r.gridCost||0).toFixed(2)} - €${Number(r.exportValue||0).toFixed(2)} = €${(Number(r.gridCost||0)-Number(r.exportValue||0)).toFixed(2)} : ${t('total','Total')}</b>`
+        + `<br><br><b>SOC</b>`
+        + `<br>${socR==null?'—':socR.toFixed(1)+'%'} : SOC BMS`
+        + `<br>${socA==null?'—':socA.toFixed(1)+'%'} : ${t('adjustedShort','Adjusted')}`
+        + `<br>${socP==null?'—':socP.toFixed(1)+'%'} : ${t('predShort','Pred')}`;
       tip.style.display='block';
       const rect = svg.getBoundingClientRect();
       const left = evt.clientX - rect.left + 12;

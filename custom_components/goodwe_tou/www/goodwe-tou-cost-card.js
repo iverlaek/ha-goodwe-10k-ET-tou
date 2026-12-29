@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "3.1.0";
+const CARD_VERSION = "4.0.1";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -76,7 +76,62 @@ const ENERGY_REFRESH_MS = 60_000;
 // A change smaller than this is rounding noise, not a better/worse schedule.
 const TREND_EPSILON = 0.005;
 
-const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
+const LANGS = {
+  nl: {
+    title: "Elektriciteitskosten",
+    used: "Nu al gebruikt",
+    total: "Verwacht totaal vandaag",
+    remaining: "nog {value} verwacht",
+    energy: "{import} kWh in · {export} kWh uit",
+    better: "{delta} goedkoper",
+    worse: "{delta} duurder",
+    price: "Huidige prijs {price}/kWh",
+    avgRest: "gemiddeld rest {price}/kWh",
+    taxes: "incl. {value}/kWh heffingen",
+    noData: "geen gegevens",
+    loading: "kosten laden…",
+    trendTitle: "Effect van de laatste wijziging in de vensters",
+    battery: "Batterij",
+    grid: "Net",
+    batCharge: "laden",
+    batDischarge: "ontladen",
+    batIdle: "rust",
+    gridImport: "afname",
+    gridExport: "teruglevering",
+    gridIdle: "rust",
+    batteryTitle: "Batterijvermogen: rood = laden, groen = ontladen, grijs = rust",
+    gridTitle: "Netvermogen: paars = afname, blauw = teruglevering, grijs = rust",
+    inverterUnavailable: "Inverter unavailable, waiting for the inverter to come back again",
+    inverterWaiting: "Waiting for the inverter to come back again",
+  },
+  en: {
+    title: "Electricity cost",
+    used: "Used so far",
+    total: "Expected total today",
+    remaining: "{value} still expected",
+    energy: "{import} kWh in · {export} kWh out",
+    better: "{delta} cheaper",
+    worse: "{delta} more expensive",
+    price: "Current price {price}/kWh",
+    avgRest: "average rest {price}/kWh",
+    taxes: "incl. {value}/kWh taxes & fees",
+    noData: "no data",
+    loading: "loading cost…",
+    trendTitle: "Effect of the last change to the windows",
+    battery: "Battery",
+    grid: "Grid",
+    batCharge: "charging",
+    batDischarge: "discharging",
+    batIdle: "idle",
+    gridImport: "importing",
+    gridExport: "exporting",
+    gridIdle: "idle",
+    batteryTitle: "Battery power: red = charging, green = discharging, grey = idle",
+    gridTitle: "Grid power: purple = importing, blue = exporting, grey = idle",
+    inverterUnavailable: "Inverter unavailable, waiting for the inverter to come back again",
+    inverterWaiting: "Waiting for the inverter to come back again",
+  },
+};
 
 const resolveLangCode = (value) => {
   const code = String(value || "").toLowerCase().replace('_','-');
@@ -130,7 +185,7 @@ const expandDays = (text) => {
 
 const STYLES = `
   :host { display: block; }
-  ha-card { background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); user-select: text; -webkit-user-select: text; padding: 14px 16px 16px; }
+  ha-card { padding: 14px 16px 16px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
   .version { font-size: .7rem; color: var(--secondary-text-color); }
@@ -369,17 +424,14 @@ class GoodweTouCostCard extends HTMLElement {
   // Card `language:` override, else the language the integration speaks (on the
   // activity sensor), else Home Assistant's own language, else Dutch.
   _resolveLang(hass) {
-    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
     const activity = hass && hass.states
       ? hass.states[`sensor.${this._prefix}_activity_log`]
       : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
-    if (attr) { const r = resolveLangCode(attr); if (r && r !== 'en') return r; }
-    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
-    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
     if (attr) return resolveLangCode(attr);
-    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
+    const locale = hass && hass.locale && hass.locale.language;
+    if (locale) return resolveLangCode(locale);
     return "en";
   }
 

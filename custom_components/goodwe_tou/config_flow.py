@@ -42,8 +42,6 @@ from .const import (
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_MIN_SPREAD,
     CONF_FIXED_PRICE,
-    CONF_LOW_SPREAD_BUFFER_ENABLED,
-    CONF_LOW_SPREAD_BUFFER_THRESHOLD,
     CONF_HIGH_PRICE_THRESHOLD,
     CONF_GRID_LIMIT_KW,
     CONF_HOST,
@@ -132,8 +130,6 @@ from .const import (
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
     DEFAULT_FIXED_PRICE,
-    DEFAULT_LOW_SPREAD_BUFFER_ENABLED,
-    DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD,
     DEFAULT_HIGH_PRICE_THRESHOLD,
     DEFAULT_GRID_LIMIT_KW,
     DEFAULT_HOST,
@@ -370,8 +366,6 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_WINDOW_POWER, default=d(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER)): vol.All(int, vol.Range(min=1, max=100)),
             vol.Optional(CONF_MANUAL_WINDOW, default=d(CONF_MANUAL_WINDOW, DEFAULT_MANUAL_WINDOW)): vol.All(int, vol.Range(min=1, max=8)),
             vol.Optional(CONF_END_TIME_INCLUSIVE_FIX, default=d(CONF_END_TIME_INCLUSIVE_FIX, DEFAULT_END_TIME_INCLUSIVE_FIX)): bool,
-            vol.Optional(CONF_LOW_SPREAD_BUFFER_ENABLED, default=d(CONF_LOW_SPREAD_BUFFER_ENABLED, DEFAULT_LOW_SPREAD_BUFFER_ENABLED)): bool,
-            vol.Optional(CONF_LOW_SPREAD_BUFFER_THRESHOLD, default=d(CONF_LOW_SPREAD_BUFFER_THRESHOLD, DEFAULT_LOW_SPREAD_BUFFER_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
         })
         return self.async_show_form(step_id="planning", data_schema=schema)
 

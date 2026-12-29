@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "3.1.0";
+const CARD_VERSION = "4.0.1";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -36,20 +36,48 @@ const SCENARIO_KEYS = ["windows", "tou", "no_battery", "general"];
 // Cheapest first. The rank of a scenario picks its colour.
 const RANK_COLOURS = ["#16a34a", "#2563eb", "#ea580c", "#dc2626"];
 
-const LANGS = new Proxy({en:{},nl:{},de:{}}, { get(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return src[prop]; }, has(_t, prop){ const src = (window.GOODWE_TOU_I18N && window.GOODWE_TOU_I18N.en) ? window.GOODWE_TOU_I18N : _t; return prop in src; } });
+const LANGS = {
+  nl: {
+    title: "Bedrijfsmodus",
+    loading: "Kosten worden berekend…",
+    noData: "Nog geen kosten beschikbaar",
+    now: "Kosten nu",
+    constantPower: "Vermogen",
+    constantHours: "Duur",
+    constantReturn: "Daarna",
+    hourShort: "uur",
+    windows: "Tijdvensters",
+    tou: "TOU automatisch",
+    no_battery: "Zonder batterij",
+    general: "Zelfverbruik",
+    smart15: "Slim 15 min",
+  },
+  en: {
+    title: "Operating mode",
+    loading: "Calculating costs…",
+    noData: "No costs available yet",
+    now: "Cost now",
+    constantPower: "Power",
+    constantHours: "Duration",
+    constantReturn: "Then",
+    hourShort: "h",
+    windows: "Time windows",
+    tou: "TOU automatic",
+    no_battery: "No battery",
+    general: "Self consumption",
+    smart15: "Smart 15 min",
+  },
+};
 
 const resolveLangCode = (value) => {
   const code = String(value || "").toLowerCase().replace('_','-');
   const base = code.split('-')[0];
-  const available = window.GOODWE_TOU_I18N || LANGS || {};
-  if (available[code]) return code;
-  if (available[base]) return base;
-  return 'en';
+  return base === "nl" ? "nl" : "en";
 };
 
 const STYLES = `
   :host { display: block; }
-  ha-card { background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); user-select: text; -webkit-user-select: text; padding: 14px 16px 16px; }
+  ha-card { padding: 14px 16px 16px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .title { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); }
   .version { font-size: .7rem; color: var(--secondary-text-color); }
@@ -167,16 +195,14 @@ class GoodweTouModeCard extends HTMLElement {
   // -- helpers -----------------------------------------------------------
 
   _resolveLang(hass) {
-    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
     const activity = hass && hass.states
       ? hass.states[`sensor.${this._prefix}_activity_log`]
       : undefined;
     const attr = activity && activity.attributes && activity.attributes.language;
     if (attr) return resolveLangCode(attr);
-    const candidates = [hass?.locale?.language, hass?.language, hass?.selectedLanguage, hass?.user?.language, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language];
-    for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
-    for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
+    const locale = hass && hass.locale && hass.locale.language;
+    if (locale) return resolveLangCode(locale);
     return "en";
   }
 
