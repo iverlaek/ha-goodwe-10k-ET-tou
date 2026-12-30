@@ -415,6 +415,8 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         except Exception:
             _LOGGER.debug("Could not register instellingen redirect")
 
+        for name in ("goodwe-tou-texts.js", "goodwe-tou-i18n.js"):
+            add_extra_js_url(hass, f"{_URL_PATH}/{name}?v={version}")
         for name in _CARD_FILES[:7]:
             add_extra_js_url(hass, f"{_URL_PATH}/{name}?v={version}")
     except Exception:

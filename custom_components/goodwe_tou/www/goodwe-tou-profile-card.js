@@ -24,7 +24,7 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
@@ -216,8 +216,8 @@ class GoodweTouProfileCard extends HTMLElement {
     const blocked = !!st && st.state === 'on';
     const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
     const wantTitle = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+      ? (window.goodweTouT ? window.goodweTouT(this._hass, 'writeBlocked', 'Read-only: writing to the inverter is blocked. Click to enable read/write.') : 'Read-only: writing to the inverter is blocked. Click to enable read/write.')
+      : (window.goodweTouT ? window.goodweTouT(this._hass, 'writeAllowed', 'Read/write: writing to the inverter is allowed. Click to enable read-only.') : 'Read/write: writing to the inverter is allowed. Click to enable read-only.');
     const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
     if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
       btn.className = wantClass;

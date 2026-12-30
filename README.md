@@ -25,9 +25,11 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.3.3)
+## Current status (v4.3.4)
 
-- Release: `v4.3.3` (manifest/tag aligned).
+- Release: `v4.3.4` (manifest/tag aligned).
+- Planner card render updates are coalesced and gated by state-change signatures, avoiding full chart rebuilds on every entity state update and making dashboard startup much faster.
+- UI translations reviewed across cards/settings: removed hardcoded English/Dutch labels, fixed Dutch/German language fallbacks, and loaded shared i18n catalogs globally.
 - Planner card shows a blue “Initializing…” status while the integration loads and startup recalculation is pending, using the same style as the Calculate status.
 - Startup re-planning waits for Home Assistant's started event and for configured price data (and profile if missing) before recalculating.
 - Automatic re-planning runs every 15 minutes even while a Time-of-Use window is active, incorporating changed prices, SOC, forecasts and profiles.

@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GRID_DEFAULT = "sensor.meter_active_power_total";
@@ -146,8 +146,8 @@ class GoodweTouPowerCard extends HTMLElement {
     const blocked = !!st && st.state === 'on';
     const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
     const wantTitle = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+      ? (window.goodweTouT ? window.goodweTouT(this._hass, 'writeBlocked', 'Read-only: writing to the inverter is blocked. Click to enable read/write.') : 'Read-only: writing to the inverter is blocked. Click to enable read/write.')
+      : (window.goodweTouT ? window.goodweTouT(this._hass, 'writeAllowed', 'Read/write: writing to the inverter is allowed. Click to enable read-only.') : 'Read/write: writing to the inverter is allowed. Click to enable read-only.');
     const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
     if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
       btn.className = wantClass;

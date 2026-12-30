@@ -25,7 +25,7 @@
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -62,6 +62,8 @@ const LANGS = {
     noForecast: "Voorspelling niet beschikbaar (service goodwe_tou.forecast_soc).",
     haUnavailable: "Home Assistant is niet beschikbaar",
     actionFailed: "Actie mislukt",
+    writeBlocked: "Alleen-lezen: schrijven naar de omvormer is geblokkeerd. Klik om lezen/schrijven in te schakelen.",
+    writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
   },
   en: {
     title: "GoodWe Time-of-Use optimisation (Day Ahead)",
@@ -83,6 +85,8 @@ const LANGS = {
     noForecast: "Forecast not available (service goodwe_tou.forecast_soc).",
     haUnavailable: "Home Assistant is not available",
     actionFailed: "Action failed",
+    writeBlocked: "Read-only: writing to the inverter is blocked. Click to enable read/write.",
+    writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
   },
   de: {
     title: "GoodWe Time-of-Use-Optimierung (Day Ahead)",
@@ -104,13 +108,16 @@ const LANGS = {
     noForecast: "Prognose nicht verfügbar (Dienst goodwe_tou.forecast_soc).",
     haUnavailable: "Home Assistant ist nicht verfügbar",
     actionFailed: "Aktion fehlgeschlagen",
+    writeBlocked: "Nur Lesen: Schreiben auf den Wechselrichter ist blockiert. Klicken, um Lesen/Schreiben zu aktivieren.",
+    writeAllowed: "Lesen/Schreiben: Schreiben auf den Wechselrichter ist erlaubt. Klicken, um Nur-Lesen zu aktivieren.",
   }
 };
 
 // Map any language tag (nl, nl-NL, en-GB, ...) onto a language we ship.
 const resolveLangCode = (value) => {
-  const code = String(value || "").toLowerCase();
-  if (code.startsWith("en")) return "en";
+  const base = String(value || "").toLowerCase().replace('_', '-').split('-')[0];
+  if (base === "de") return "de";
+  if (base === "en") return "en";
   return "nl";
 };
 
@@ -242,8 +249,8 @@ class GoodweTouCard extends HTMLElement {
     const blocked = !!st && st.state === 'on';
     const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
     const wantTitle = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+      ? this._t("writeBlocked")
+      : this._t("writeAllowed");
     const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
     if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
       btn.className = wantClass;

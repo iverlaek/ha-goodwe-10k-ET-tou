@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -101,8 +101,8 @@ const LANGS = {
     gridIdle: "rust",
     batteryTitle: "Batterijvermogen: rood = laden, groen = ontladen, grijs = rust",
     gridTitle: "Netvermogen: paars = afname, blauw = teruglevering, grijs = rust",
-    inverterUnavailable: "Inverter unavailable, waiting for the inverter to come back again",
-    inverterWaiting: "Waiting for the inverter to come back again",
+    inverterUnavailable: "Omvormer niet beschikbaar; wacht tot de omvormer terugkomt",
+    inverterWaiting: "Wacht tot de omvormer terugkomt",
   },
   en: {
     title: "Electricity cost",
@@ -276,8 +276,8 @@ class GoodweTouCostCard extends HTMLElement {
     const blocked = !!st && st.state === 'on';
     const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
     const wantTitle = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+      ? (window.goodweTouT ? window.goodweTouT(this._hass, 'writeBlocked', 'Read-only: writing to the inverter is blocked. Click to enable read/write.') : 'Read-only: writing to the inverter is blocked. Click to enable read/write.')
+      : (window.goodweTouT ? window.goodweTouT(this._hass, 'writeAllowed', 'Read/write: writing to the inverter is allowed. Click to enable read-only.') : 'Read/write: writing to the inverter is allowed. Click to enable read-only.');
     const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
     if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
       btn.className = wantClass;

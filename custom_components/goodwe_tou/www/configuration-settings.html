@@ -34,7 +34,7 @@
 </head>
 <body>
   <div class="wrap">
-  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v4.3.3)</span></h1>
+  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v4.3.4)</span></h1>
   <p class="muted" id="introTxt">Easily switch energy supplier or tax profile via YAML profiles in <code>/config/goodwe_tou_tariffs/</code>.</p>
   <div class="toplinks">
     <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a>
@@ -77,38 +77,38 @@
 
   <div class="card">
     <h2 id="hFixed">Fixed tariff (comparison)</h2>
-    <p class="muted">Het vaste jaartarief (€/kWh) voor de vergelijkingsgrafiek "Dynamisch / Vast tarief / Dynamisch zonder batterij" stel je in via <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> (optie <code>fixed_price_kwh</code>). De besparingskaart gebruikt deze waarde automatisch.</p>
+    <p class="muted" id="fixedDesc">Set the fixed yearly tariff (€/kWh) for the comparison chart "Dynamic / Fixed tariff / Dynamic without battery" via Integration settings (option fixed_price_kwh). The savings card uses this value automatically.</p>
   </div>
 
   <div class="card">
     <h2 id="hSwitchover">Price/tax switchover</h2>
-    <p class="muted">Als het nieuwe prijs/belastingplan identiek is aan het huidige: stel alsnog de nieuwe waarden en omschakeldatum in via <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> → Belastingen/Leverancier. Na de omschakeldatum wordt automatisch het nieuwe plan gebruikt.</p>
+    <p class="muted" id="switchDesc">If the new price/tax plan is identical to the current one: still set the new values and switchover date via Integration settings → Taxes/Supplier. After the switchover date the new plan is used automatically.</p>
   </div>
 
   <div class="card">
-    <h2>Prerequisites</h2>
+    <h2 id="hPrereq">Prerequisites</h2>
     <p class="muted" id="prereqDesc">Check whether required integrations/entities are present.</p>
     <button id="loadPrereq" class="secondary">Check prerequisites</button>
     <div id="prereq" style="margin-top:10px"></div>
   </div>
 
   <div class="card">
-    <h2>Danger zone (minimum SOC / DoD reserve)</h2>
+    <h2 id="hDanger">Danger zone (minimum SOC / DoD reserve)</h2>
     <p class="muted" id="dangerDesc">GoodWe DoD is 20% by default (80% usable energy). This minimum SOC reserve is used by planning to avoid an empty battery during high prices. For extra margin, set it higher (e.g. 30%).</p>
-    <label id="lblMinSoc">Minimum SOC reserve (%) <input id="minSoc" type="number" min="0" max="100" step="1" value="20" style="width:90px"></label>
+    <label id="lblMinSoc"><span id="lblMinSocText">Minimum SOC reserve (%)</span> <input id="minSoc" type="number" min="0" max="100" step="1" value="20" style="width:90px"></label>
     <div style="margin-top:10px"><button id="saveMinSoc">Save</button></div>
   </div>
 
 
   <div class="card">
     <h2 id="hHaConfig">Home Assistant configuration</h2>
-    <p>Alle opties: <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> (menu: Algemeen / Belastingen / Leverancier).</p>
+    <p id="haConfigDesc">All options: <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a> (menu: General / Taxes / Supplier).</p>
     <div class="row" style="margin-top:8px">
-      <label id="lblSidebarTou"><input id="sidebarTou" type="checkbox"> <span>Show GoodWe TOU in sidebar</span></label>
-      <label id="lblSidebarProxy"><input id="sidebarProxy" type="checkbox"> <span>Show GoodWe Proxy in sidebar</span></label>
+      <label id="lblSidebarTou"><input id="sidebarTou" type="checkbox"> <span id="touSidebarText">Show GoodWe TOU in sidebar</span></label>
+      <label id="lblSidebarProxy"><input id="sidebarProxy" type="checkbox"> <span id="proxySidebarText">Show GoodWe Proxy in sidebar</span></label>
       <button id="saveSidebar" class="secondary">Save</button>
     </div>
-    <p class="muted">Dank je wel, <strong>CEW (Cheapest Energy Windows)</strong> addon — inspiratie voor batterij/cel-veiligheidslogica.</p>
+    <p class="muted" id="creditsTxt">Thanks, <strong>CEW (Cheapest Energy Windows)</strong> addon — inspiration for battery/cell safety logic.</p>
   </div>
 
   </div>
@@ -285,7 +285,14 @@ document.getElementById('loadPrereq').onclick = async () => {
   // best-effort: set elements with data-i18n
   document.querySelectorAll('[data-i18n]').forEach(el=>{ const k=el.getAttribute('data-i18n'); if(t[k]) { if(el.children.length===0) el.textContent=t[k]; } });
   const byId=(id,k)=>{const el=document.getElementById(id); if(el&&t[k]) el.textContent=t[k];};
+  D.en.credits = D.en.credits || 'Thanks, CEW (Cheapest Energy Windows) addon — inspiration for battery/cell safety logic.';
+  D.nl.credits = D.nl.credits || 'Dank je wel, CEW (Cheapest Energy Windows) addon — inspiratie voor batterij/cel-veiligheidslogica.';
+  D.de.credits = D.de.credits || 'Danke, CEW (Cheapest Energy Windows) Add-on — Inspiration für Batterie-/Zellsicherheitslogik.';
   byId('introTxt','intro'); byId('supplierDesc','supplierDesc'); byId('taxDesc','taxDesc'); byId('taxHint','taxHint'); byId('prereqDesc','prereqDesc'); byId('dangerDesc','dangerDesc');
+  byId('hSupplier','supplierTitle'); byId('hTaxes','taxTitle'); byId('hResult','result'); byId('hFixed','fixedTitle'); byId('hSwitchover','switchTitle'); byId('hPrereq','prereqTitle'); byId('hDanger','dangerTitle');
+  byId('lblProfile','profile'); byId('lblThisYear','thisYear'); byId('lblNextYear','nextYear'); byId('lblSwitchover','switchoverDate'); byId('lblMinSocText','minSocLabel');
+  byId('fixedDesc','fixedDesc'); byId('switchDesc','switchDesc'); byId('haConfigDesc','haConfigDesc'); byId('touSidebarText','showTouSidebar'); byId('proxySidebarText','showProxySidebar'); byId('saveSidebar','save'); byId('creditsTxt','credits');
+  byId('lnkIntegration','integrationSettings'); byId('lnkDashboard','touDashboard');
   // broader replacements for remaining static texts
   const textMap = {
     nl: {},

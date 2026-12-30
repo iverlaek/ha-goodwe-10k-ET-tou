@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -84,6 +84,13 @@ const LANGS = {
     everyDay: "elke dag",
     weekdays: "ma\u2013vr",
     weekend: "za\u2013zo",
+    history: "Historie",
+    invoice: "Facturen",
+    from: "Van",
+    to: "Tot",
+    close: "Sluiten",
+    loading: "Laden...",
+    okButton: "OK",
     actions: {
       apply: "Toegepast",
       set_windows: "Plan toegepast",
@@ -152,6 +159,13 @@ const LANGS = {
     everyDay: "every day",
     weekdays: "Mon\u2013Fri",
     weekend: "Sat\u2013Sun",
+    history: "History",
+    invoice: "Invoices",
+    from: "From",
+    to: "To",
+    close: "Close",
+    loading: "Loading...",
+    okButton: "OK",
     actions: {
       apply: "Applied",
       set_windows: "Plan applied",
@@ -220,6 +234,13 @@ const LANGS = {
     everyDay: "jeden Tag",
     weekdays: "Mo\u2013Fr",
     weekend: "Sa\u2013So",
+    history: "Verlauf",
+    invoice: "Rechnungen",
+    from: "Von",
+    to: "Bis",
+    close: "Schließen",
+    loading: "Lädt...",
+    okButton: "OK",
     actions: {
       apply: "Angewendet",
       set_windows: "Plan angewendet",
@@ -464,9 +485,9 @@ class GoodweTouLogCard extends HTMLElement {
         <div class="head">
           <div class="title"></div>
           <div class="head-actions">
-            <button class="dl-btn" id="decisionBtn" type="button" title="Historie" aria-label="Historie" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">Historie</span></button>
-            <button class="dl-btn" id="invoiceBtn" type="button" title="Facturen" aria-label="Facturen" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">Facturen</span></button>
-            <button class="dl-btn" id="dlpdf" type="button" title="PDF Downloaden" aria-label="PDF Downloaden" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">PDF downloaden</span></button>
+            <button class="dl-btn" id="decisionBtn" type="button" title="${escapeHtml(this._t("history"))}" aria-label="${escapeHtml(this._t("history"))}" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:head-question-outline"></ha-icon><span id="decisionBtnLabel">${escapeHtml(this._t("history"))}</span></button>
+            <button class="dl-btn" id="invoiceBtn" type="button" title="${escapeHtml(this._t("invoice"))}" aria-label="${escapeHtml(this._t("invoice"))}" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:receipt-text-outline"></ha-icon><span id="invoiceBtnLabel">${escapeHtml(this._t("invoice"))}</span></button>
+            <button class="dl-btn" id="dlpdf" type="button" title="${escapeHtml(this._t("downloadPdf"))}" aria-label="${escapeHtml(this._t("downloadPdf"))}" style="width:auto;padding:8px 12px;gap:6px;display:inline-flex;align-items:center"><ha-icon icon="mdi:download"></ha-icon><span id="dlpdfLabel">${escapeHtml(this._t("downloadPdf"))}</span></button>
             <div class="count" id="count"></div>
           </div>
         </div>
@@ -495,26 +516,26 @@ class GoodweTouLogCard extends HTMLElement {
         <div id="invoice-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-              <h3 style="margin:0" id="invoiceTitle">Facturen</h3>
+              <h3 style="margin:0" id="invoiceTitle">${escapeHtml(this._t("invoice"))}</h3>
               <div style="display:flex;gap:8px;align-items:center;"><select id="invoice-month"></select><button id="invoice-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("cancel")}</button></div>
             </div>
-            <div id="invoice-body">Laden...</div>
+            <div id="invoice-body">${escapeHtml(this._t("loading"))}</div>
           </div>
         </div>
         <div id="decision-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);width:min(1100px,96vw);max-height:92vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-              <h3 style="margin:0" id="decisionTitle">Historie</h3>
+              <h3 style="margin:0" id="decisionTitle">${escapeHtml(this._t("history"))}</h3>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                <label>${this._t("from") || "Van"} <input type="date" id="decision-from" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
-                <label>${this._t("to") || "Tot"} <input type="date" id="decision-to" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
-                <button id="decision-refresh" class="dl-btn" style="width:auto;padding:6px 10px">OK</button>
-                <button id="decision-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("close") || "Sluiten"}</button>
+                <label>${this._t("from")} <input type="date" id="decision-from" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
+                <label>${this._t("to")} <input type="date" id="decision-to" style="padding:6px 8px;border-radius:6px;border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit"></label>
+                <button id="decision-refresh" class="dl-btn" style="width:auto;padding:6px 10px">${escapeHtml(this._t("okButton"))}</button>
+                <button id="decision-close" class="dl-btn" style="width:auto;padding:6px 10px">${this._t("close")}</button>
               </div>
             </div>
             <div id="disk-body"></div>
             <hr style="border:none;border-top:1px solid var(--divider-color);margin:14px 0">
-            <div id="decision-body">Laden...</div>
+            <div id="decision-body">${escapeHtml(this._t("loading"))}</div>
           </div>
         </div>
       </ha-card>
@@ -582,9 +603,9 @@ class GoodweTouLogCard extends HTMLElement {
     const invLabel = root.querySelector('#invoiceBtnLabel');
     const dlLabel = root.querySelector('#dlpdfLabel');
     const decLabel = root.querySelector('#decisionBtnLabel');
-    const invTxt = (window.goodweTouText ? window.goodweTouText('invoices', this._hass, 'Facturen') : 'Facturen');
-    const decTxt = (window.goodweTouText ? window.goodweTouText('decisions', this._hass, 'Historie') : 'Historie');
-    const dlTxt = (window.goodweTouText ? window.goodweTouText('download_pdf', this._hass, 'Download PDF') : (this._t('downloadPdf') || 'Download PDF'));
+    const invTxt = this._t("invoice");
+    const decTxt = this._t("history");
+    const dlTxt = this._t("downloadPdf");
     if (invLabel) invLabel.textContent = invTxt;
     if (decLabel) decLabel.textContent = decTxt;
     if (dlLabel) dlLabel.textContent = dlTxt;
@@ -595,7 +616,7 @@ class GoodweTouLogCard extends HTMLElement {
     const dlBtn = root.querySelector('#dlpdf');
     if (dlBtn) { dlBtn.title = dlTxt; dlBtn.setAttribute('aria-label', dlTxt); }
     const invTitle = root.querySelector('#invoiceTitle');
-    if (invTitle) invTitle.textContent = (window.goodweTouText ? window.goodweTouText('invoices_approx', this._hass, invTxt) : invTxt);
+    if (invTitle) invTitle.textContent = invTxt;
     const decTitle = root.querySelector('#decisionTitle');
     if (decTitle) decTitle.textContent = decTxt;
     const invModal = root.querySelector('#invoice-modal');

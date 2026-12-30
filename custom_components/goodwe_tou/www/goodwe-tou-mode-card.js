@@ -28,7 +28,7 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -51,6 +51,8 @@ const LANGS = {
     no_battery: "Zonder batterij",
     general: "Zelfverbruik",
     smart15: "Slim 15 min",
+    writeBlocked: "Alleen-lezen: schrijven naar de omvormer is geblokkeerd. Klik om lezen/schrijven in te schakelen.",
+    writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
   },
   en: {
     title: "Operating mode",
@@ -66,6 +68,8 @@ const LANGS = {
     no_battery: "No battery",
     general: "Self consumption",
     smart15: "Smart 15 min",
+    writeBlocked: "Read-only: writing to the inverter is blocked. Click to enable read/write.",
+    writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
   },
   de: {
     title: "Betriebsmodus",
@@ -81,13 +85,15 @@ const LANGS = {
     no_battery: "Keine Batterie",
     general: "Eigenverbrauch",
     smart15: "Smart 15 Min.",
+    writeBlocked: "Nur Lesen: Schreiben auf den Wechselrichter ist blockiert. Klicken, um Lesen/Schreiben zu aktivieren.",
+    writeAllowed: "Lesen/Schreiben: Schreiben auf den Wechselrichter ist erlaubt. Klicken, um Nur-Lesen zu aktivieren.",
   }
 };
 
 const resolveLangCode = (value) => {
   const code = String(value || "").toLowerCase().replace('_','-');
   const base = code.split('-')[0];
-  return base === "nl" ? "nl" : "en";
+  return (base === "nl" || base === "de") ? base : "en";
 };
 
 const STYLES = `
@@ -140,8 +146,8 @@ class GoodweTouModeCard extends HTMLElement {
     const blocked = !!st && st.state === 'on';
     const wantClass = `rw-indicator ${blocked ? 'ro' : 'rw'}`;
     const wantTitle = blocked
-      ? 'Read-only: writing to the inverter is blocked. Click to enable read/write.'
-      : 'Read/write: writing to the inverter is allowed. Click to enable read-only.';
+      ? this._t("writeBlocked")
+      : this._t("writeAllowed");
     const wantIcon = blocked ? 'mdi:lock' : 'mdi:lock-open-variant';
     if (btn.className !== wantClass || btn.title !== wantTitle || btn.dataset.icon !== wantIcon) {
       btn.className = wantClass;

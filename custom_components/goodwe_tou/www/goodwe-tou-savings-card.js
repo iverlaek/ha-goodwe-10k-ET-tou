@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -114,7 +114,7 @@ class GoodweTouSavingsCard extends HTMLElement {
     this._period='week'; this._refDate=new Date();
   }
   setConfig(config) {
-    this._config=config||{}; const code=String(this._config.language||'').toLowerCase(); this._lang=code.startsWith('en')?'en':'nl';
+    this._config=config||{}; const base=String(this._config.language||'').toLowerCase().replace('_','-').split('-')[0]; this._lang=base==='de'?'de':base==='en'?'en':'nl';
     this._title=this._config.title||null;
     this._importEntity=this._config.import_entity||IMPORT_DEFAULT;
     this._exportEntity=this._config.export_entity||EXPORT_DEFAULT;
@@ -130,7 +130,7 @@ class GoodweTouSavingsCard extends HTMLElement {
   _t(key,...args){
     const lang=(window.goodweTouLang?window.goodweTouLang(this._hass):this._lang)||this._lang;
     const central=window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS['savings_'+key];
-    let text=(central && (central[lang]||central.en)) || (LANGS[this._lang]&&LANGS[this._lang][key]) || key;
+    let text=(central && central[lang]) || (LANGS[lang] && LANGS[lang][key]) || (central && central.en) || key;
     const names=["use","imp","exp","fee","fixed"]; args.forEach((v,i)=>{ if(names[i]) text=text.replaceAll(`{${names[i]}}`,v); });
     return text;
   }

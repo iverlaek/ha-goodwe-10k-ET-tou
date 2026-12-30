@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.3.3";
+const CARD_VERSION = "4.3.4";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -99,7 +99,7 @@ const LANGS = {
     replanFailed: "Automatische herberekening mislukt",
     inverterQueueTitle: "Naar omvormer (volgende 3, elke 15 min gecontroleerd)",
     inverterQueueEmpty: "Geen actieve vensters",
-    spread: "min. export-spread",
+    spread: "min. teruglever-spread",
     spreadTitle: "Minimale teruglever-spread boven de inkoopprijs, in cent per kWh. Pas dit aan en klik daarna op \u201cOptimale prijzen berekenen\u201d.",
     batteryCost: "batt.verlies",
     batteryCostTitle: "Batterijkosten (slijtage) per kWh, in cent. Telt mee bij elke kWh die de batterij laadt of ontlaadt.",
@@ -225,6 +225,54 @@ const LANGS = {
     chargeWord: "laden",
     dischargeWord: "ontladen",
     nextChargeHint: "Volgende laadhint: {value}",
+    moreInfo: "Meer info over planningsbeslissingen",
+    loading: "Laden...",
+    batteryPower: "Batterijvermogen",
+    gridPowerP1: "Netvermogen (P1)",
+    forceEcoMode: "Forceer ECO-modus (batterij compenseert het net)",
+    manualMode: "Handmatige modus",
+    readWriteStatus: "Lees-/schrijfstatus",
+    hold: "Vasthouden",
+    durationMinutes: "Duur (minuten)",
+    add: "Toevoegen",
+    removeSchemaTitle: "Schema verwijderen - kies wat je wilt wissen",
+    todaySchemeScreen: "Schema van vandaag (scherm/plan)",
+    tomorrowSchemeScreen: "Schema van morgen (scherm/plan)",
+    inverterSchemeWrite: "Schema op omvormer (naar omvormer schrijven)",
+    remove: "Verwijderen",
+    month: "Maand",
+    invoiceTitle: "Factuur (uit maandelijkse CSV in /config/goodwe_tou)",
+    historyTitle: "Planningsgeschiedenis (alleen-lezen)",
+    noHistoryMonth: "Nog geen planningsgeschiedenis voor deze maand. (Wordt opgeslagen wanneer de planning wordt berekend.)",
+    historySource: "Alleen-lezen geschiedenis. Bron: maandelijkse plannings-CSV in /config/goodwe_tou/planning_YYYY-MM.csv",
+    time: "Tijd",
+    importPrice: "Inkoop €/kWh",
+    exportPrice: "Verkoop €/kWh",
+    mode: "Modus",
+    reasonCol: "Reden",
+    yesterday: "Gisteren",
+    off: "Uit",
+    chargeAction: "Laden",
+    dischargeAction: "Ontladen",
+    historyLoadFailed: (e) => `Geschiedenis laden mislukt: ${e}`,
+    period: "Periode",
+    source: "Bron",
+    variableCosts: "Variabele kosten",
+    consumptionCost: (kwh, price) => `Stroomverbruik ${kwh} à ${price}`,
+    purchaseFee: (kwh, price) => `Inkoopvergoeding ${kwh} à ${price}`,
+    energyTax: (kwh, price) => `Energiebelasting ${kwh} à ${price}`,
+    subtotalExclVat: "Subtotaal excl. btw",
+    feedInProduction: "Teruglevering (productie)",
+    production: (kwh, price) => `Productie ${kwh} à ${price}`,
+    salesFee: (kwh, price) => `Verkoopvergoeding ${kwh} à ${price}`,
+    fixedCosts: "Vaste kosten",
+    systemMgmtCost: (days, rate) => `Systeembeheerkosten ${days} dagen à €${rate}/dag`,
+    supplyMonthly: "Vaste leveringskosten 1 maand",
+    taxReduction: (days, rate) => `Vermindering energiebelasting ${days} dagen à €${rate}/dag`,
+    vat: (pct) => `Btw (${pct}%)`,
+    totalInclVat: "Totaal incl. btw",
+    invoiceNote: "Berekend uit de eigen maandelijkse CSV in /config/goodwe_tou (P1 kwartiercounter-verschillen × prijs).",
+    errorWith: (e) => `Fout: ${e}`,
   },
   en: {
     title: "Planning using day-ahead electricity prices",
@@ -381,6 +429,54 @@ const LANGS = {
     chargeWord: "charge",
     dischargeWord: "discharge",
     nextChargeHint: "Next charge hint: {value}",
+    moreInfo: "More info about planning decisions",
+    loading: "Loading...",
+    batteryPower: "Battery power",
+    gridPowerP1: "Grid power (P1)",
+    forceEcoMode: "Force ECO mode (battery compensates grid)",
+    manualMode: "Manual mode",
+    readWriteStatus: "Read/write status",
+    hold: "Hold",
+    durationMinutes: "Duration (minutes)",
+    add: "Add",
+    removeSchemaTitle: "Remove scheme - select what to clear",
+    todaySchemeScreen: "Today's scheme (screen/plan)",
+    tomorrowSchemeScreen: "Tomorrow's scheme (screen/plan)",
+    inverterSchemeWrite: "Inverter scheme (write to inverter)",
+    remove: "Remove",
+    month: "Month",
+    invoiceTitle: "Invoice (from monthly CSV in /config/goodwe_tou)",
+    historyTitle: "Planning history (read-only)",
+    noHistoryMonth: "No planning history for this month yet. (Stored when planning is calculated.)",
+    historySource: "Read-only history. Source: monthly planning CSV in /config/goodwe_tou/planning_YYYY-MM.csv",
+    time: "Time",
+    importPrice: "Import €/kWh",
+    exportPrice: "Export €/kWh",
+    mode: "Mode",
+    reasonCol: "Reason",
+    yesterday: "Yesterday",
+    off: "Off",
+    chargeAction: "Charge",
+    dischargeAction: "Discharge",
+    historyLoadFailed: (e) => `Failed to load history: ${e}`,
+    period: "Period",
+    source: "Source",
+    variableCosts: "Variable costs",
+    consumptionCost: (kwh, price) => `Consumption ${kwh} at ${price}`,
+    purchaseFee: (kwh, price) => `Purchase fee ${kwh} at ${price}`,
+    energyTax: (kwh, price) => `Energy tax ${kwh} at ${price}`,
+    subtotalExclVat: "Subtotal excl. VAT",
+    feedInProduction: "Feed-in (production)",
+    production: (kwh, price) => `Production ${kwh} at ${price}`,
+    salesFee: (kwh, price) => `Sales fee ${kwh} at ${price}`,
+    fixedCosts: "Fixed costs",
+    systemMgmtCost: (days, rate) => `System management costs ${days} days at €${rate}/day`,
+    supplyMonthly: "Fixed supply costs 1 month",
+    taxReduction: (days, rate) => `Energy tax reduction ${days} days at €${rate}/day`,
+    vat: (pct) => `VAT (${pct}%)`,
+    totalInclVat: "Total incl. VAT",
+    invoiceNote: "Calculated from the integration's own monthly CSV in /config/goodwe_tou (P1 quarter-hour counter deltas × price).",
+    errorWith: (e) => `Error: ${e}`,
   },
   de: {
     title: "Planung auf Basis dynamischer Day-Ahead-Strompreise",
@@ -537,6 +633,54 @@ const LANGS = {
     chargeWord: "laden",
     dischargeWord: "entladen",
     nextChargeHint: "Nächster Ladehinweis: {value}",
+    moreInfo: "Mehr Infos zu Planungsentscheidungen",
+    loading: "Laden...",
+    batteryPower: "Batterieleistung",
+    gridPowerP1: "Netzleistung (P1)",
+    forceEcoMode: "ECO-Modus erzwingen (Batterie gleicht Netz aus)",
+    manualMode: "Manueller Modus",
+    readWriteStatus: "Lese-/Schreibstatus",
+    hold: "Halten",
+    durationMinutes: "Dauer (Minuten)",
+    add: "Hinzufügen",
+    removeSchemaTitle: "Schema entfernen - Auswahl löschen",
+    todaySchemeScreen: "Heutiges Schema (Anzeige/Plan)",
+    tomorrowSchemeScreen: "Morgiges Schema (Anzeige/Plan)",
+    inverterSchemeWrite: "Wechselrichterschema (auf Wechselrichter schreiben)",
+    remove: "Entfernen",
+    month: "Monat",
+    invoiceTitle: "Rechnung (aus monatlicher CSV in /config/goodwe_tou)",
+    historyTitle: "Planungshistorie (schreibgeschützt)",
+    noHistoryMonth: "Noch keine Planungshistorie für diesen Monat. (Wird bei der Planberechnung gespeichert.)",
+    historySource: "Schreibgeschützte Historie. Quelle: monatliche Planungs-CSV in /config/goodwe_tou/planning_YYYY-MM.csv",
+    time: "Zeit",
+    importPrice: "Import €/kWh",
+    exportPrice: "Export €/kWh",
+    mode: "Modus",
+    reasonCol: "Grund",
+    yesterday: "Gestern",
+    off: "Aus",
+    chargeAction: "Laden",
+    dischargeAction: "Entladen",
+    historyLoadFailed: (e) => `Historie konnte nicht geladen werden: ${e}`,
+    period: "Zeitraum",
+    source: "Quelle",
+    variableCosts: "Variable Kosten",
+    consumptionCost: (kwh, price) => `Verbrauch ${kwh} à ${price}`,
+    purchaseFee: (kwh, price) => `Bezugsgebühr ${kwh} à ${price}`,
+    energyTax: (kwh, price) => `Energiesteuer ${kwh} à ${price}`,
+    subtotalExclVat: "Zwischensumme excl. MwSt.",
+    feedInProduction: "Einspeisung (Erzeugung)",
+    production: (kwh, price) => `Erzeugung ${kwh} à ${price}`,
+    salesFee: (kwh, price) => `Verkaufsgebühr ${kwh} à ${price}`,
+    fixedCosts: "Fixkosten",
+    systemMgmtCost: (days, rate) => `Systemmanagementkosten ${days} Tage à €${rate}/Tag`,
+    supplyMonthly: "Feste Lieferkosten 1 Monat",
+    taxReduction: (days, rate) => `Energiesteuerermäßigung ${days} Tage à €${rate}/Tag`,
+    vat: (pct) => `MwSt. (${pct}%)`,
+    totalInclVat: "Gesamt inkl. MwSt.",
+    invoiceNote: "Berechnet aus der eigenen monatlichen CSV in /config/goodwe_tou (P1-Viertelstunden-Zählerdifferenzen × Preis).",
+    errorWith: (e) => `Fehler: ${e}`,
   },
 };
 
@@ -817,6 +961,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._hass = null;
     this._config = {};
     this._built = false;
+    this._lastHeavySig = null;
+    this._lastLiveSig = null;
+    this._pendingHeavy = false;
+    this._hassSchedule = 0;
     this._dirty = false;
     this._inverterRows = false;
     this._drag = null;
@@ -999,16 +1147,114 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._hass) this._build();
   }
 
+  _hassSignatures(hass) {
+    const st = (id) => (id && hass && hass.states ? hass.states[id] : undefined);
+    const sigOf = (id) => {
+      const s = st(id);
+      if (!s) return "missing";
+      const a = s.attributes || {};
+      return `${s.state}|${s.last_updated || ""}|${a.initializing ? 1 : 0}`;
+    };
+    const ent = (domain, suffix) => `${domain}.${this._prefix}_${suffix}`;
+    const planId = ent("sensor", "plan");
+    const heavyIds = [
+      planId,
+      this._priceEntity,
+      this._profileEntityId(),
+      "sensor.battery_controller_pv_voorspelling",
+      ent("switch", "dynamic_charge"),
+      ent("switch", "block_write"),
+      ent("switch", "eco_mode"),
+      "number.goodwe_depth_of_discharge_on_grid",
+      "number.goodwe_time_of_use_battery_capacity_kwh",
+      "number.goodwe_time_of_use_battery_count",
+      "number.goodwe_time_of_use_battery_cost",
+      "number.goodwe_time_of_use_rte",
+    ];
+    for (let n = 1; n <= MAX_WINDOWS; n++) {
+      heavyIds.push(
+        ent("time", `window_${n}_start`),
+        ent("time", `window_${n}_stop`),
+        ent("number", `window_${n}_power`),
+        ent("text", `window_${n}_days`)
+      );
+    }
+    const planState = st(planId);
+    const pa = (planState && planState.attributes) || {};
+    const planExtra = `${pa.planned_at || ""}|${pa.planner_manual_mode || ""}|${
+      pa.auto_replan_error ? "err" : ""
+    }|${(pa.windows || []).length}|${(pa.tomorrow && pa.tomorrow.windows || []).length}|${
+      (pa.rolling_windows || []).length
+    }`;
+    const heavy = heavyIds.filter(Boolean).map(sigOf).join(";") + "|" + planExtra;
+    const liveIds = [
+      this._socEntity,
+      "sensor.battery_state_of_charge",
+      "sensor.battery_power",
+      "sensor.meter_active_power_total",
+      "sensor.p1_meter_power",
+      "sensor.pv_power",
+      "sensor.pv1_power",
+      "sensor.pv2_power",
+      "sensor.house_consumption",
+      "sensor.battery_min_cell_temperature",
+      "sensor.battery_max_cell_temperature",
+      "sensor.battery_min_cell_voltage",
+      "sensor.battery_max_cell_voltage",
+      "sensor.p1_meter_energy_import",
+      "sensor.p1_meter_energy_export",
+    ];
+    const live = Array.from(new Set(liveIds.filter(Boolean))).map(sigOf).join(";");
+    return { heavy, live };
+  }
+
   set hass(hass) {
     this._hass = hass;
     const lang = this._resolveLang(hass);
     if (lang !== this._lang) {
       this._lang = lang;
       this._built = false;
+      this._lastHeavySig = null;
+      this._lastLiveSig = null;
     }
     if (!this._built) this._build();
     if (!this._built) return;
+    const sigs = this._hassSignatures(hass);
+    const heavyChanged = sigs.heavy !== this._lastHeavySig;
+    const liveChanged = sigs.live !== this._lastLiveSig;
+    if (!heavyChanged && !liveChanged) return;
+    if (heavyChanged) this._pendingHeavy = true;
+    if (this._hassSchedule) return;
+    this._hassSchedule = setTimeout(() => {
+      this._hassSchedule = 0;
+      const doHeavy = this._pendingHeavy;
+      this._pendingHeavy = false;
+      if (!this._built || !this._hass) return;
+      const latest = this._hassSignatures(this._hass);
+      if (doHeavy && latest.heavy !== this._lastHeavySig) {
+        this._lastHeavySig = latest.heavy;
+        this._lastLiveSig = latest.live;
+        this._applyHass();
+      } else if (latest.live !== this._lastLiveSig) {
+        this._lastLiveSig = latest.live;
+        this._applyLiveHass();
+      }
+    }, heavyChanged ? 120 : 250);
+  }
 
+  _applyLiveHass() {
+    if (!this._built) return;
+    this._renderModes();
+    this._renderPower();
+    this._renderGrid();
+    this._renderCostChips();
+    this._renderSoc();
+    this._renderApplyButtons();
+    this._renderTestButtons();
+    this._syncInitializingToast();
+  }
+
+  _applyHass() {
     this._now = new Date();
     this._todayIdx = weekdayIndex(this._now);
     this._loadExpectedSoc();
@@ -1479,26 +1725,26 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="head">
           <div class="title-wrap">
             <div class="title"></div>
-            <div class="pwr-chip" id="pwr_chip" title="Battery power">
+            <div class="pwr-chip" id="pwr_chip" title="${escapeHtml(this._t("batteryPower"))}">
               <ha-icon id="pwr_batt" icon="mdi:battery"></ha-icon>
               <ha-icon id="pwr_icon" icon="mdi:arrow-up-bold"></ha-icon>
               <span class="pwr-val" id="pwr_val">- W</span>
             </div>
-            <div class="pwr-chip" id="grid_chip" title="Grid power (P1)">
+            <div class="pwr-chip" id="grid_chip" title="${escapeHtml(this._t("gridPowerP1"))}">
               <ha-icon id="grid_icon" icon="mdi:transmission-tower"></ha-icon>
               <span class="pwr-val" id="grid_val">- W</span>
             </div>
-            <button id="force_eco" class="modebtn" type="button" title="Force ECO mode" style="display:none">ECO</button>
-            <div class="pwr-chip" id="daycost_chip" title="Expected electricity costs today (24h)">
-              <span class="pwr-val" id="daycost_val">Today: -</span>
+            <button id="force_eco" class="modebtn" type="button" title="${escapeHtml(this._t("forceEcoMode"))}" style="display:none">ECO</button>
+            <div class="pwr-chip" id="daycost_chip" title="${escapeHtml(this._t("todayCostTitle"))}">
+              <span class="pwr-val" id="daycost_val">${escapeHtml(this._t("today"))}: -</span>
             </div>
           </div>
           <div class="modes">
-            <div class="pwr-chip" id="tomorrow_cost_chip" title="Expected electricity costs tomorrow">
-              <span class="pwr-val" id="tomorrow_cost_val">Tomorrow: -</span>
+            <div class="pwr-chip" id="tomorrow_cost_chip" title="${escapeHtml(this._t("tomorrowCostTitle"))}">
+              <span class="pwr-val" id="tomorrow_cost_val">${escapeHtml(this._t("tomorrow"))}: -</span>
             </div>
-            <button id="rw_indicator" class="rw-indicator" type="button" aria-label="Read/write status"></button>
-            <button id="manual_mode" class="modebtn manual auto" type="button" title="Manual mode"></button>
+            <button id="rw_indicator" class="rw-indicator" type="button" aria-label="${escapeHtml(this._t("readWriteStatus"))}"></button>
+            <button id="manual_mode" class="modebtn manual auto" type="button" title="${escapeHtml(this._t("manualMode"))}"></button>
             <ha-icon id="replan_warn" class="replan-warn" icon="mdi:alert-circle" role="img" style="display:none"></ha-icon>
           </div>
         </div>
@@ -1575,29 +1821,29 @@ class GoodweTouPlannerCard extends HTMLElement {
           <div class="reason-modal-box">
             <label>${escapeHtml(this._t("addScheme") || "Add scheme")} <span id="addSchemeTime"></span></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
-              <label><input type="radio" name="addSchemeMode" value="charge" checked> Charge</label>
-              <label><input type="radio" name="addSchemeMode" value="discharge"> Discharge</label>
-              <label><input type="radio" name="addSchemeMode" value="pause"> Hold</label>
-              <label><input type="radio" name="addSchemeMode" value="general"> Self consumption</label>
+              <label><input type="radio" name="addSchemeMode" value="charge" checked> ${escapeHtml(this._t("chargeAction"))}</label>
+              <label><input type="radio" name="addSchemeMode" value="discharge"> ${escapeHtml(this._t("dischargeAction"))}</label>
+              <label><input type="radio" name="addSchemeMode" value="pause"> ${escapeHtml(this._t("hold"))}</label>
+              <label><input type="radio" name="addSchemeMode" value="general"> ${escapeHtml(this._t("selfConsumptionMode"))}</label>
             </div>
-            <label>Duration (minutes) <input id="addSchemeDur" type="number" min="15" max="1440" step="15" value="60" style="width:90px"></label>
+            <label>${escapeHtml(this._t("durationMinutes"))} <input id="addSchemeDur" type="number" min="15" max="1440" step="15" value="60" style="width:90px"></label>
             <div class="reason-modal-actions">
               <button id="addSchemeCancel" type="button">${this._t("cancel")}</button>
-              <button id="addSchemeSave" class="primary" type="button">Add</button>
+              <button id="addSchemeSave" class="primary" type="button">${escapeHtml(this._t("add"))}</button>
             </div>
           </div>
         </div>
         <div class="reason-modal" id="removeModal">
           <div class="reason-modal-box">
-            <label>Remove schema - select what to clear</label>
+            <label>${escapeHtml(this._t("removeSchemaTitle"))}</label>
             <div style="display:flex;flex-direction:column;gap:8px;margin:10px 0;">
-              <label><input type="checkbox" id="removeToday" checked> Today's scheme (screen/plan)</label>
-              <label><input type="checkbox" id="removeTomorrow" checked> Tomorrow's scheme (screen/plan)</label>
-              <label><input type="checkbox" id="removeInverter"> Inverter scheme (write to inverter)</label>
+              <label><input type="checkbox" id="removeToday" checked> ${escapeHtml(this._t("todaySchemeScreen"))}</label>
+              <label><input type="checkbox" id="removeTomorrow" checked> ${escapeHtml(this._t("tomorrowSchemeScreen"))}</label>
+              <label><input type="checkbox" id="removeInverter"> ${escapeHtml(this._t("inverterSchemeWrite"))}</label>
             </div>
             <div class="reason-modal-actions">
               <button id="removeCancel" type="button">${this._t("cancel")}</button>
-              <button id="removeConfirm" class="primary" type="button">Remove</button>
+              <button id="removeConfirm" class="primary" type="button">${escapeHtml(this._t("remove"))}</button>
             </div>
           </div>
         </div>
@@ -1624,13 +1870,13 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div id="invoice_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
           <div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);max-width:860px;width:95vw;max-height:90vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
             <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-              <div style="font-weight:700;font-size:16px;">Invoice / factuur (from /config/goodwe_tou/monthly CSV)</div>
+              <div style="font-weight:700;font-size:16px;">${escapeHtml(this._t("invoiceTitle"))}</div>
               <div style="display:flex;gap:8px;align-items:center;">
-                <label>Month <select id="invoice_month" style="padding:4px;"></select></label>
-                <button id="invoice_close" class="modebtn" type="button">Close</button>
+                <label>${escapeHtml(this._t("month"))} <select id="invoice_month" style="padding:4px;"></select></label>
+                <button id="invoice_close" class="modebtn" type="button">${escapeHtml(this._t("close"))}</button>
               </div>
             </div>
-            <div id="invoice_body">Loading...</div>
+            <div id="invoice_body">${escapeHtml(this._t("loading"))}</div>
           </div>
         </div>
         <div id="calc_toast" class="calc-toast" style="display:none;"></div>
@@ -2528,6 +2774,14 @@ class GoodweTouPlannerCard extends HTMLElement {
         exportBySlot: bySlot(expRows),
         at,
       };
+      if (this._built) {
+        this._withPlan("today", () => {
+          this._renderPlanHead();
+          this._renderDayCost();
+        });
+        this._renderCostChips();
+        this._renderCompare();
+      }
     } catch (_e) {
       // keep previous values
     }
@@ -3186,10 +3440,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       modal.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;';
       modal.innerHTML = `<div style="background:var(--card-background-color,#fff);color:var(--primary-text-color,#111);max-width:none;width:98vw;max-height:94vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-          <h3 style="margin:0">Planning history (read-only)</h3>
-          <div style="display:flex;gap:8px;align-items:center;"><select id="hist-month"></select><button id="hist-close" class="modebtn">Close</button></div>
+          <h3 style="margin:0">${escapeHtml(this._t("historyTitle"))}</h3>
+          <div style="display:flex;gap:8px;align-items:center;"><select id="hist-month"></select><button id="hist-close" class="modebtn">${escapeHtml(this._t("close"))}</button></div>
         </div>
-        <div id="hist-body">Loading...</div>
+        <div id="hist-body">${escapeHtml(this._t("loading"))}</div>
       </div>`;
       root.appendChild(modal);
       modal.addEventListener('click', (e)=>{ if(e.target===modal) modal.style.display='none'; });
@@ -3205,7 +3459,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const body = root.querySelector('#hist-body');
     const sel = root.querySelector('#hist-month');
     if (!body) return;
-    body.textContent = 'Loading...';
+    body.textContent = this._t("loading");
     try {
       const res = await this._hass.callService('goodwe_tou', 'get_plan_history', month ? {month} : {}, undefined, true, true);
       const data = res?.response || res || {};
@@ -3216,7 +3470,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
       if (sel && cur) sel.value = cur;
       const rows = data.rows || [];
-      if (!rows.length) { body.innerHTML = '<p>No history data for this month yet. (Stored when planning is calculated.)</p>'; return; }
+      if (!rows.length) { body.innerHTML = `<p>${escapeHtml(this._t("noHistoryMonth"))}</p>`; return; }
       // group by day
       const byDay = new Map();
       for (const r of rows) {
@@ -3236,11 +3490,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       }).join('');
       const items = byDay.get(selectedDay) || [];
       let table = `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:700px"><thead><tr>
-          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:70px">Time</th>
-          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">Import €/kWh</th>
-          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">Export €/kWh</th>
-          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:110px">Mode</th>
-          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:220px">Reason</th>
+          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:70px">${escapeHtml(this._t("time"))}</th>
+          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">${escapeHtml(this._t("importPrice"))}</th>
+          <th style="text-align:right;border-bottom:1px solid #ccc;padding:6px 8px;min-width:120px">${escapeHtml(this._t("exportPrice"))}</th>
+          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:110px">${escapeHtml(this._t("mode"))}</th>
+          <th style="text-align:left;border-bottom:1px solid #ccc;padding:6px 8px;min-width:220px">${escapeHtml(this._t("reasonCol"))}</th>
         </tr></thead><tbody>`;
       for (const r of items) {
         const t = String(r.tijd||'').slice(11,16);
@@ -3255,14 +3509,14 @@ class GoodweTouPlannerCard extends HTMLElement {
           </tr>`;
       }
       table += `</tbody></table></div>`;
-      body.innerHTML = `<div style="opacity:.75;margin-bottom:8px">Read-only history. Source: monthly planning CSV in /config/www/&lt;Supplier&gt;/planning_YYYY-MM.csv</div>
+      body.innerHTML = `<div style="opacity:.75;margin-bottom:8px">${escapeHtml(this._t("historySource"))}</div>
         <div style="display:flex;gap:12px;align-items:flex-start;">
           <div style="width:220px;min-width:180px;max-height:60vh;overflow:auto">${list}</div>
           <div style="flex:1;min-width:0">${table}</div>
         </div>`;
       body.querySelectorAll('[data-day]').forEach(btn => btn.addEventListener('click', () => { this._historyDay = btn.getAttribute('data-day'); this._renderHistory(sel?.value); }));
     } catch (e) {
-      body.innerHTML = `<p style="color:#c62828">Failed to load history: ${String(e?.message||e)}</p>`;
+      body.innerHTML = `<p style="color:#c62828">${escapeHtml(this._t("historyLoadFailed", String(e?.message||e)))}</p>`;
     }
   }
 
@@ -3322,37 +3576,37 @@ class GoodweTouPlannerCard extends HTMLElement {
       const source = d.csv ? `goodwe_tou/${d.csv}` : `goodwe_tou/verbruiksgegevens_${cur}.csv`;
       body.innerHTML = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
-          <div><b>Period:</b> ${cur || "-"}</div>
-          <div><b>Source:</b> ${source}</div>
+          <div><b>${escapeHtml(this._t("period"))}:</b> ${escapeHtml(cur || "-")}</div>
+          <div><b>${escapeHtml(this._t("source"))}:</b> ${escapeHtml(source)}</div>
         </div>
         <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-          <div style="font-weight:700;margin-bottom:6px;">Variabele kosten</div>
-          <div style="display:flex;justify-content:space-between"><span>Stroomverbruik ${fmtKwh(imp)} à ${fmtCt(energyImp)}</span><span>${fmt(imp * energyImp)}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(imp)} à ${fmtCt(inkoop)}</span><span>${fmt(imp * inkoop)}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(imp)} à ${fmtCt(tax)}</span><span>${fmt(imp * tax)}</span></div>
-          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(varExcl)}</span></div>
+          <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(this._t("variableCosts"))}</div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("consumptionCost", fmtKwh(imp), fmtCt(energyImp)))}</span><span>${fmt(imp * energyImp)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("purchaseFee", fmtKwh(imp), fmtCt(inkoop)))}</span><span>${fmt(imp * inkoop)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("energyTax", fmtKwh(imp), fmtCt(tax)))}</span><span>${fmt(imp * tax)}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>${escapeHtml(this._t("subtotalExclVat"))}</span><span>${fmt(varExcl)}</span></div>
         </div>
         <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-          <div style="font-weight:700;margin-bottom:6px;">Teruglevering (productie)</div>
-          <div style="display:flex;justify-content:space-between"><span>Productie ${fmtKwh(exp)} à ${fmtCt(-energyExp)}</span><span>${fmt(-(exp * energyExp))}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Inkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(-inkoop)}</span><span>${fmt(-(exp * inkoop))}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Verkoopvergoeding ${fmtKwh(exp)} à ${fmtCt(sell)}</span><span>${fmt(exp * sell)}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Energiebelasting ${fmtKwh(exp)} à ${fmtCt(-tax)}</span><span>${fmt(-(exp * tax))}</span></div>
-          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(terExcl)}</span></div>
+          <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(this._t("feedInProduction"))}</div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("production", fmtKwh(exp), fmtCt(-energyExp)))}</span><span>${fmt(-(exp * energyExp))}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("purchaseFee", fmtKwh(exp), fmtCt(-inkoop)))}</span><span>${fmt(-(exp * inkoop))}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("salesFee", fmtKwh(exp), fmtCt(sell)))}</span><span>${fmt(exp * sell)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("energyTax", fmtKwh(exp), fmtCt(-tax)))}</span><span>${fmt(-(exp * tax))}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>${escapeHtml(this._t("subtotalExclVat"))}</span><span>${fmt(terExcl)}</span></div>
         </div>
         <div style="border:1px solid var(--divider-color,#ddd);border-radius:8px;padding:12px;margin-bottom:10px;">
-          <div style="font-weight:700;margin-bottom:6px;">Vaste kosten</div>
-          <div style="display:flex;justify-content:space-between"><span>Systeembeheerkosten ${days} dagen à € ${sys.toFixed(2)}/dag</span><span>${fmt(days * sys)}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Vaste leveringskosten 1 maand</span><span>${fmt(vast)}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>Vermindering energiebelasting ${days} dagen à € ${verm.toFixed(2)}/dag</span><span>${fmt(days * verm)}</span></div>
-          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>Subtotaal excl. btw</span><span>${fmt(fixedExcl)}</span></div>
+          <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(this._t("fixedCosts"))}</div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("systemMgmtCost", days, sys.toFixed(2)))}</span><span>${fmt(days * sys)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("supplyMonthly"))}</span><span>${fmt(vast)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>${escapeHtml(this._t("taxReduction", days, verm.toFixed(2)))}</span><span>${fmt(days * verm)}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;margin-top:6px;padding-top:6px;"><span>${escapeHtml(this._t("subtotalExclVat"))}</span><span>${fmt(fixedExcl)}</span></div>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:6px 2px;"><span>Btw (${vatPct}%)</span><span>${fmt(btwAmount)}</span></div>
-        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px;padding:8px 2px;border-top:2px solid #999;"><span>Totaal incl. btw</span><span>${fmt(totalIncl)}</span></div>
-        <div style="margin-top:8px;color:var(--secondary-text-color);font-size:11px;">Calculated from the integration's own monthly CSV in /config/goodwe_tou (P1 quarter-hour counter deltas × price).</div>
+        <div style="display:flex;justify-content:space-between;padding:6px 2px;"><span>${escapeHtml(this._t("vat", vatPct))}</span><span>${fmt(btwAmount)}</span></div>
+        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px;padding:8px 2px;border-top:2px solid #999;"><span>${escapeHtml(this._t("totalInclVat"))}</span><span>${fmt(totalIncl)}</span></div>
+        <div style="margin-top:8px;color:var(--secondary-text-color);font-size:11px;">${escapeHtml(this._t("invoiceNote"))}</div>
       `;
     } catch (e) {
-      body.textContent = "Error: " + (e && e.message ? e.message : e);
+      body.textContent = this._t("errorWith", e && e.message ? e.message : e);
     }
   }
 
@@ -3419,7 +3673,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (forceEco) {
       forceEco.style.display = isManual ? "" : "none";
       forceEco.textContent = "ECO";
-      forceEco.title = "Force ECO mode (battery compensates grid)";
+      forceEco.title = this._t("forceEcoMode");
       forceEco.disabled = blocked;
     }
     const differs = !!this._differs;
@@ -4665,19 +4919,19 @@ class GoodweTouPlannerCard extends HTMLElement {
     const tomorrowD = new Date(todayD); tomorrowD.setDate(tomorrowD.getDate()+1);
     const yesterdayD = new Date(todayD); yesterdayD.setDate(yesterdayD.getDate()-1);
     const yesterdayBlock = showYesterday ? `
-      <h4 style="margin-top:8px;opacity:.7;text-decoration:line-through">Yesterday - ${cap(dayName(yesterdayD))} (${escapeHtml(y.date || "")})</h4>
+      <h4 style="margin-top:8px;opacity:.7;text-decoration:line-through">${escapeHtml(this._t("yesterday"))} - ${cap(dayName(yesterdayD))} (${escapeHtml(y.date || "")})</h4>
       <div style="text-decoration:line-through;opacity:.7">
         ${yNotes}
         ${yItems ? `<ul>${yItems}</ul>` : ""}
       </div>` : "";
     const todayBlock = (todayItems || todayNotes) ? `
       <div style="height:6px"></div>
-      <h4 style="margin-top:8px">Today - ${cap(dayName(todayD))}</h4>
+      <h4 style="margin-top:8px">${escapeHtml(this._t("today"))} - ${cap(dayName(todayD))}</h4>
       ${todayNotes}
       ${todayItems ? `<ul>${todayItems}</ul>` : ""}` : "";
     const tomorrowBlock = (tomorrowItems || tomorrowNotes) ? `
       <div style="height:6px"></div>
-      <h4 style="margin-top:8px">Tomorrow - ${cap(dayName(tomorrowD))}</h4>
+      <h4 style="margin-top:8px">${escapeHtml(this._t("tomorrow"))} - ${cap(dayName(tomorrowD))}</h4>
       ${tomorrowNotes}
       ${tomorrowItems ? `<ul>${tomorrowItems}</ul>` : ""}` : "";
     el.innerHTML = `
@@ -5002,7 +5256,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const rows = rolling.slice(0, 3).map((w, i) => {
       const p = Number(w.power) || 0;
       const mode = p < 0 ? "charge" : p > 0 ? "discharge" : "off";
-      const label = mode === "charge" ? "Charge" : mode === "discharge" ? "Discharge" : "Off";
+      const label = mode === "charge" ? this._t("chargeAction") : mode === "discharge" ? this._t("dischargeAction") : this._t("off");
       const t = `${fmtHM(parseHM(w.start))}–${fmtHM(parseHM(w.stop))}`;
       return `${i + 1}. ${t} ${label}${p ? ` ${Math.abs(p)}%` : ""} (${w.days || "all"})`;
     });
