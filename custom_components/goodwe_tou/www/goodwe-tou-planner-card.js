@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.1";
+const CARD_VERSION = "4.4.2";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -812,6 +812,8 @@ const STYLES = `
   .prices .tooltip.below { transform: translate(-50%, 10px); }
   .prices .plot .pv-summary { position: absolute; top: 4px; left: 6px; z-index: 4; pointer-events: none; font-size: .66rem; font-weight: 600; color: #b26a00; background: rgba(255,255,255,.72); border-radius: 5px; padding: 1px 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   @media (prefers-color-scheme: dark) { .prices .plot .pv-summary { color: #ffcc66; background: rgba(0,0,0,.42); } }
+  .prices .plot .gas-summary { position: absolute; top: 22px; left: 6px; z-index: 4; pointer-events: none; font-size: .66rem; font-weight: 600; color: var(--energy-gas-color, #8E021B); background: rgba(255,255,255,.76); border-radius: 5px; padding: 1px 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  @media (prefers-color-scheme: dark) { .prices .plot .gas-summary { color: #ff8a80; background: rgba(0,0,0,.45); } }
   .ruler,
   .band,
   .wtrack { margin-left: 38px; margin-right: 38px; }
@@ -1548,17 +1550,73 @@ class GoodweTouPlannerCard extends HTMLElement {
       // measured GoodWe PV history for that quarter hour.
       if (sameDay && idx === currentIdx) {
         const live = this._livePvKw();
-        if (live !== null) return Math.max(0, live) * 0.25;
+        if (live !== null) return live >= 0.05 ? Math.max(0, live) * 0.25 : 0;
       }
       const kwh = this._pvToday?.kwhBySlot;
-      if (Array.isArray(kwh)) return Math.max(0, Number(kwh[idx] || 0));
+      if (Array.isArray(kwh)) {
+        const value = Math.max(0, Number(kwh[idx] || 0));
+        // Ignore tiny sensor-balance noise at night (e.g. 0.01 kWh).
+        return value * 4 >= 0.05 ? value : 0;
+      }
       return 0;
     }
     const pvMap = this._pvForecastMap();
     if (!pvMap) return 0;
     const stepMs = (this._slot > 0 ? this._slot : 15) * 60000;
     const pvKw = pvMap.get(Math.floor(slotStart.getTime() / stepMs)) || 0;
+    // Ignore model noise at night / twilight: below 50 W is not sunlight.
+    if (!(pvKw >= 0.05)) return 0;
     return Math.max(0, pvKw) * 0.25;
+  }
+
+  _gasSlotInfo(slot, dayStart) {
+    const day = dayStart || startOfDay(slot.t);
+    const dayKey = this._dateKey(day);
+    const gasDay = this._gasSeries?.days?.get(dayKey);
+    const m3 = Math.max(0, Number(gasDay?.m3 || 0));
+    const kwh = Math.max(0, Number(gasDay?.kwh || 0));
+    const cost = Math.max(0, Number(gasDay?.cost || 0));
+    const hasGas = !!gasDay && m3 > 0.005 && kwh > 0.01;
+    const idx = Math.floor((slot.t.getHours() * 60 + slot.t.getMinutes()) / 15);
+    const slotKwh = hasGas ? (kwh / 96) : 0;
+    const slotM3 = hasGas ? (m3 / 96) : 0;
+    return { dayKey, m3, kwh, cost, hasGas, slotKwh, slotM3, idx, estimated: !!gasDay?.estimated };
+  }
+
+  _renderGasOverlay(plot, dayStart, visible) {
+    const gasDay = this._gasSeries?.days?.get(this._dateKey(dayStart));
+    if (!gasDay) return;
+    const kwh = Math.max(0, Number(gasDay.kwh || 0));
+    const m3 = Math.max(0, Number(gasDay.m3 || 0));
+    if (m3 <= 0.005 || kwh <= 0.01) return;
+    if (!visible.length) return;
+    const profile = this._profileForDay(dayStart).load || [];
+    const housePeak = profile.reduce((m, v) => Math.max(m, Number(v) || 0), 0);
+    const gasKw = kwh / 24;
+    const scaleKw = Math.max(0.1, housePeak, gasKw);
+    const y = 100 - (gasKw / scaleKw) * 100;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2";
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    const yPct = Math.max(2, Math.min(98, y));
+    line.setAttribute("d", `M 0 ${yPct.toFixed(2)} L 100 ${yPct.toFixed(2)}`);
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", "var(--energy-gas-color, #8E021B)");
+    line.setAttribute("stroke-width", "3");
+    line.setAttribute("stroke-dasharray", gasDay.estimated ? "5 3" : "");
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    line.setAttribute("opacity", "1");
+    svg.appendChild(line);
+    plot.appendChild(svg);
+    const summary = document.createElement("div");
+    summary.className = "gas-summary";
+    summary.textContent = `${this._t("gasLabel") || "Gas"} ${kwh.toFixed(1)} kWh (${m3.toFixed(2)} m³${gasDay.estimated ? " " + (this._t("estimatedShort") || "est.") : ""})`;
+    summary.title = `${this._t("gasLabel") || "Gas"}: ${kwh.toFixed(2)} kWh, ${m3.toFixed(2)} m³, €${Number(gasDay.cost || 0).toFixed(2)} (≈${gasKw.toFixed(2)} kW average)`;
+    plot.appendChild(summary);
   }
 
   _renderPvOverlay(plot, dayStart, visible) {
@@ -2736,14 +2794,18 @@ class GoodweTouPlannerCard extends HTMLElement {
     try {
       const base = this._now || new Date();
       const start = this._dateKey(base);
-      const end = this._dateKey(addDays(base, 1));
+      const end = this._dateKey(addDays(base, 6));
       const res = await this._callServiceWithResponse("goodwe_tou", "get_gas_series", { start, end });
       for (const day of (res?.days || [])) {
         if (day?.day) this._gasSeries.days.set(day.day, day);
       }
       this._gasSeries.hasGas = !!res?.has_gas;
-      this._renderCostChips();
-      this._renderDayCost();
+      if (this._built) {
+        this._renderCostChips();
+        this._renderDayCost();
+        this._renderPlanHead();
+        this._renderPrices();
+      }
     } catch (_) {
       // Gas is optional; electricity planning keeps working without it.
     }
@@ -4263,6 +4325,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     // Predicted PV overlay + savings summary inside the graph.
     this._renderPvOverlay(plot, dayStart, visible);
 
+    // Gas usage (m³ converted to kWh) as a red line on the same energy scale.
+    this._renderGasOverlay(plot, dayStart, visible);
+
     // SOC overlay: actual (past) + predicted (future) as a line on 0-100%.
     this._renderSocOverlay(plot, dayStart, next);
 
@@ -4455,6 +4520,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const slotPrice = energyKwh < 0 ? Number(best.exportPrice ?? best.price) : Number(best.price);
     const slotCost = slotPrice * energyKwh;
     const pvInfo = this._pvSlotInfo(best, dayStart);
+    const gasInfo = this._gasSlotInfo(best, dayStart);
     let cum = 0;
     for (const s of daySlots) {
       const mi = s.t.getHours() * 60 + s.t.getMinutes();
@@ -4489,6 +4555,9 @@ class GoodweTouPlannerCard extends HTMLElement {
           `(${this._t("pvSelfUse")} ${pvInfo.selfKwh.toFixed(2)} kWh, ` +
           `${this._t("pvStored")} ${pvInfo.storedKwh.toFixed(2)} kWh, ` +
           `${this._t("pvExport")} ${pvInfo.exportKwh.toFixed(2)} kWh)`
+        : "") +
+      (gasInfo.hasGas
+        ? `\n${this._t("gasLabel") || "Gas"}  ${gasInfo.slotKwh.toFixed(2)} kWh (${gasInfo.slotM3.toFixed(3)} m³${gasInfo.estimated ? " " + (this._t("estimatedShort") || "est.") : ""}) · ${gasInfo.kwh.toFixed(1)} kWh (${gasInfo.m3.toFixed(2)} m³) ${this._t("perDay") || "/day"}`
         : "") +
       `\n${this._t("expectedCosts") || "Expected costs"}  €${cum.toFixed(2)}` +
       (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +

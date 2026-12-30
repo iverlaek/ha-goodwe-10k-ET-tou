@@ -1431,7 +1431,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         kw = max(0.0, float(raw_kw))
                     except (TypeError, ValueError):
                         continue
-                    if kw <= 0:
+                    # Ignore model noise (e.g. 0.028 kW at night) below 50 W.
+                    if kw < 0.05:
                         continue
                     slot_start = bc_start + dt.timedelta(minutes=i * bc_interval)
                     kwh = kw * bc_interval / 60.0
