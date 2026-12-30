@@ -25,10 +25,11 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.3.5)
+## Current status (v4.3.6)
 
-- Release: `v4.3.5` (manifest/tag aligned).
+- Release: `v4.3.6` (manifest/tag aligned).
 - Fixed the diagnostics log card failing to build because its template lacked the HTML escape helper.
+- Planner log now explains the house-load budget: it shows the horizon length, average kWh/day and a per-day kWh breakdown from the consumption profile.
 - Planner card render updates are coalesced and gated by state-change signatures, avoiding full chart rebuilds on every entity state update and making dashboard startup much faster.
 - UI translations reviewed across cards/settings: removed hardcoded English/Dutch labels, fixed Dutch/German language fallbacks, and loaded shared i18n catalogs globally.
 - Planner card shows a blue “Initializing…” status while the integration loads and startup recalculation is pending, using the same style as the Calculate status.

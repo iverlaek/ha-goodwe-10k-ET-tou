@@ -1094,12 +1094,13 @@ def build_plan(
     # required battery energy = total house load - expected PV input.
     # Forced discharge is only allowed from battery energy above that reserve.
     horizon_days = sorted({slot.time.date() for slot in future})
+    horizon_day_loads: list[tuple[dt.date, float]] = []
     total_house_load_kwh = 0.0
     for day in horizon_days:
         day_start = dt.datetime.combine(day, dt.time(0, 0), tzinfo=now.tzinfo)
-        total_house_load_kwh += _drain_kwh(
-            day_start, day_start + dt.timedelta(days=1)
-        )
+        day_kwh = _drain_kwh(day_start, day_start + dt.timedelta(days=1))
+        horizon_day_loads.append((day, day_kwh))
+        total_house_load_kwh += day_kwh
     expected_pv_kwh = max(0.0, float(pv_credit_kwh))
     if pv_profile:
         pv_total = 0.0
@@ -1624,12 +1625,31 @@ def build_plan(
             lang,
             "plan.budget_note",
             load=total_house_load_kwh,
+            days=len(horizon_day_loads),
+            avg=(
+                total_house_load_kwh / len(horizon_day_loads)
+                if horizon_day_loads
+                else 0.0
+            ),
             pv=expected_pv_kwh,
             need=required_battery_budget_kwh,
             avail=available_kwh,
             forced=forced_discharge_kwh,
         )
     )
+    if horizon_day_loads:
+        notes.append(
+            translate(
+                lang,
+                "plan.budget_breakdown",
+                breakdown="; ".join(
+                    f"{day:%Y-%m-%d} {kwh:.1f} kWh"
+                    for day, kwh in horizon_day_loads
+                ),
+                load=total_house_load_kwh,
+                days=len(horizon_day_loads),
+            )
+        )
     if protective_note:
         notes.append(protective_note)
     if extra_charge_note:
