@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.24";
+const CARD_VERSION = "4.4.25";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1248,6 +1248,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       "sensor.battery_max_cell_temperature",
       "sensor.battery_min_cell_voltage",
       "sensor.battery_max_cell_voltage",
+      "sensor.goodwe_time_of_use_laagste_celspanning",
       "sensor.p1_meter_energy_import",
       "sensor.p1_meter_energy_export",
     ];
@@ -4053,24 +4054,37 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderProtection() {
-    const planState = this._state(this._entity("sensor", "plan"));
-    const a = (planState && planState.attributes) || {};
-    const text = JSON.stringify([a.summary, a.notes, a.reasons]).toLowerCase();
-    const active = text.includes("critical_cell") || text.includes("laagste celspanning") || text.includes("critical cell");
+    const cellState = this._state("sensor.goodwe_time_of_use_laagste_celspanning");
+    const ca = (cellState && cellState.attributes) || {};
+    let level = String(ca.bms_warning_level || "ok");
+    let text = String(ca.warning_text || "");
+    if (level === "ok" || !text) {
+      const planState = this._state(this._entity("sensor", "plan"));
+      const a = (planState && planState.attributes) || {};
+      const planText = JSON.stringify([a.summary, a.notes, a.reasons]).toLowerCase();
+      const active = planText.includes("critical_cell") || planText.includes("laagste celspanning") || planText.includes("critical cell");
+      if (active) {
+        level = "critical";
+        text = "Battery protection";
+      }
+    }
     for (const key of ["today", "tomorrow"]) {
       const el = this._root && this._root.querySelector(`#protect-${key}`);
       if (!el) continue;
-      const show = active && key === "today";
+      const show = level !== "ok" && key === "today";
       el.style.display = show ? "inline-flex" : "none";
       el.style.marginLeft = "6px";
-      el.style.padding = "2px 6px";
+      el.style.padding = "2px 7px";
       el.style.borderRadius = "8px";
       el.style.fontSize = ".68rem";
       el.style.fontWeight = "700";
+      el.style.lineHeight = "1.25";
+      el.style.whiteSpace = "normal";
+      el.style.maxWidth = "100%";
       el.style.color = "#fff";
-      el.style.background = "#d32f2f";
-      el.textContent = show ? "⚠ Battery protection" : "";
-      el.title = show ? "Critical/low cell voltage protection active: forced charging" : "";
+      el.style.background = level === "critical" ? "#d32f2f" : "#ef6c00";
+      el.textContent = show ? `⚠ ${text}` : "";
+      el.title = show ? text : "";
     }
   }
 

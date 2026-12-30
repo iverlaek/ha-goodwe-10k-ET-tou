@@ -6,6 +6,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import math
 import random
 import time
 from pathlib import Path
@@ -922,6 +923,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "baseline": None,
             "retries": {"total": 0, "today": 0, "last_attempts": None, "last_time": None},
         }
+        #: Recent lowest-cell voltage samples (monotonic, 2h window) for detecting
+        #: fast voltage sag before the BMS protection limit is reached.
+        self._cell_history: list[tuple[dt.datetime, int]] = []
+        self._bms_warning_state: tuple[str, tuple[str, ...]] | None = None
+        self._bms_notification_active: bool = False
         #: Edited planner conditions, in option units, until Apply writes them.
         self._settings: dict[str, float] = {}
         #: How often a write had to be re-sent because the flaky dongle did not
@@ -4220,6 +4226,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _publish(self, data: dict[str, Any]) -> None:
         """Push fresh data to the entities, including the current activity log."""
+        self._attach_cell_warning(data)
         data["activity"] = list(self._activity)
         data["plan"] = self._plan
         data["profile"] = self.profile_summary()
@@ -4355,6 +4362,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self._async_record_energy_csv()
         except Exception:
             _LOGGER.debug("Failed to record energy CSV", exc_info=True)
+        self._attach_cell_warning(data)
         return data
 
     async def _write(self, mapping: Mapping[int, int]) -> None:
@@ -5356,6 +5364,209 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """The configured low-cell stop threshold, in mV."""
         return self._min_cell_voltage()
 
+    def _record_cell_sample(self, data: Mapping[str, Any], now: dt.datetime) -> None:
+        raw = data.get("min_cell_voltage")
+        if raw is None:
+            return
+        try:
+            voltage = int(round(float(raw)))
+        except (TypeError, ValueError):
+            return
+        if self._cell_history:
+            last_time, last_voltage = self._cell_history[-1]
+            if last_voltage == voltage and (now - last_time).total_seconds() < 30:
+                return
+        self._cell_history.append((now, voltage))
+        cutoff = now - dt.timedelta(hours=2)
+        self._cell_history = [
+            sample for sample in self._cell_history if sample[0] >= cutoff
+        ]
+
+    def _cell_drop_mv(
+        self, now: dt.datetime, current_mv: int | None, minutes: int
+    ) -> int | None:
+        if current_mv is None or not self._cell_history:
+            return None
+        target = now - dt.timedelta(minutes=minutes)
+        prior = [sample for sample in self._cell_history if sample[0] <= target]
+        if not prior:
+            return None
+        reference = max(prior, key=lambda sample: sample[0])[1]
+        return max(0, int(reference) - int(current_mv))
+
+    def _evaluate_cell_warning(
+        self, data: Mapping[str, Any], now: dt.datetime
+    ) -> dict[str, Any]:
+        """Classify weak-cell / BMS-protection warning signs."""
+        raw_v = data.get("min_cell_voltage")
+        raw_spread = data.get("cell_spread")
+        try:
+            cell_v = int(round(float(raw_v))) if raw_v is not None else None
+        except (TypeError, ValueError):
+            cell_v = None
+        try:
+            spread = int(round(float(raw_spread))) if raw_spread is not None else None
+        except (TypeError, ValueError):
+            spread = None
+        threshold = self._min_cell_voltage()
+        low_warn = (threshold + 200) if threshold > 0 else 3200
+        limit = self._float_state("sensor.battery_discharge_limit", None)
+        drops = {
+            15: self._cell_drop_mv(now, cell_v, 15),
+            30: self._cell_drop_mv(now, cell_v, 30),
+            60: self._cell_drop_mv(now, cell_v, 60),
+        }
+        codes: list[str] = []
+        critical = False
+        if limit is not None and float(limit) <= 0.0:
+            codes.append("bms_protection")
+            critical = True
+        elif limit is not None and 0.0 < float(limit) < 60.0:
+            codes.append("bms_limit")
+        if spread is not None and spread >= 80:
+            codes.append("cell_imbalance")
+            if spread >= 150:
+                critical = True
+        if cell_v is not None and cell_v <= low_warn:
+            codes.append("cell_low")
+            if threshold > 0 and cell_v <= threshold:
+                critical = True
+        fast_drop = (
+            (drops[15] is not None and drops[15] >= 40)
+            or (drops[30] is not None and drops[30] >= 60)
+            or (drops[60] is not None and drops[60] >= 80)
+        )
+        if fast_drop:
+            codes.append("cell_fast_drop")
+            if (
+                (drops[15] is not None and drops[15] >= 80)
+                or (drops[30] is not None and drops[30] >= 120)
+            ):
+                critical = True
+        level = "critical" if critical else ("warning" if codes else "ok")
+        return {
+            "level": level,
+            "codes": codes,
+            "text": self._cell_warning_text(codes, cell_v, spread, limit, drops),
+            "cell_low": "cell_low" in codes,
+            "cell_imbalance": "cell_imbalance" in codes,
+            "cell_fast_drop": "cell_fast_drop" in codes,
+            "bms_protection": "bms_protection" in codes,
+            "bms_limit_derated": "bms_limit" in codes,
+            "min_cell_voltage_mv": cell_v,
+            "cell_spread_mv": spread,
+            "discharge_limit_a": limit,
+            "drop_15m_mv": drops[15],
+            "drop_30m_mv": drops[30],
+            "drop_60m_mv": drops[60],
+        }
+
+    def _cell_warning_text(
+        self,
+        codes: Sequence[str],
+        cell_v: int | None,
+        spread: int | None,
+        limit: float | None,
+        drops: Mapping[int, int | None],
+    ) -> str:
+        if not codes:
+            return ""
+        parts: list[str] = []
+        for code in codes:
+            if code == "bms_protection":
+                parts.append(self._t("bms.code_protection", limit=float(limit or 0)))
+            elif code == "bms_limit":
+                parts.append(self._t("bms.code_limit", limit=float(limit or 0)))
+            elif code == "cell_imbalance":
+                parts.append(self._t("bms.code_imbalance", spread=int(spread or 0)))
+            elif code == "cell_low":
+                parts.append(self._t("bms.code_low", voltage=int(cell_v or 0)))
+            elif code == "cell_fast_drop":
+                if drops.get(15) is not None and drops[15] >= 40:
+                    minutes, drop = 15, int(drops[15])
+                elif drops.get(30) is not None and drops[30] >= 60:
+                    minutes, drop = 30, int(drops[30])
+                else:
+                    minutes, drop = 60, int(drops.get(60) or 0)
+                parts.append(
+                    self._t(
+                        "bms.code_fast_drop",
+                        drop=drop,
+                        minutes=minutes,
+                    )
+                )
+        return self._t("bms.text", parts=", ".join(parts))
+
+    def _attach_cell_warning(self, data: dict[str, Any]) -> None:
+        now = dt.datetime.now(dt.UTC)
+        self._record_cell_sample(data, now)
+        warning = self._evaluate_cell_warning(data, now)
+        data["bms_warning"] = warning
+        signature = (str(warning["level"]), tuple(warning["codes"]))
+        if signature == self._bms_warning_state:
+            return
+        previous = self._bms_warning_state
+        self._bms_warning_state = signature
+        if warning["level"] != "ok":
+            message = str(warning.get("text") or "BMS warning")
+            _LOGGER.warning("%s", message)
+            self._record("bms_warning", result="error", reason=message)
+        elif previous is not None:
+            message = self._t("bms.cleared")
+            _LOGGER.info("%s", message)
+            self._record("bms_warning", result="ok", reason=message)
+        if warning["level"] != "ok" or self._bms_notification_active:
+            try:
+                self.hass.async_create_task(
+                    self._async_sync_bms_warning(dict(warning))
+                )
+            except Exception:  # pragma: no cover - notification is best effort
+                _LOGGER.debug("Could not schedule BMS warning notification", exc_info=True)
+
+    async def _async_sync_bms_warning(self, warning: Mapping[str, Any]) -> None:
+        if not self.hass.services.has_service("persistent_notification", "create"):
+            return
+        if warning.get("level") == "ok":
+            if self._bms_notification_active:
+                try:
+                    await self.hass.services.async_call(
+                        "persistent_notification",
+                        "dismiss",
+                        {"notification_id": "goodwe_tou_bms_warning"},
+                        blocking=False,
+                    )
+                finally:
+                    self._bms_notification_active = False
+            return
+        cell_v = int(warning.get("min_cell_voltage_mv") or 0)
+        spread = int(warning.get("cell_spread_mv") or 0)
+        limit = float(warning.get("discharge_limit_a") or 0)
+        soc = self._float_state(self._configured_soc_entity(), 0.0)
+        bms = self._float_state(DEFAULT_SOC_ENTITY, 0.0)
+        message = self._t(
+            "bms.notification_message",
+            warning=warning.get("text") or "",
+            bms=bms,
+            soc=soc,
+            voltage=cell_v,
+            spread=spread,
+            limit=limit,
+        )
+        try:
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {
+                    "notification_id": "goodwe_tou_bms_warning",
+                    "title": self._t("bms.notification_title"),
+                    "message": message,
+                },
+                blocking=False,
+            )
+            self._bms_notification_active = True
+        except Exception:  # pragma: no cover - notification is best effort
+            _LOGGER.debug("Could not create BMS warning notification", exc_info=True)
+
     def _power_settings(
         self, overrides: Mapping[str, Any]
     ) -> tuple[float, float]:
@@ -5769,6 +5980,169 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         adj = self._soc_reserve_adjustment()
         return max(0.0, min(100.0, float(raw_soc) - adj))
 
+    def _cell_balance_plan(
+        self,
+        *,
+        slots: Sequence[Any],
+        now: dt.datetime,
+        soc_now: float,
+        capacity_kwh: float,
+        charge_kw: float,
+        rte: float,
+        target_soc: float,
+        base_plan: Plan,
+        warning_text: str,
+    ) -> Plan | None:
+        """Wait for moderate prices, then fully charge and balance the cells.
+
+        Weak-cell imbalance is best corrected by a long, uninterrupted top
+        charge rather than short economical bursts. Avoid the expensive peak,
+        pick the earliest moderate-price block long enough to reach 100% plus
+        two hours of BMS balancing, and hold the pack on reserve meanwhile.
+        """
+        future = [slot for slot in slots if slot.time >= now]
+        if not future or capacity_kwh <= 0:
+            return None
+        need_kwh = max(
+            0.0,
+            (target_soc - max(0.0, min(100.0, float(soc_now)))) / 100.0 * capacity_kwh,
+        )
+        # Real LFP charging tapers well before 100% and the BMS needs time at the
+        # top to equalise cells. Budget conservatively (65% of nominal power) and
+        # keep the full-power window active for at least four extra hours so the
+        # pack actually reaches 100% and gets a proper top-balance period.
+        usable_charge_kw = max(
+            0.5, float(charge_kw) * max(0.1, float(rte)) * 0.65
+        )
+        need_hours = need_kwh / usable_charge_kw
+        balance_hours = min(12.0, max(4.0, need_hours + 4.0))
+        slot_minutes = 15
+        wanted = max(8, min(48, int(math.ceil(balance_hours * 60.0 / slot_minutes))))
+
+        pool = [
+            slot
+            for slot in future
+            if slot.time < now + dt.timedelta(hours=24)
+        ]
+        if len(pool) < wanted:
+            pool = future[: max(wanted, len(pool))]
+            if len(pool) < wanted:
+                wanted = len(pool)
+        if wanted <= 0 or len(pool) < wanted:
+            return None
+
+        base_avg = sum(float(slot.price) for slot in pool) / len(pool)
+        best: tuple[int, list[Any], float] | None = None
+        best_avg = float("inf")
+        chosen: tuple[int, list[Any], float] | None = None
+        for start_idx in range(0, len(pool) - wanted + 1):
+            block = pool[start_idx : start_idx + wanted]
+            avg = sum(float(slot.price) for slot in block) / len(block)
+            if avg < best_avg:
+                best = (start_idx, block, avg)
+                best_avg = avg
+            if (
+                float(block[0].price) <= base_avg * 1.05
+                and avg <= base_avg
+            ):
+                chosen = (start_idx, block, avg)
+                break
+        if chosen is None:
+            chosen = best
+        if chosen is None:
+            return None
+        _, block, avg_price = chosen
+        start_dt = block[0].time
+        end_dt = block[-1].time + dt.timedelta(minutes=slot_minutes)
+        duration_hours = (end_dt - start_dt).total_seconds() / 3600.0
+
+        def split_windows(
+            begin: dt.datetime, finish: dt.datetime, power: int
+        ) -> list[TouWindow]:
+            result: list[TouWindow] = []
+            cursor = begin
+            while cursor < finish:
+                next_midnight = dt.datetime.combine(
+                    cursor.date() + dt.timedelta(days=1),
+                    dt.time(0, 0),
+                    tzinfo=cursor.tzinfo,
+                )
+                boundary = min(finish, next_midnight)
+                day_end = dt.datetime.combine(
+                    cursor.date(),
+                    dt.time(23, 59),
+                    tzinfo=cursor.tzinfo,
+                )
+                stop_dt = min(boundary, day_end)
+                if stop_dt <= cursor:
+                    cursor = boundary
+                    continue
+                result.append(
+                    TouWindow(
+                        start=cursor.time().replace(second=0, microsecond=0),
+                        stop=stop_dt.time().replace(second=0, microsecond=0),
+                        mode="charge",
+                        power=power,
+                        days=mask_to_days(day_bit(cursor.date())),
+                    )
+                )
+                cursor = boundary
+            return result
+
+        wait_text = self._t(
+            "plan.cell_balance_wait",
+            start=f"{start_dt:%H:%M}",
+            avg=base_avg,
+        )
+        charge_text = self._t(
+            "plan.cell_balance_charge",
+            start=f"{start_dt:%H:%M}",
+            stop=f"{end_dt:%H:%M}",
+            hours=duration_hours,
+            avg=avg_price,
+            soc=target_soc,
+        )
+        windows: list[TouWindow] = []
+        reasons: list[PlanReason] = []
+        if start_dt > now:
+            for window in split_windows(now, start_dt, 1):
+                windows.append(window)
+                reasons.append(PlanReason(len(windows), "standby", wait_text))
+        for window in split_windows(start_dt, end_dt, 100):
+            windows.append(window)
+            reasons.append(PlanReason(len(windows), "charge", charge_text))
+
+        schedule: list[dict[str, object]] = []
+        for slot in future:
+            if slot.time >= end_dt:
+                break
+            schedule.append(
+                {
+                    "time": slot.time.isoformat(),
+                    "mode": "charge",
+                    "power": 1 if slot.time < start_dt else 100,
+                }
+            )
+        notes = [
+            self._t(
+                "plan.cell_balance_note",
+                start=f"{start_dt:%H:%M}",
+                stop=f"{end_dt:%H:%M}",
+                hours=duration_hours,
+                avg=avg_price,
+            )
+        ]
+        if warning_text:
+            notes.insert(0, warning_text)
+        return Plan(
+            windows=windows,
+            reasons=reasons,
+            notes=notes,
+            lang=base_plan.lang,
+            export_min_spread=base_plan.export_min_spread,
+            slot_schedule=schedule,
+        )
+
     def _float_state(self, entity_id: str, default: float) -> float:
         state = self._state(entity_id)
         if state is None or state.state in ("unknown", "unavailable"):
@@ -5978,6 +6352,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception:
                 _LOGGER.debug("Aggressive planner failed; keeping A plan", exc_info=True)
                 full.notes.append(self._t("plan.aggressive_fallback"))
+        balance_applied = False
+        warning = self.data.get("bms_warning")
+        if not isinstance(warning, dict):
+            warning = self._evaluate_cell_warning(self.data, now)
+        warning_level = str(warning.get("level") or "ok")
+        if cell_reason or warning_level != "ok":
+            balance_plan = self._cell_balance_plan(
+                slots=slots,
+                now=now,
+                soc_now=soc_now,
+                capacity_kwh=capacity_kwh,
+                charge_kw=charge_kw,
+                rte=rte,
+                target_soc=target_soc,
+                base_plan=full,
+                warning_text=str(warning.get("text") or ""),
+            )
+            if balance_plan is not None:
+                full = balance_plan
+                balance_applied = True
         pairs = list(zip(full.windows, full.reasons, strict=False))
         today_bit = day_bit(now)
         tomorrow_bit = day_bit(tomorrow_start)
@@ -6068,7 +6462,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         # shortcut: when cell is below the safe margin, force a charge window so
         # the battery is not left empty overnight (economic skip must not override safety).
-        if (critical_cell or low_cell) and soc_now < target_soc:
+        if (critical_cell or low_cell) and soc_now < target_soc and not balance_applied:
             has_charge = any(w.enabled and w.mode == "charge" for w in plan.windows)
             if not has_charge:
                 now = dt.datetime.now().astimezone()

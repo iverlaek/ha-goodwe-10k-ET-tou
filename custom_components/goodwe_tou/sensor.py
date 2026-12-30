@@ -152,6 +152,7 @@ class TouCellVoltageSensor(GoodweTouEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        warning = self.coordinator.data.get("bms_warning") or {}
         return {
             "threshold": self.coordinator.min_cell_voltage_threshold,
             "max_cell_voltage": self.coordinator.data.get("max_cell_voltage"),
@@ -159,6 +160,18 @@ class TouCellVoltageSensor(GoodweTouEntity, SensorEntity):
             "spread_threshold": 200,
             "battery_charge_today_kwh": self.coordinator.data.get("battery_charge_today"),
             "battery_discharge_today_kwh": self.coordinator.data.get("battery_discharge_today"),
+            "bms_warning_level": warning.get("level", "ok"),
+            "bms_warnings": warning.get("codes", []),
+            "cell_low": bool(warning.get("cell_low")),
+            "cell_imbalance": bool(warning.get("cell_imbalance")),
+            "cell_fast_drop": bool(warning.get("cell_fast_drop")),
+            "bms_protection": bool(warning.get("bms_protection")),
+            "bms_limit_derated": bool(warning.get("bms_limit_derated")),
+            "bms_discharge_limit_a": warning.get("discharge_limit_a"),
+            "cell_drop_15m_mv": warning.get("drop_15m_mv"),
+            "cell_drop_30m_mv": warning.get("drop_30m_mv"),
+            "cell_drop_60m_mv": warning.get("drop_60m_mv"),
+            "warning_text": warning.get("text", ""),
         }
 
 

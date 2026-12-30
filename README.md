@@ -25,9 +25,11 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.24)
+## Current status (v4.4.25)
 
-- Release: `v4.4.24` (manifest/tag aligned).
+- Release: `v4.4.25` (manifest/tag aligned).
+- Added early BMS/cell warnings (`cel laag`, `CELL inbalans`, snelle celdaling, BMS-beveiliging/verlaagde ontlaadlimiet) with a visible planner badge, persistent notification and log entries (activity log + Home Assistant log). Fast cell sag is detected from recent lowest-cell voltage history.
+- When a cell warning/protection is active, the planner now waits for moderate prices (does not charge during the expensive peak), holds the battery on reserve, then charges continuously to 100% for a long block including extra BMS balancing time.
 - Made the watched SOC cell-health aware: the planner now honors the configured SOC entity again and derates its SOC when cell voltage/spread signals weak cells or when the BMS sets the discharge limit to 0 A (protection mode). It treats such a battery as nearly empty instead of trusting an optimistic BMS SOC, and no longer rewrites the configured minimum SOC.
 - Moved today's battery cell info (temperature and min/max cell voltage) next to the planner legend, so today's and tomorrow's graphs start at the same height.
 - Fixed the `goodwe_tou.set_min_soc` service handler to use the coordinator's `config_entry` (the old attribute caused a 500 error), allowing the auto-adjusted minimum SOC to be restored.

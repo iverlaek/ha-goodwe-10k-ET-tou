@@ -105,6 +105,39 @@ CATALOG: dict[str, dict[str, str]] = {
         "mode.discharge": "ontladen",
         "mode.hold": "vasthouden",
         "mode.standby": "standby",
+        # -- BMS / cell warning --------------------------------------------
+        "bms.warning_title": "BMS-waarschuwing",
+        "bms.text": "BMS-waarschuwing: {parts}",
+        "bms.code_protection": "BMS-beveiliging (ontlaadlimiet {limit:.0f} A)",
+        "bms.code_limit": "BMS verlaagt ontlaadlimiet ({limit:.0f} A)",
+        "bms.code_imbalance": "CELL inbalans (spreiding {spread} mV)",
+        "bms.code_low": "CEL laag ({voltage} mV)",
+        "bms.code_fast_drop": "snelle celdaling ({drop} mV/{minutes} min)",
+        "bms.notification_title": "BMS-waarschuwing batterij",
+        "bms.notification_message": (
+            "{warning}.\n\nBMS-SOC {bms:.0f}% · effectieve SOC {soc:.0f}% · "
+            "laagste cel {voltage} mV · spreiding {spread} mV · ontlaadlimiet "
+            "{limit:.0f} A.\n\nDe planner behandelt de batterij als bijna leeg. "
+            "Wacht met laden tot de prijzen matig zijn, laad daarna langdurig "
+            "naar 100% voor BMS-balancering en controleer de cellen als de "
+            "onbalans aanhoudt."
+        ),
+        "bms.cleared": "BMS-waarschuwing opgeheven; celspanning en -balans weer binnen de grenzen.",
+        "plan.cell_balance_wait": (
+            "Celbeveiliging: wacht met laden tot de prijzen matig zijn "
+            "(gemiddeld €{avg:.3f}/kWh); batterij blijft op de reserve en laadt "
+            "pas vanaf {start}."
+        ),
+        "plan.cell_balance_charge": (
+            "Celbeveiliging / BMS-balans: laad naar {soc:.0f}% van {start} tot "
+            "{stop} ({hours:.1f} uur, gemiddeld €{avg:.3f}/kWh), inclusief extra "
+            "balanceertijd voor het BMS."
+        ),
+        "plan.cell_balance_note": (
+            "Celbeveiliging: wacht op matige prijzen en laad daarna langdurig "
+            "vanaf {start} tot {stop} ({hours:.1f} uur, gem. €{avg:.3f}/kWh) "
+            "naar 100% met extra balanceertijd."
+        ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "Geen prijzen beschikbaar.",
         "plan.no_future_prices": "Geen toekomstige prijzen beschikbaar.",
@@ -477,6 +510,37 @@ CATALOG: dict[str, dict[str, str]] = {
         "mode.discharge": "discharging",
         "mode.hold": "holding",
         "mode.standby": "standby",
+        # -- BMS / cell warning --------------------------------------------
+        "bms.warning_title": "BMS warning",
+        "bms.text": "BMS warning: {parts}",
+        "bms.code_protection": "BMS protection (discharge limit {limit:.0f} A)",
+        "bms.code_limit": "BMS derated discharge limit ({limit:.0f} A)",
+        "bms.code_imbalance": "CELL imbalance (spread {spread} mV)",
+        "bms.code_low": "CELL low ({voltage} mV)",
+        "bms.code_fast_drop": "fast cell drop ({drop} mV/{minutes} min)",
+        "bms.notification_title": "Battery BMS warning",
+        "bms.notification_message": (
+            "{warning}.\n\nBMS SOC {bms:.0f}% · effective SOC {soc:.0f}% · "
+            "lowest cell {voltage} mV · spread {spread} mV · discharge limit "
+            "{limit:.0f} A.\n\nThe planner treats the battery as nearly empty. "
+            "Wait for moderate prices, then charge continuously to 100% for BMS "
+            "balancing and inspect the cells if the imbalance persists."
+        ),
+        "bms.cleared": "BMS warning cleared; cell voltage and balance are back within limits.",
+        "plan.cell_balance_wait": (
+            "Cell protection: wait for moderate prices (average €{avg:.3f}/kWh) "
+            "before charging; battery stays on reserve and starts charging at {start}."
+        ),
+        "plan.cell_balance_charge": (
+            "Cell protection / BMS balance: charge to {soc:.0f}% from {start} to "
+            "{stop} ({hours:.1f} h, average €{avg:.3f}/kWh), including extra BMS "
+            "balancing time."
+        ),
+        "plan.cell_balance_note": (
+            "Cell protection: wait for moderate prices, then charge continuously "
+            "from {start} to {stop} ({hours:.1f} h, avg €{avg:.3f}/kWh) to 100% "
+            "with extra balancing time."
+        ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "No prices available.",
         "plan.no_future_prices": "No future prices available.",
@@ -924,6 +988,37 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.morning_peak_charge': 'Laden von 00:00 bis 06:00 gibt den langsamen letzten 20% Zeit zum Abschluss; die Morgenspitze (05:00–11:00) bleibt für Eigenverbrauch. Weiterladen ist in Ordnung, weil diese Stunden noch günstig sind.',
         'plan.no_cheap_hours': 'Batterie {soc:.0f}%; derzeit keine günstigen Stunden zum Laden auf das Ziel {target:.0f}%.',
         'plan.no_future_prices': 'Keine zukünftigen Preise verfügbar.',
+        'bms.warning_title': 'BMS-Warnung',
+        'bms.text': 'BMS-Warnung: {parts}',
+        'bms.code_protection': 'BMS-Schutz (Entladelimit {limit:.0f} A)',
+        'bms.code_limit': 'BMS reduziert Entladelimit ({limit:.0f} A)',
+        'bms.code_imbalance': 'ZELLEN-Unbalance (Spread {spread} mV)',
+        'bms.code_low': 'ZELLE niedrig ({voltage} mV)',
+        'bms.code_fast_drop': 'schneller Zellspannungsabfall ({drop} mV/{minutes} min)',
+        'bms.notification_title': 'BMS-Warnung Batterie',
+        'bms.notification_message': (
+            '{warning}.\n\nBMS-SOC {bms:.0f}% · effektiver SOC {soc:.0f}% · '
+            'niedrigste Zelle {voltage} mV · Spread {spread} mV · Entladelimit '
+            '{limit:.0f} A.\n\nDer Planer behandelt die Batterie als fast leer. '
+            'Auf moderate Preise warten, dann durchgehend auf 100% für die '
+            'BMS-Balancierung laden und Zellen prüfen, wenn die Unbalance bleibt.'
+        ),
+        'bms.cleared': 'BMS-Warnung aufgehoben; Zellspannung und -balance wieder im Bereich.',
+        'plan.cell_balance_wait': (
+            'Zellschutz: mit dem Laden auf moderate Preise warten '
+            '(Durchschnitt €{avg:.3f}/kWh); Batterie bleibt auf Reserve und lädt '
+            'erst ab {start}.'
+        ),
+        'plan.cell_balance_charge': (
+            'Zellschutz / BMS-Balance: laden auf {soc:.0f}% von {start} bis '
+            '{stop} ({hours:.1f} Std., Durchschnitt €{avg:.3f}/kWh), inklusive '
+            'zusätzlicher BMS-Balancierungszeit.'
+        ),
+        'plan.cell_balance_note': (
+            'Zellschutz: auf moderate Preise warten, dann durchgehend von {start} '
+            'bis {stop} ({hours:.1f} Std., Ø €{avg:.3f}/kWh) auf 100% laden mit '
+            'zusätzlicher Balancierungszeit.'
+        ),
         'plan.no_prices': 'Keine Preise verfügbar.',
         'plan.no_windows': 'Keine Fenster nötig: Die Batterie ist auf Zielwert und es gibt nichts zu entladen.',
         'plan.no_windows_selfuse': 'Keine Fenster nötig: Die Batterie deckt den Hausverbrauch im Allgemeinmodus aus eigenem Speicher.',

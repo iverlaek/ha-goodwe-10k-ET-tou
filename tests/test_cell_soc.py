@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.goodwe_tou.const import CONF_SOC_ENTITY
 from custom_components.goodwe_tou.coordinator import GoodweTouCoordinator
+from custom_components.goodwe_tou.i18n import translate
+from custom_components.goodwe_tou.optimizer import Plan, PriceSlot
 
 
 def _coordinator(*, options=None, states=None, data=None):
@@ -26,6 +29,8 @@ def _coordinator(*, options=None, states=None, data=None):
     )
     state_map = dict(states or {})
     coord._float_state = lambda entity_id, default=None: state_map.get(entity_id, default)
+    coord._cell_history = []
+    coord._t = lambda key, **kwargs: translate("nl", key, **kwargs)
     return coord
 
 
@@ -112,3 +117,120 @@ async def test_low_cell_does_not_rewrite_configured_min_soc():
     # The old implementation raised min_soc to the optimistic BMS SOC; now
     # cell weakness only affects the watched SOC in the planner.
     assert not hasattr(coord, "hass")
+
+
+def test_warning_fires_when_cell_voltage_is_low():
+    coord = _coordinator(states={"sensor.battery_discharge_limit": 120.0})
+    now = dt.datetime.now(dt.UTC)
+
+    warning = coord._evaluate_cell_warning(
+        {"min_cell_voltage": 3175, "cell_spread": 30}, now
+    )
+
+    assert warning["level"] == "warning"
+    assert warning["cell_low"] is True
+    assert warning["cell_imbalance"] is False
+    assert "CEL laag" in warning["text"]
+
+
+def test_warning_fires_on_cell_imbalance():
+    coord = _coordinator(states={"sensor.battery_discharge_limit": 120.0})
+    now = dt.datetime.now(dt.UTC)
+
+    warning = coord._evaluate_cell_warning(
+        {"min_cell_voltage": 3300, "cell_spread": 100}, now
+    )
+
+    assert warning["level"] == "warning"
+    assert warning["cell_imbalance"] is True
+    assert "CELL inbalans" in warning["text"]
+
+
+def test_warning_fires_on_fast_cell_drop():
+    coord = _coordinator(states={"sensor.battery_discharge_limit": 120.0})
+    now = dt.datetime.now(dt.UTC)
+    coord._cell_history = [(now - dt.timedelta(minutes=20), 3175)]
+
+    warning = coord._evaluate_cell_warning(
+        {"min_cell_voltage": 3135, "cell_spread": 30}, now
+    )
+
+    assert warning["cell_fast_drop"] is True
+    assert warning["drop_15m_mv"] == 40
+    assert "snelle celdaling" in warning["text"]
+
+
+def test_bms_protection_is_critical_warning():
+    coord = _coordinator(states={"sensor.battery_discharge_limit": 0.0})
+    now = dt.datetime.now(dt.UTC)
+
+    warning = coord._evaluate_cell_warning(
+        {"min_cell_voltage": 3048, "cell_spread": 155}, now
+    )
+
+    assert warning["level"] == "critical"
+    assert warning["bms_protection"] is True
+    assert warning["cell_imbalance"] is True
+    assert warning["cell_low"] is True
+    assert "BMS-beveiliging" in warning["text"]
+
+
+def test_healthy_cells_have_no_warning():
+    coord = _coordinator(states={"sensor.battery_discharge_limit": 120.0})
+    now = dt.datetime.now(dt.UTC)
+
+    warning = coord._evaluate_cell_warning(
+        {"min_cell_voltage": 3350, "cell_spread": 20}, now
+    )
+
+    assert warning["level"] == "ok"
+    assert warning["codes"] == []
+    assert warning["text"] == ""
+
+
+def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
+    coord = _coordinator()
+    now = dt.datetime(2026, 12, 30, 19, 0, tzinfo=dt.UTC)
+    slots = []
+    for index in range(96):
+        moment = now + dt.timedelta(minutes=15 * index)
+        hours = index * 0.25
+        if hours < 4:
+            price = 0.35  # evening peak: must not charge here
+        elif hours < 12:
+            price = 0.20  # moderate block
+        else:
+            price = 0.30
+        slots.append(PriceSlot(time=moment, price=price))
+
+    plan = coord._cell_balance_plan(
+        slots=slots,
+        now=now,
+        soc_now=15.0,
+        capacity_kwh=30.0,
+        charge_kw=7.0,
+        rte=0.95,
+        target_soc=100.0,
+        base_plan=Plan(lang="nl"),
+        warning_text="BMS-waarschuwing: CEL laag (3175 mV)",
+    )
+
+    assert plan is not None
+    assert plan.windows[0].mode == "charge"
+    assert plan.windows[0].power == 1  # hold on reserve during the peak
+    assert plan.windows[0].start == dt.time(19, 0)
+    assert plan.windows[0].stop == dt.time(23, 0)
+    charge_windows = [w for w in plan.windows if w.power == 100]
+    assert charge_windows
+    # 25.5 kWh at conservative 65% charge power plus 4h balancing -> 10h block.
+    assert charge_windows[0].start == dt.time(23, 0)
+    assert charge_windows[0].stop == dt.time(23, 59)
+    assert any(w.start == dt.time(0, 0) and w.stop == dt.time(9, 0) for w in charge_windows)
+    assert any("BMS-waarschuwing" in note for note in plan.notes)
+    assert any("laden" in r.text.lower() or "laad" in r.text.lower() for r in plan.reasons)
+    assert plan.slot_schedule[0]["mode"] == "charge"
+    assert plan.slot_schedule[0]["power"] == 1
+    assert next(
+        entry for entry in plan.slot_schedule
+        if dt.datetime.fromisoformat(str(entry["time"])) >= now + dt.timedelta(hours=4)
+    )["power"] == 100
