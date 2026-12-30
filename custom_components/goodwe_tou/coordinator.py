@@ -5931,11 +5931,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         written and the reason is logged. Returns the applied :class:`Plan`, or
         ``None`` when nothing changed (or auto-replanning is paused).
 
-        A window that is running right now is never re-planned: the inverter only
-        switches a window on about a minute after its configured start, and
-        re-planning mid-window drops the slots that have already elapsed, which
-        slid the window a quarter hour later on every re-check. ``force=True``
-        overrides the pause *and* this guard (an explicit "replan now").
+        Every 15-minute re-check incorporates changed circumstances (prices,
+        SOC, forecasts, profiles) even while a window is currently active.
         """
         await self._async_adjust_danger_zone_from_voltage()
         if self._apply_cell_guard():
@@ -5969,9 +5966,6 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if now.hour == 23 and now.minute >= 59:
             return None
         has_schedule = bool(self._slot_schedule)
-        if not force and not has_schedule and self._active_window() is not None:
-            _LOGGER.debug("Auto-replan skipped: a Time-of-Use window is running")
-            return None
         current = self._current_windows()
         if current is None:
             return None
