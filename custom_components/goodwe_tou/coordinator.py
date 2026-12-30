@@ -246,6 +246,11 @@ from .forecast import (
     tomorrow_available,
     visible_slots,
 )
+from .gas_model import (
+    fit_heating_model,
+    forecast_m3 as gas_forecast_m3,
+    resolve_day_m3,
+)
 from .goodwe_udp import (
     GoodweError,
     GoodweProtocolError,
@@ -2997,58 +3002,34 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "samples": 0,
             }
         today = dt.datetime.now(dt.UTC).astimezone().date()
-        usage = self._gas_daily_usage(today - dt.timedelta(days=365), today)
+        # Yesterday is the newest complete day; including today's partial use
+        # would make the fitted model depend on the time of day.
+        usage = self._gas_daily_usage(
+            today - dt.timedelta(days=365),
+            today - dt.timedelta(days=1),
+        )
         profile = self._profile or {}
         day_temps = (
             profile.get("day_temps")
             if isinstance(profile.get("day_temps"), Mapping)
             else {}
         )
-        pairs: list[tuple[float, float]] = []
+        samples: list[tuple[dt.date, float, float]] = []
         for day_key, gas_m3 in usage.items():
             temp = day_temps.get(day_key)
             if temp is None:
                 continue
             try:
-                pairs.append((float(temp), max(0.0, float(gas_m3))))
+                day = dt.date.fromisoformat(str(day_key))
+                samples.append((day, float(temp), float(gas_m3)))
             except (TypeError, ValueError):
                 continue
-        if len(pairs) < 8:
-            return {
-                "available": False,
-                "base_temp_c": base_temp,
-                "base_m3": 0.0,
-                "slope_m3_per_degree": 0.0,
-                "samples": len(pairs),
-            }
-        xs = [max(0.0, base_temp - temp) for temp, _ in pairs]
-        ys = [gas for _, gas in pairs]
-        mean_x = sum(xs) / len(xs)
-        mean_y = sum(ys) / len(ys)
-        sxx = sum((x - mean_x) ** 2 for x in xs)
-        sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
-        slope = max(0.0, sxy / sxx) if sxx > 1e-9 else 0.0
-        intercept = mean_y - slope * mean_x
-        return {
-            "available": True,
-            "base_temp_c": base_temp,
-            "base_m3": round(intercept, 4),
-            "slope_m3_per_degree": round(slope, 4),
-            "samples": len(pairs),
-        }
+        return fit_heating_model(samples, today, base_temp_c=base_temp)
 
     def _gas_forecast_m3(
         self, temp_c: float | None, model: Mapping[str, Any]
     ) -> float:
-        if temp_c is None or not model:
-            return 0.0
-        base_temp = float(model.get("base_temp_c") or DEFAULT_HEATING_BASE_TEMP_C)
-        return max(
-            0.0,
-            float(model.get("base_m3") or 0.0)
-            + max(0.0, float(model.get("slope_m3_per_degree") or 0.0))
-            * max(0.0, base_temp - float(temp_c)),
-        )
+        return gas_forecast_m3(temp_c, dict(model) if model else None)
 
     def _gas_series_days(
         self,
@@ -3081,10 +3062,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             forecast_m3 = self._gas_forecast_m3(
                 None if temp is None else float(temp), model
             )
-            use_actual = actual is not None and (
-                day < today or (prefer_actual_today and day == today)
+            m3, estimated = resolve_day_m3(
+                actual,
+                forecast_m3,
+                is_today=day == today,
+                prefer_actual_today=prefer_actual_today,
             )
-            m3 = float(actual) if use_actual else forecast_m3
             days.append(
                 {
                     "day": key,
@@ -3094,7 +3077,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "actual_m3": None if actual is None else round(float(actual), 4),
                     "forecast_m3": round(forecast_m3, 4),
                     "temperature": None if temp is None else round(float(temp), 2),
-                    "estimated": not use_actual,
+                    "estimated": estimated,
                 }
             )
         return days

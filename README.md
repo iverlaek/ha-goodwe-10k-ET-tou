@@ -25,14 +25,14 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.5)
+## Current status (v4.4.6)
 
-- Release: `v4.4.5` (manifest/tag aligned).
+- Release: `v4.4.6` (manifest/tag aligned).
 - Fixed the diagnostics log card failing to build because its template lacked the HTML escape helper.
 - Planner log now explains the house-load budget with a table per day (date, kWh, profile source), including horizon length and average kWh/day.
 - Consumption profile can use a cumulative energy sensor (for example `sensor.total_load`) via hourly energy changes, ignores corrupted meter jumps, and power profiles clamp negative PV values before averaging so historical days are no longer underestimated. Profile refresh runs again after Home Assistant has finished starting.
 - Historical-day profile matching now covers the full rolling 7-day horizon using daily forecast temperatures (with last-known forecast extension), instead of falling back to the current temperature for future days.
-- Whole-house energy costs now include optional gas: m³ are converted to kWh with the energetic caloric value (default 9.8), gas costs are added to totals, and gas is drawn as a red line using the Home Assistant Energy gas color. Gas information is hidden when there is no gas consumption. Historical gas usage is used for passed days and a degree-day temperature model forecasts future gas use.
+- Whole-house energy costs now include optional gas: m³ are converted to kWh with the energetic caloric value (default 9.8), gas costs are added to totals, and gas is drawn as a red line using the Home Assistant Energy gas color. Gas information is hidden when there is no gas consumption. Historical gas usage is used for passed days and a recency-weighted degree-day model forecasts future gas use; today's planner total never drops below gas already measured, and the heating model no longer uses a negative base use.
 - Planner card render updates are coalesced and gated by state-change signatures, avoiding full chart rebuilds on every entity state update and making dashboard startup much faster.
 - UI translations reviewed across cards/settings: removed hardcoded English/Dutch labels, fixed Dutch/German language fallbacks, and loaded shared i18n catalogs globally.
 - Planner card shows a blue “Initializing…” status while the integration loads and startup recalculation is pending, using the same style as the Calculate status.
