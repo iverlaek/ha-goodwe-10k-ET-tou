@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.9";
+const CARD_VERSION = "4.4.10";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -776,18 +776,21 @@ const STYLES = `
   .plan { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; background: var(--secondary-background-color); }
   .plan.forecast-plan { border-style: dashed; }
   .planhead { margin: 0 0 4px; font-size: .86rem; font-weight: 600; color: var(--primary-text-color); }
-  .soc { display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 8px; }
-  .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+  .soc { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 22px; height: auto; margin-bottom: 8px; }
+  .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); flex: none; }
   .soc .btemp { display:flex; align-items:center; gap:2px; font-size:.72rem; color:var(--secondary-text-color); white-space:nowrap; }
   .soc .btemp .ticon { --mdc-icon-size: 18px; color: var(--primary-text-color, #fff); }
   .soc .btemp.cold .ticon { color: #42a5f5; }
   .soc .btemp.hot .ticon { color: #ef5350; }
   .soc .btemp .tvals { font-variant-numeric: tabular-nums; }
   .soc .label { font-size: .72rem; color: var(--secondary-text-color); white-space: nowrap; min-width: 90px; }
-  .soc .pct { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; white-space: nowrap; flex: 0 0 auto; }
+  .soc .pct { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; white-space: normal; line-height: 1.25; flex: 1 1 auto; }
   .soc .track { position: relative; flex: 0 0 45%; margin-left: auto; height: 16px; border-radius: 8px; overflow: hidden; background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); }
   .soc .tail { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); }
   .soc .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .soc.global-soc { flex: 0 1 430px; max-width: 100%; margin: 0; padding: 7px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--secondary-background-color); }
+  .soc.global-soc .pct { font-size: .76rem; font-weight: 600; min-width: 0; }
+  .soc.global-soc .track { flex: 0 0 120px; margin-left: auto; }
   @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
 
   .hint { font-size: .76rem; color: var(--secondary-text-color); margin-bottom: 8px; min-height: 1.1em; }
@@ -816,6 +819,8 @@ const STYLES = `
   @media (prefers-color-scheme: dark) { .prices .plot .pv-summary { color: #ffcc66; background: rgba(0,0,0,.42); } }
   .prices .plot .gas-summary { position: absolute; top: 22px; left: 6px; z-index: 4; pointer-events: none; font-size: .66rem; font-weight: 600; color: var(--energy-gas-color, #8E021B); background: rgba(255,255,255,.76); border-radius: 5px; padding: 1px 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   @media (prefers-color-scheme: dark) { .prices .plot .gas-summary { color: #ff8a80; background: rgba(0,0,0,.45); } }
+  .planner-top { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 8px 0 10px; }
+  .planner-top .graph-legend { flex: 1 1 360px; margin: 0; }
   .graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; margin: 8px 0 10px; padding: 7px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--secondary-background-color); font-size: .74rem; color: var(--secondary-text-color); }
   .graph-legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
   .graph-legend input { margin: 0; accent-color: var(--primary-color); }
@@ -1923,20 +1928,28 @@ class GoodweTouPlannerCard extends HTMLElement {
             <ha-icon id="replan_warn" class="replan-warn" icon="mdi:alert-circle" role="img" style="display:none"></ha-icon>
           </div>
         </div>
-        ${this._legendHtml()}
+        <div class="planner-top">
+          ${this._legendHtml()}
+          <div class="soc global-soc" id="soc-today">
+            <span class="btemp" id="btemp-today"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
+            <ha-icon icon="mdi:battery"></ha-icon>
+            <span class="protect" id="protect-today" style="display:none"></span>
+            <span class="pct"></span>
+            <div class="track"><div class="tail"></div><div class="mark"></div></div>
+          </div>
+        </div>
         <div class="plans">
           ${this._planKeys()
             .map((key) => {
               const forecastOnly = this._offsetForKey(key) > 1;
               return `
           <div class="plan ${key}${forecastOnly ? " forecast-plan" : ""}" id="panel-${key}">
-            <div class="soc" id="soc-${key}" title="${forecastOnly ? "estimated soc for the battery at midnight (start of this day)" : (key === "tomorrow" ? "expected soc for the battery at midnight (start of tomorrow)" : "")}">
+            ${key === "today" ? "" : `<div class="soc" id="soc-${key}" title="${forecastOnly ? "estimated soc for the battery at midnight (start of this day)" : "expected soc for the battery at midnight (start of tomorrow)"}">
               <span class="btemp" id="btemp-${key}"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
               <ha-icon icon="mdi:battery"></ha-icon>
               <span class="protect" id="protect-${key}" style="display:none"></span>
               <span class="pct"></span>
-              <div class="track"><div class="tail"></div><div class="mark"></div></div>
-            </div>
+            </div>`}
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
@@ -4099,10 +4112,14 @@ class GoodweTouPlannerCard extends HTMLElement {
         text += ` · ${usableKwh.toFixed(1)} ${this._t("usableAboveMin") || "kWh usable above"} ${minText} ${this._t("minSoc") || "min SOC"}`;
       }
     }
-    root.querySelector(".pct").textContent = text;
-    root.querySelector(".tail").style.width = soc === null ? "100%" : `${100 - soc}%`;
-    root.querySelector(".mark").style.left = soc === null ? "-2px" : `calc(${soc}% - 1px)`;
-    root.querySelector("ha-icon").setAttribute(
+    const pctEl = root.querySelector(".pct");
+    if (pctEl) pctEl.textContent = text;
+    const tailEl = root.querySelector(".tail");
+    if (tailEl) tailEl.style.width = soc === null ? "100%" : `${100 - soc}%`;
+    const markEl = root.querySelector(".mark");
+    if (markEl) markEl.style.left = soc === null ? "-2px" : `calc(${soc}% - 1px)`;
+    const iconEl = root.querySelector(":scope > ha-icon") || root.querySelector("ha-icon");
+    if (iconEl) iconEl.setAttribute(
       "icon",
       soc === null
         ? "mdi:battery-off-outline"
