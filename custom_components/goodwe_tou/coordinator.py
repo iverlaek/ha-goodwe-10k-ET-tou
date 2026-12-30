@@ -3107,6 +3107,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             usage[key] = usage.get(key, 0.0) + max(0.0, float(change)) * factor
         return usage
 
+    def _gas_present_this_year(self, today: dt.date | None = None) -> bool:
+        """Whether any gas was actually consumed in the current calendar year."""
+        today = today or dt.datetime.now(dt.UTC).astimezone().date()
+        usage = self._gas_daily_usage(dt.date(today.year, 1, 1), today)
+        return sum(max(0.0, float(v)) for v in usage.values()) > 0.005
+
     def _recent_day_temps(
         self, start_d: dt.date, end_d: dt.date
     ) -> dict[str, float]:
@@ -3395,7 +3401,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Daily gas totals with hot-water/heating split and diagnostics."""
         entity = self._gas_entity()
         water_entity = self._water_entity()
-        if not entity or end_d < start_d:
+        today = dt.datetime.now(dt.UTC).astimezone().date()
+        gas_present = self._gas_present_this_year(today) if entity else False
+        if not entity or end_d < start_d or not gas_present:
             return {
                 "days": [],
                 "split": {
@@ -3404,13 +3412,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "water_model": {"available": False},
                     "correlation": None,
                     "r2": None,
+                    "has_gas": False,
+                    "gas_present_this_year": False,
                     "comfort_temp_c": self._comfort_temp_c(),
                     "heating_temp_offset_c": self._heating_temp_offset_c(),
                     "heating_min_days": self._heating_min_days(),
                     "heating_month_keys": [],
                 },
             }
-        today = dt.datetime.now(dt.UTC).astimezone().date()
         actual_usage = self._gas_daily_usage(
             min(start_d, today), min(end_d, today)
         ) if start_d <= today else {}
@@ -3554,6 +3563,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "heating_temp_offset_c": self._heating_temp_offset_c(),
             "heating_min_days": self._heating_min_days(),
             "heating_month_keys": sorted(heating_keys),
+            "has_gas": True,
+            "gas_present_this_year": True,
         }
         return {"days": days, "split": split}
 
@@ -3621,6 +3632,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "water_m3": round(total_water, 3),
             "water_gas_correlation": split.get("correlation"),
             "water_gas_r2": split.get("r2"),
+            "gas_present_this_year": bool(split.get("gas_present_this_year")),
             "split": split,
             "days": days,
         }
@@ -3731,6 +3743,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "heating_cost": round(total_heating_m3 * gas_price, 2),
             "water_gas_correlation": gas_split.get("correlation"),
             "water_gas_r2": gas_split.get("r2"),
+            "gas_present_this_year": bool(gas_split.get("gas_present_this_year")),
             "split": gas_split,
         }
         return result

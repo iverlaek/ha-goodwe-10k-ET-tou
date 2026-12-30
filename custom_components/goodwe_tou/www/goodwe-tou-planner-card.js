@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.10";
+const CARD_VERSION = "4.4.11";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1676,7 +1676,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const hotwaterKwh = Math.max(0, Number(gasDay?.hotwater_kwh || 0));
     const heatingKwh = Math.max(0, Number(gasDay?.heating_kwh || 0));
     const waterM3 = Math.max(0, Number(gasDay?.water_m3 || 0));
-    const hasGas = !!gasDay && m3 > 0.005 && kwh > 0.01;
+    const hasGas = !!this._gasSeries?.hasGas && !!gasDay && m3 > 0.005 && kwh > 0.01;
     const idx = Math.floor((slot.t.getHours() * 60 + slot.t.getMinutes()) / 15);
     const slotKwh = hasGas ? (kwh / 96) : 0;
     const slotM3 = hasGas ? (m3 / 96) : 0;
@@ -1694,7 +1694,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderGasOverlay(plot, dayStart, visible) {
-    if (!this._seriesVisible("gas")) return;
+    if (!this._seriesVisible("gas") || !this._gasSeries?.hasGas) return;
     const gasDay = this._gasSeries?.days?.get(this._dateKey(dayStart));
     if (!gasDay) return;
     const kwh = Math.max(0, Number(gasDay.kwh || 0));
