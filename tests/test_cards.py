@@ -207,6 +207,8 @@ def test_today_soc_bar_and_battery_voltage_indicators() -> None:
 
 def test_predicted_prices_are_grey_and_official_days_are_colored() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "socAdjust" not in text
+    assert "Adjusted SOC (actual minus danger-zone delta)" not in text
     assert "predicted: true" in text
     assert "slot.predicted" in text
     assert "predictedDay" in text

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.18";
+const CARD_VERSION = "4.4.19";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -4381,7 +4381,6 @@ class GoodweTouPlannerCard extends HTMLElement {
     const dodState = this._state("number.goodwe_depth_of_discharge_on_grid");
     const dod = dodState ? Number(dodState.state) : NaN;
     const bmsReserve = (Number.isFinite(dod) && dod > 0 && dod <= 100) ? (100 - dod) : 20;
-    const socAdjust = Math.max(0, danger - bmsReserve);
 
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("width", "100%");
@@ -4417,17 +4416,6 @@ class GoodweTouPlannerCard extends HTMLElement {
       path.setAttribute("fill", "none");
       path.setAttribute("stroke", "#4fc3f7");
       path.setAttribute("stroke-width", "2");
-      path.setAttribute("vector-effect", "non-scaling-stroke");
-      svg.appendChild(path);
-    }
-    // Adjusted SOC (actual minus danger-zone delta), solid thinner
-    if (socAdjust > 0 && actualPts.length > 1) {
-      const adj = actualPts.map((p) => ({...p, soc: Math.max(0, p.soc - socAdjust)}));
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", makePath(adj));
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", "#90caf9");
-      path.setAttribute("stroke-width", "1.5");
       path.setAttribute("vector-effect", "non-scaling-stroke");
       svg.appendChild(path);
     }
