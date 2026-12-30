@@ -795,7 +795,7 @@ const STYLES = `
   .soc .track { position: relative; flex: 0 0 45%; margin-left: auto; height: 16px; border-radius: 8px; overflow: hidden; background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); }
   .soc .tail { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); }
   .soc .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
-  .soc.battery-status { margin-bottom: 6px; }
+  .soc.battery-status { flex: 0 1 auto; margin: 0; padding: 7px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--secondary-background-color); align-content: center; }
   .prices.has-socbar { grid-template-columns: 34px 1fr 34px 16px; }
   .prices.no-soc-axis { grid-template-columns: 34px 1fr; }
   .soc-side { position: relative; display: flex; align-items: center; justify-content: center; outline: none; cursor: pointer; }
@@ -1942,6 +1942,11 @@ class GoodweTouPlannerCard extends HTMLElement {
         </div>
         <div class="planner-top">
           ${this._legendHtml()}
+          <div class="soc battery-status" id="battery-status-today">
+            <span class="btemp" id="btemp-today"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
+            <span class="bvolt" id="bvolt-today"><ha-icon icon="mdi:flash-outline"></ha-icon><span class="vitem vmin"></span><span class="vitem vmax"></span></span>
+            <span class="protect" id="protect-today" style="display:none"></span>
+          </div>
         </div>
         <div class="plans">
           ${this._planKeys()
@@ -1949,11 +1954,6 @@ class GoodweTouPlannerCard extends HTMLElement {
               const forecastOnly = this._offsetForKey(key) > 1;
               return `
           <div class="plan ${key}${forecastOnly ? " forecast-plan" : ""}" id="panel-${key}">
-            ${key === "today" ? `<div class="soc battery-status" id="battery-status-today">
-              <span class="btemp" id="btemp-today"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
-              <span class="bvolt" id="bvolt-today"><ha-icon icon="mdi:flash-outline"></ha-icon><span class="vitem vmin"></span><span class="vitem vmax"></span></span>
-              <span class="protect" id="protect-today" style="display:none"></span>
-            </div>` : ""}
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>

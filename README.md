@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.21)
+## Current status (v4.4.22)
 
-- Release: `v4.4.21` (manifest/tag aligned).
+- Release: `v4.4.22` (manifest/tag aligned).
+- Moved today's battery cell info (temperature and min/max cell voltage) next to the planner legend, so today's and tomorrow's graphs start at the same height.
 - Fixed the `goodwe_tou.set_min_soc` service handler to use the coordinator's `config_entry` (the old attribute caused a 500 error), allowing the auto-adjusted minimum SOC to be restored.
 - Restored the predicted SOC line and SOC % axis on tomorrow's planner graph (today still has the actual+predicted line and battery status). Future d2–d6 panels remain free of battery info.
 - Fixed the early low-cell guard/auto danger-zone: the default LFP low-cell threshold is now 3000 mV (old stored 3150 mV is migrated), so a momentary 3.14 V dip while 8+ kWh remains above minimum SOC no longer changes min_soc or disables automatic recalculation.
