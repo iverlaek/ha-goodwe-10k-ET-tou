@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.2";
+const CARD_VERSION = "4.4.3";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1325,6 +1325,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     return "en";
   }
 
+  _tf(key, fallback) {
+    const value = this._t(key);
+    return !value || value === key ? fallback : value;
+  }
+
   _t(key, ...args) {
     const ext = (window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[this._lang] || window.GOODWE_TOU_I18N.en)) || {};
     const table = LANGS[this._lang] || LANGS.en;
@@ -1614,8 +1619,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     plot.appendChild(svg);
     const summary = document.createElement("div");
     summary.className = "gas-summary";
-    summary.textContent = `${this._t("gasLabel") || "Gas"} ${kwh.toFixed(1)} kWh (${m3.toFixed(2)} m³${gasDay.estimated ? " " + (this._t("estimatedShort") || "est.") : ""})`;
-    summary.title = `${this._t("gasLabel") || "Gas"}: ${kwh.toFixed(2)} kWh, ${m3.toFixed(2)} m³, €${Number(gasDay.cost || 0).toFixed(2)} (≈${gasKw.toFixed(2)} kW average)`;
+    summary.textContent = `${this._tf("gasLabel", "Gas")} ${kwh.toFixed(1)} kWh (${m3.toFixed(2)} m³${gasDay.estimated ? " " + (this._tf("estimatedShort", "est.")) : ""})`;
+    summary.title = `${this._tf("gasLabel", "Gas")}: ${kwh.toFixed(2)} kWh, ${m3.toFixed(2)} m³, €${Number(gasDay.cost || 0).toFixed(2)} (≈${gasKw.toFixed(2)} kW average)`;
     plot.appendChild(summary);
   }
 
@@ -3721,7 +3726,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const todayEl = root.querySelector("#daycost_val");
     const todayChip = root.querySelector("#daycost_chip");
     if (todayEl) todayEl.textContent = today.hasPrices
-      ? `${this._t('today') || 'Today'}: €${today.cost.toFixed(2)}${today.hasGas ? ` + ${this._t('gasLabel') || 'Gas'} €${todayGas.toFixed(2)}` : ''} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${monthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${totalWithFixed.toFixed(2)}${today.hasGas ? ` · ${today.gasKwh.toFixed(1)} kWh (${today.gasM3.toFixed(2)} m³)` : ''}`
+      ? `${this._t('today') || 'Today'}: €${today.cost.toFixed(2)}${today.hasGas ? ` + ${this._tf('gasLabel', 'Gas')} €${todayGas.toFixed(2)}` : ''} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${monthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${totalWithFixed.toFixed(2)}${today.hasGas ? ` · ${today.gasKwh.toFixed(1)} kWh (${today.gasM3.toFixed(2)} m³)` : ''}`
       : `${this._t('today') || 'Today'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
     if (todayChip) todayChip.title = this._t('todayCostTitle') || "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.";
 
@@ -3734,7 +3739,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const tomEl = root.querySelector("#tomorrow_cost_val");
     const tomChip = root.querySelector("#tomorrow_cost_chip");
     if (tomEl) tomEl.textContent = tomorrow.hasPrices
-      ? `${this._t('tomorrow') || 'Tomorrow'}: €${tomorrow.cost.toFixed(2)}${tomorrow.hasGas ? ` + ${this._t('gasLabel') || 'Gas'} €${tomGas.toFixed(2)}` : ''} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${tomMonthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${tomTotal.toFixed(2)}${tomorrow.hasGas ? ` · ${tomorrow.gasKwh.toFixed(1)} kWh (${tomorrow.gasM3.toFixed(2)} m³)` : ''}`
+      ? `${this._t('tomorrow') || 'Tomorrow'}: €${tomorrow.cost.toFixed(2)}${tomorrow.hasGas ? ` + ${this._tf('gasLabel', 'Gas')} €${tomGas.toFixed(2)}` : ''} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${tomMonthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${tomTotal.toFixed(2)}${tomorrow.hasGas ? ` · ${tomorrow.gasKwh.toFixed(1)} kWh (${tomorrow.gasM3.toFixed(2)} m³)` : ''}`
       : `${this._t('tomorrow') || 'Tomorrow'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
     if (tomChip) tomChip.title = this._t('tomorrowCostTitle') || "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.";
   }
@@ -4005,7 +4010,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const pr = this._pricing();
     const fixed = (Number(pr.networkMonthly) || 0) + (Number(pr.supplierMonthly) || 0);
     const fixedNote = fixed > 0 ? ` (excl. fixed €${fixed.toFixed(2)}/mo)` : "";
-    const gasPart = summary.hasGas ? ` + ${this._t('gasLabel') || 'Gas'} ${fmt(summary.gasCost)} (${summary.gasKwh.toFixed(1)} kWh / ${summary.gasM3.toFixed(2)} m³)` : "";
+    const gasPart = summary.hasGas ? ` + ${this._tf('gasLabel', 'Gas')} ${fmt(summary.gasCost)} (${summary.gasKwh.toFixed(1)} kWh / ${summary.gasM3.toFixed(2)} m³)` : "";
     const totalCost = Number(z) + (summary.hasGas ? Number(summary.gasCost || 0) : 0);
     const baseText = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${fmt(x)} + ${fmt(y)} (${this._t('expected') || 'Expected'}) = ${fmt(z)}${gasPart} → ${fmt(totalCost)}${fixedNote}`;
     el.innerHTML = escapeHtml(baseText);
@@ -4059,7 +4064,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (!summary.hasPrices) { el.textContent = ""; return; }
     const label = this._offsetForKey(this._plan) > 0 ? (this._t("predictedCost") || "Predicted cost") : (this._t("estimatedCost") || "Estimated cost");
     if (summary.hasGas) {
-      const gasLabel = this._t("gasLabel") || "Gas";
+      const gasLabel = this._tf("gasLabel", "Gas");
       const totalKwh = Number(summary.electricityKwh || 0) + Number(summary.gasKwh || 0);
       el.textContent = `${label}: €${summary.cost.toFixed(2)} + ${gasLabel} €${summary.gasCost.toFixed(2)} = €${(summary.cost + summary.gasCost).toFixed(2)} · ${Number(summary.electricityKwh || 0).toFixed(1)} kWh + ${summary.gasKwh.toFixed(1)} kWh (${summary.gasM3.toFixed(2)} m³) = ${totalKwh.toFixed(1)} kWh`;
     } else {
@@ -4557,7 +4562,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           `${this._t("pvExport")} ${pvInfo.exportKwh.toFixed(2)} kWh)`
         : "") +
       (gasInfo.hasGas
-        ? `\n${this._t("gasLabel") || "Gas"}  ${gasInfo.slotKwh.toFixed(2)} kWh (${gasInfo.slotM3.toFixed(3)} m³${gasInfo.estimated ? " " + (this._t("estimatedShort") || "est.") : ""}) · ${gasInfo.kwh.toFixed(1)} kWh (${gasInfo.m3.toFixed(2)} m³) ${this._t("perDay") || "/day"}`
+        ? `\n${this._tf("gasLabel", "Gas")}  ${gasInfo.slotKwh.toFixed(2)} kWh (${gasInfo.slotM3.toFixed(3)} m³${gasInfo.estimated ? " " + (this._tf("estimatedShort", "est.")) : ""}) · ${gasInfo.kwh.toFixed(1)} kWh (${gasInfo.m3.toFixed(2)} m³) ${this._tf("perDay", "/day")}`
         : "") +
       `\n${this._t("expectedCosts") || "Expected costs"}  €${cum.toFixed(2)}` +
       (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +
