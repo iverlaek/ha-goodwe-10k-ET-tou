@@ -2724,13 +2724,73 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             add(self._t("prereq.solcast"), solcast is not None, str(self._option(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY)), False, self._t("prereq.optional"))
         except Exception as err:
             add(self._t("prereq.error"), False, str(err), False, "")
+        # Every configured entity option is checked so the settings page can
+        # warn when a copied configuration references entities that do not
+        # exist on this Home Assistant instance.
+        missing_by_entity: dict[str, dict[str, Any]] = {}
+
+        def note_entity(
+            option_key: str,
+            default: str,
+            *,
+            required: bool = False,
+            purpose: str = "",
+        ) -> None:
+            entity_id = str(self._option(option_key, default) or "").strip()
+            if not entity_id or "." not in entity_id:
+                return
+            if self._state(entity_id) is not None:
+                return
+            entry = missing_by_entity.setdefault(
+                entity_id,
+                {
+                    "entity_id": entity_id,
+                    "options": [],
+                    "purposes": [],
+                    "required": False,
+                },
+            )
+            if option_key not in entry["options"]:
+                entry["options"].append(option_key)
+            if purpose and purpose not in entry["purposes"]:
+                entry["purposes"].append(purpose)
+            entry["required"] = bool(entry["required"] or required)
+
+        price_source = str(self._option(CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE) or "")
+        note_entity(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY, required=True, purpose="SOC")
+        note_entity(CONF_PV_ENTITY, DEFAULT_PV_ENTITY, required=True, purpose="PV forecast")
+        note_entity(CONF_PV_POWER_ENTITY, DEFAULT_PV_POWER_ENTITY, purpose="PV power")
+        note_entity(CONF_LOAD_ENTITY, DEFAULT_LOAD_ENTITY, purpose="house load")
+        note_entity(CONF_P1_POWER_ENTITY, DEFAULT_P1_POWER_ENTITY, required=True, purpose="P1 meter")
+        note_entity(
+            CONF_PRICE_ENTITY,
+            DEFAULT_PRICE_ENTITY,
+            required=price_source not in (PRICE_SOURCE_TIBBER, PRICE_SOURCE_JEROEN),
+            purpose="electricity price",
+        )
+        note_entity(CONF_EXPORT_PRICE_ENTITY, "", purpose="export price")
+        note_entity(CONF_WEATHER_ENTITY, DEFAULT_WEATHER_ENTITY, purpose="weather/temperature")
+        note_entity(CONF_PROFILE_LOAD_ENTITY, DEFAULT_PROFILE_LOAD_ENTITY, purpose="profile load")
+        note_entity(CONF_PROFILE_GRID_ENTITY, DEFAULT_PROFILE_GRID_ENTITY, purpose="profile grid")
+        note_entity(CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY, purpose="profile temperature")
+        note_entity(CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK, purpose="profile temperature fallback")
+        note_entity(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY, purpose="gas")
+        note_entity(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY, purpose="Solcast")
         try:
             import json as _json
             from pathlib import Path as _Path
             ver = str((_json.loads((_Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")) or {}).get("version") or "unknown")
         except Exception:
             ver = "unknown"
-        return {"checks": checks, "integration_version": ver, "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))}
+        return {
+            "checks": checks,
+            "integration_version": ver,
+            "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC)),
+            "missing_entities": sorted(
+                missing_by_entity.values(),
+                key=lambda item: (not item.get("required"), str(item.get("entity_id"))),
+            ),
+        }
 
     async def async_get_prerequisites(self) -> dict[str, Any]:
         return self.prerequisites()

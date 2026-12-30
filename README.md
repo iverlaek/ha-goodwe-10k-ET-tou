@@ -25,9 +25,9 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.3)
+## Current status (v4.4.4)
 
-- Release: `v4.4.3` (manifest/tag aligned).
+- Release: `v4.4.4` (manifest/tag aligned).
 - Fixed the diagnostics log card failing to build because its template lacked the HTML escape helper.
 - Planner log now explains the house-load budget with a table per day (date, kWh, profile source), including horizon length and average kWh/day.
 - Consumption profile can use a cumulative energy sensor (for example `sensor.total_load`) via hourly energy changes, ignores corrupted meter jumps, and power profiles clamp negative PV values before averaging so historical days are no longer underestimated. Profile refresh runs again after Home Assistant has finished starting.

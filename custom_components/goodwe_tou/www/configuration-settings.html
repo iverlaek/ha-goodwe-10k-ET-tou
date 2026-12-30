@@ -34,11 +34,19 @@
 </head>
 <body>
   <div class="wrap">
-  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v4.4.3)</span></h1>
+  <h1><span id="hTitle">GoodWe TOU – Settings</span> <span style="font-size:14px;color:var(--ha-muted)">(v4.4.4)</span></h1>
   <p class="muted" id="introTxt">Easily switch energy supplier or tax profile via YAML profiles in <code>/config/goodwe_tou_tariffs/</code>.</p>
   <div class="toplinks">
     <a href="/config/integrations/integration/goodwe_tou" id="lnkIntegration">Integration settings</a>
     <a href="/goodwe-tou/tou" id="lnkDashboard">TOU dashboard</a>
+  </div>
+
+  <div class="card" id="entityWarning" style="display:none;border-color:#e6a23c;background:rgba(255,152,0,.12);margin-top:16px">
+    <h2 id="entityWarningTitle">Missing configured entities</h2>
+    <p class="muted" id="entityWarningIntro">GoodWe TOU is configured with entities that do not exist on this Home Assistant instance.</p>
+    <ul id="entityWarningList" style="margin:8px 0 10px;padding-left:20px;line-height:1.55"></ul>
+    <p class="muted" id="entityWarningHint" style="margin:0">Update the integration options or create the missing helpers, then reload GoodWe TOU.</p>
+    <p style="margin:8px 0 0"><a href="/config/integrations/integration/goodwe_tou">Open integration settings</a></p>
   </div>
 
   <div class="card">
@@ -244,25 +252,56 @@ document.getElementById('saveSidebar').onclick = async () => {
 };
 
 
-document.getElementById('loadPrereq').onclick = async () => {
+function _entityWarnTexts() {
+  const l = String(navigator.language || 'nl').toLowerCase();
+  if (l.startsWith('de')) return {title:'Fehlende konfigurierte Entitäten', intro:'GoodWe TOU ist mit Entitäten konfiguriert, die in dieser Home-Assistant-Instanz nicht existieren:', hint:'Aktualisiere die Integrationsoptionen oder erstelle die fehlenden Helfer und lade GoodWe TOU neu.', required:'erforderlich', optional:'optional'};
+  if (l.startsWith('en')) return {title:'Missing configured entities', intro:'GoodWe TOU is configured with entities that do not exist on this Home Assistant instance:', hint:'Update the integration options or create the missing helpers, then reload GoodWe TOU.', required:'required', optional:'optional'};
+  return {title:'Ontbrekende geconfigureerde entiteiten', intro:'GoodWe TOU is geconfigureerd met entiteiten die niet bestaan op deze Home Assistant-instance:', hint:'Pas de integratie-opties aan of maak de ontbrekende helpers aan en herlaad GoodWe TOU.', required:'verplicht', optional:'optioneel'};
+}
+function _escHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+async function loadPrerequisites(auto = false) {
   const el = document.getElementById('prereq');
-  el.textContent = 'Controleren...';
+  if (!el) return;
+  if (!auto) el.textContent = 'Controleren...';
   try {
     const res = await callService('goodwe_tou','get_prerequisites',{});
-    const data = res?.service_response || res?.response || res;
+    const data = res?.service_response || res?.response || res || {};
     const checks = data.checks || [];
     const ver = data.integration_version || '';
     if (data.min_soc !== undefined && data.min_soc !== null) document.getElementById('minSoc').value = data.min_soc;
-    el.innerHTML = `<div class="muted" style="margin-bottom:8px">GoodWe TOU integration version: ${ver} (tested with this version) · min SOC reserve: ${data.min_soc ?? '?'}%</div>` +
+    el.innerHTML = `<div class="muted" style="margin-bottom:8px">GoodWe TOU integration version: ${_escHtml(ver)} (tested with this version) · min SOC reserve: ${data.min_soc ?? '?'}%</div>` +
       '<ul style="list-style:none;padding:0;margin:0">' + checks.map(c => {
         const icon = c.ok ? '✅' : (c.required ? '❌' : '⚠️');
-        const tested = c.tested ? ` <span class="muted">(${c.tested})</span>` : '';
-        return `<li style="padding:6px 0;border-bottom:1px solid #eee">${icon} <strong>${c.name}</strong> — <span class="muted">${c.detail||''}</span>${tested}${(!c.ok && c.required)?' <span style="color:#c62828">— install/configure required</span>':''}</li>`;
+        const tested = c.tested ? ` <span class="muted">(${_escHtml(c.tested)})</span>` : '';
+        return `<li style="padding:6px 0;border-bottom:1px solid #eee">${icon} <strong>${_escHtml(c.name)}</strong> — <span class="muted">${_escHtml(c.detail||'')}</span>${tested}${(!c.ok && c.required)?' <span style="color:#c62828">— install/configure required</span>':''}</li>`;
       }).join('') + '</ul>';
+    const missing = Array.isArray(data.missing_entities) ? data.missing_entities : [];
+    const box = document.getElementById('entityWarning');
+    const list = document.getElementById('entityWarningList');
+    if (box && list) {
+      const tx = _entityWarnTexts();
+      document.getElementById('entityWarningTitle').textContent = tx.title;
+      document.getElementById('entityWarningIntro').textContent = tx.intro;
+      document.getElementById('entityWarningHint').textContent = tx.hint;
+      if (missing.length) {
+        list.innerHTML = missing.map(item => {
+          const opts = Array.isArray(item.options) ? item.options.join(', ') : '';
+          const purposes = Array.isArray(item.purposes) ? item.purposes.join(', ') : '';
+          const badge = item.required ? tx.required : tx.optional;
+          return `<li><code>${_escHtml(item.entity_id)}</code> <span class="muted">(${_escHtml(purposes || opts)} · ${_escHtml(badge)}${opts ? ' · ' + _escHtml(opts) : ''})</span></li>`;
+        }).join('');
+        box.style.display = '';
+      } else {
+        list.innerHTML = '';
+        box.style.display = 'none';
+      }
+    }
   } catch(e) {
-    el.textContent = 'Fout: ' + e.message;
+    if (!auto) el.textContent = 'Fout: ' + e.message;
   }
-};
+}
+document.getElementById('loadPrereq').onclick = () => loadPrerequisites(false);
+void loadPrerequisites(true);
 
 </script>
 
