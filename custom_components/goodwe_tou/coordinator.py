@@ -6111,16 +6111,34 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for window in split_windows(start_dt, end_dt, 100):
             windows.append(window)
             reasons.append(PlanReason(len(windows), "charge", charge_text))
+        # Once the balancing charge finishes, keep the battery at 100% with a
+        # 1% trickle until the end of that day. Without this window the inverter
+        # falls back to general self-consumption and drains the freshly balanced
+        # pack during cheap/moderate hours before the next expensive period.
+        hold_until = dt.datetime.combine(
+            end_dt.date(), dt.time(23, 59), tzinfo=end_dt.tzinfo
+        )
+        hold_text = self._t("plan.cell_balance_hold")
+        if end_dt < hold_until:
+            for window in split_windows(end_dt, hold_until, 1):
+                windows.append(window)
+                reasons.append(PlanReason(len(windows), "standby", hold_text))
 
         schedule: list[dict[str, object]] = []
         for slot in future:
-            if slot.time >= end_dt:
+            if slot.time >= hold_until:
                 break
+            if slot.time < start_dt:
+                power = 1
+            elif slot.time < end_dt:
+                power = 100
+            else:
+                power = 1
             schedule.append(
                 {
                     "time": slot.time.isoformat(),
                     "mode": "charge",
-                    "power": 1 if slot.time < start_dt else 100,
+                    "power": power,
                 }
             )
         notes = [

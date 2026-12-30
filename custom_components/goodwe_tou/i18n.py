@@ -138,6 +138,10 @@ CATALOG: dict[str, dict[str, str]] = {
             "vanaf {start} tot {stop} ({hours:.1f} uur, gem. €{avg:.3f}/kWh) "
             "naar 100% met extra balanceertijd."
         ),
+        "plan.cell_balance_hold": (
+            "Celbeveiliging: batterij op 100% vasthouden met 1% laden tot het "
+            "einde van de dag, zodat hij niet onnodig ontlaadt."
+        ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "Geen prijzen beschikbaar.",
         "plan.no_future_prices": "Geen toekomstige prijzen beschikbaar.",
@@ -540,6 +544,10 @@ CATALOG: dict[str, dict[str, str]] = {
             "Cell protection: wait for moderate prices, then charge continuously "
             "from {start} to {stop} ({hours:.1f} h, avg €{avg:.3f}/kWh) to 100% "
             "with extra balancing time."
+        ),
+        "plan.cell_balance_hold": (
+            "Cell protection: hold the battery at 100% with 1% charge until the "
+            "end of the day so it does not self-consume."
         ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "No prices available.",
@@ -1018,6 +1026,10 @@ CATALOG: dict[str, dict[str, str]] = {
             'Zellschutz: auf moderate Preise warten, dann durchgehend von {start} '
             'bis {stop} ({hours:.1f} Std., Ø €{avg:.3f}/kWh) auf 100% laden mit '
             'zusätzlicher Balancierungszeit.'
+        ),
+        'plan.cell_balance_hold': (
+            'Zellschutz: Batterie mit 1% Ladung auf 100% halten bis Tagesende, '
+            'damit sie nicht unnötig selbst entlädt.'
         ),
         'plan.no_prices': 'Keine Preise verfügbar.',
         'plan.no_windows': 'Keine Fenster nötig: Die Batterie ist auf Zielwert und es gibt nichts zu entladen.',
