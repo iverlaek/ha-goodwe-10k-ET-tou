@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.15";
+const CARD_VERSION = "4.4.16";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -780,17 +780,26 @@ const STYLES = `
   .soc ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); flex: none; }
   .soc .btemp { display:flex; align-items:center; gap:2px; font-size:.72rem; color:var(--secondary-text-color); white-space:nowrap; }
   .soc .btemp .ticon { --mdc-icon-size: 18px; color: var(--primary-text-color, #fff); }
-  .soc .btemp.cold .ticon { color: #42a5f5; }
-  .soc .btemp.hot .ticon { color: #ef5350; }
+  .soc .btemp.cold, .soc .btemp.cold .ticon { color: #42a5f5; }
+  .soc .btemp.hot, .soc .btemp.hot .ticon { color: #ef5350; }
   .soc .btemp .tvals { font-variant-numeric: tabular-nums; }
+  .soc .bvolt { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--secondary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .soc .bvolt ha-icon { --mdc-icon-size: 17px; color: var(--secondary-text-color); }
+  .soc .bvolt .vitem.warn { color: #ef6c00; font-weight: 700; }
+  .soc .bvolt .vitem.danger { color: #d32f2f; font-weight: 800; }
   .soc .label { font-size: .72rem; color: var(--secondary-text-color); white-space: nowrap; min-width: 90px; }
   .soc .pct { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; white-space: normal; line-height: 1.25; flex: 1 1 auto; }
   .soc .track { position: relative; flex: 0 0 45%; margin-left: auto; height: 16px; border-radius: 8px; overflow: hidden; background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); }
   .soc .tail { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); }
   .soc .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
-  .soc.global-soc { flex: 0 1 430px; max-width: 100%; margin: 0; padding: 7px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--secondary-background-color); }
-  .soc.global-soc .pct { font-size: .76rem; font-weight: 600; min-width: 0; }
-  .soc.global-soc .track { flex: 0 0 120px; margin-left: auto; }
+  .soc.battery-status { margin-bottom: 6px; }
+  .prices.has-socbar { grid-template-columns: 34px 1fr 34px 16px; }
+  .soc-side { position: relative; display: flex; align-items: center; justify-content: center; outline: none; cursor: pointer; }
+  .soc-side .vbar { position: relative; width: 10px; height: 100%; max-height: 230px; border-radius: 5px; overflow: hidden; background: linear-gradient(0deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .soc-side .vtail { position: absolute; left: 0; right: 0; top: 0; background: rgba(0, 0, 0, .55); }
+  .soc-side .vmark { position: absolute; left: 0; right: 0; height: 2px; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); }
+  .soc-side .soc-popup { display: none; position: absolute; right: calc(100% + 9px); top: 50%; transform: translateY(-50%); width: 245px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 4px 16px rgba(0,0,0,.3); font-size: .72rem; line-height: 1.4; white-space: normal; z-index: 25; pointer-events: none; }
+  .soc-side:hover .soc-popup, .soc-side:focus .soc-popup, .soc-side.show .soc-popup { display: block; }
   @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
 
   .hint { font-size: .76rem; color: var(--secondary-text-color); margin-bottom: 8px; min-height: 1.1em; }
@@ -1929,13 +1938,6 @@ class GoodweTouPlannerCard extends HTMLElement {
         </div>
         <div class="planner-top">
           ${this._legendHtml()}
-          <div class="soc global-soc" id="soc-today">
-            <span class="btemp" id="btemp-today"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
-            <ha-icon icon="mdi:battery"></ha-icon>
-            <span class="protect" id="protect-today" style="display:none"></span>
-            <span class="pct"></span>
-            <div class="track"><div class="tail"></div><div class="mark"></div></div>
-          </div>
         </div>
         <div class="plans">
           ${this._planKeys()
@@ -1943,8 +1945,13 @@ class GoodweTouPlannerCard extends HTMLElement {
               const forecastOnly = this._offsetForKey(key) > 1;
               return `
           <div class="plan ${key}${forecastOnly ? " forecast-plan" : ""}" id="panel-${key}">
-            ${key === "today" ? "" : `<div class="soc" id="soc-${key}" title="${forecastOnly ? "estimated soc for the battery at midnight (start of this day)" : "expected soc for the battery at midnight (start of tomorrow)"}">
+            ${key === "today" ? `<div class="soc battery-status" id="battery-status-today">
+              <span class="btemp" id="btemp-today"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
+              <span class="bvolt" id="bvolt-today"><ha-icon icon="mdi:flash-outline"></ha-icon><span class="vitem vmin"></span><span class="vitem vmax"></span></span>
+              <span class="protect" id="protect-today" style="display:none"></span>
+            </div>` : `<div class="soc" id="soc-${key}" title="${forecastOnly ? "estimated soc for the battery at midnight (start of this day)" : "expected soc for the battery at midnight (start of tomorrow)"}">
               <span class="btemp" id="btemp-${key}"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
+              <span class="bvolt" id="bvolt-${key}"><ha-icon icon="mdi:flash-outline"></ha-icon><span class="vitem vmin"></span><span class="vitem vmax"></span></span>
               <ha-icon icon="mdi:battery"></ha-icon>
               <span class="protect" id="protect-${key}" style="display:none"></span>
               <span class="pct"></span>
@@ -1952,10 +1959,11 @@ class GoodweTouPlannerCard extends HTMLElement {
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
-            <div class="prices" id="prices-${key}">
+            <div class="prices${key === "today" ? " has-socbar" : ""}" id="prices-${key}">
               <div class="yaxis" id="yaxis-${key}"></div>
               <div class="plot" id="priceplot-${key}"></div>
               <div class="yaxis right" id="yaxis-soc-${key}"></div>
+              ${key === "today" ? `<div class="soc-side" id="soc-bar-today" tabindex="0" role="button" aria-label="SOC"><div class="vbar"><div class="vtail"></div><div class="vmark"></div></div><div class="soc-popup"></div></div>` : ""}
               <div class="tooltip" id="ptip-${key}"></div>
             </div>
             ${forecastOnly ? "" : `<div class="band" id="band-${key}"></div>
@@ -2104,7 +2112,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const forecastOnly = this._offsetForKey(key) > 1;
       plan.panelEl = root.querySelector(`#panel-${key}`);
       plan.headEl = root.querySelector(`#head-${key}`);
-      plan.socEl = root.querySelector(`#soc-${key}`);
+      plan.socEl = root.querySelector(`#soc-bar-${key}`) || root.querySelector(`#soc-${key}`);
       plan.hintEl = root.querySelector(`#hint-${key}`);
       plan.rulerEl = root.querySelector(`#ruler-${key}`);
       plan.pricesEl = root.querySelector(`#prices-${key}`);
@@ -2151,6 +2159,23 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._setSeriesVisible(cb.dataset.series, cb.checked)
       );
     });
+    const socBar = root.querySelector("#soc-bar-today");
+    if (socBar) {
+      const toggleSocPopup = (event) => {
+        event?.stopPropagation?.();
+        socBar.classList.toggle("show");
+      };
+      socBar.addEventListener("click", toggleSocPopup);
+      socBar.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggleSocPopup(event);
+        }
+      });
+      root.addEventListener("click", (event) => {
+        if (!event.composedPath().includes(socBar)) socBar.classList.remove("show");
+      });
+    }
 
     root.querySelector("#see_invoice")?.addEventListener("click", () => this._openInvoice());
     root.querySelector("#see_history")?.addEventListener("click", () => this._openHistory());
@@ -4053,25 +4078,56 @@ class GoodweTouPlannerCard extends HTMLElement {
     const maxT = num("sensor.battery_max_cell_temperature");
     const minV = num("sensor.battery_min_cell_voltage");
     const maxV = num("sensor.battery_max_cell_voltage");
+    const lowSensor = this._state("sensor.goodwe_time_of_use_laagste_celspanning");
+    const thresholdMv = Number(lowSensor && lowSensor.attributes && lowSensor.attributes.threshold);
+    const lowDangerV = (Number.isFinite(thresholdMv) && thresholdMv > 0) ? thresholdMv / 1000 : 3.15;
+    const lowWarnV = lowDangerV + 0.05;
+    const highWarnV = 3.55;   // LFP near-full warning
+    const highDangerV = 3.65; // LFP max charge voltage
+    const chemState = this._state("select.goodwe_time_of_use_battery_chemistry");
+    const chem = String((chemState && chemState.state) || "");
+    const isLfp = !chem || /lfp|lithium-ijzer|lithium iron|eisenphosphat/i.test(chem);
+    const tempCold = minT != null && minT < 10;
+    const tempHot = maxT != null && maxT >= 45;
+    const vminState = minV == null ? "" : (isLfp && minV <= lowDangerV ? "danger" : (isLfp && minV <= lowWarnV ? "warn" : ""));
+    const vmaxState = maxV == null ? "" : (isLfp && maxV >= highDangerV ? "danger" : (isLfp && maxV >= highWarnV ? "warn" : ""));
     for (const key of this._planKeys()) {
       const el = this.shadowRoot && this.shadowRoot.querySelector(`#btemp-${key}`);
-      if (!el) continue;
-      const vals = el.querySelector(".tvals");
-      const icon = el.querySelector(".ticon");
-      el.classList.toggle("hot", maxT != null && maxT >= 35);
-      el.classList.toggle("cold", !(maxT != null && maxT >= 35) && minT != null && minT <= 13);
-      if (vals) {
-        const tText = (minT == null && maxT == null) ? "—" : `${minT == null ? "—" : minT.toFixed(1)}°/${maxT == null ? "—" : maxT.toFixed(1)}°C`;
-        vals.textContent = tText;
+      if (el) {
+        const vals = el.querySelector(".tvals");
+        const icon = el.querySelector(".ticon");
+        el.classList.toggle("hot", tempHot);
+        el.classList.toggle("cold", !tempHot && tempCold);
+        if (vals) {
+          const tText = (minT == null && maxT == null) ? "—" : `${minT == null ? "—" : minT.toFixed(1)}°/${maxT == null ? "—" : maxT.toFixed(1)}°C`;
+          vals.textContent = tText;
+        }
+        el.title = [
+          `Min cell temp: ${minT == null ? "—" : minT.toFixed(1) + "°C"}`,
+          `Max cell temp: ${maxT == null ? "—" : maxT.toFixed(1) + "°C"}`,
+          `LFP cold warning: < 10°C · hot warning: ≥ 45°C`,
+        ].join("\n");
+        if (icon) icon.setAttribute("icon", "mdi:thermometer");
       }
-      const tip = [
-        `Min cell temp: ${minT == null ? "—" : minT.toFixed(1) + "°C"}`,
-        `Max cell temp: ${maxT == null ? "—" : maxT.toFixed(1) + "°C"}`,
-        `Min cell voltage: ${minV == null ? "—" : minV.toFixed(3) + "V"}`,
-        `Max cell voltage: ${maxV == null ? "—" : maxV.toFixed(3) + "V"}`,
-      ].join("\n");
-      el.title = tip;
-      if (icon) icon.setAttribute("icon", "mdi:thermometer");
+      const vEl = this.shadowRoot && this.shadowRoot.querySelector(`#bvolt-${key}`);
+      if (vEl) {
+        const vminEl = vEl.querySelector(".vmin");
+        const vmaxEl = vEl.querySelector(".vmax");
+        if (vminEl) {
+          vminEl.textContent = minV == null ? "min —" : `min ${minV.toFixed(3)} V`;
+          vminEl.className = `vitem vmin${vminState ? " " + vminState : ""}`;
+        }
+        if (vmaxEl) {
+          vmaxEl.textContent = maxV == null ? "max —" : `max ${maxV.toFixed(3)} V`;
+          vmaxEl.className = `vitem vmax${vmaxState ? " " + vmaxState : ""}`;
+        }
+        vEl.title = [
+          `Min cell voltage: ${minV == null ? "—" : minV.toFixed(3) + " V"}`,
+          `Max cell voltage: ${maxV == null ? "—" : maxV.toFixed(3) + " V"}`,
+          `LFP low danger: ≤ ${lowDangerV.toFixed(3)} V (warn ≤ ${lowWarnV.toFixed(3)} V)`,
+          `LFP high warn: ≥ ${highWarnV.toFixed(2)} V · danger: ≥ ${highDangerV.toFixed(2)} V`,
+        ].join("\n");
+      }
     }
   }
 
@@ -4096,7 +4152,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       : null;
     const pctText = soc === null ? "—" : `${Math.round(soc)}%`;
     const minText = `${Math.round(minSoc)}%`;
-    const socKey = String(root.id || "").replace(/^soc-/, "");
+    const rootId = String(root.id || "");
+    const isVerticalBar = rootId.startsWith("soc-bar-");
+    const socKey = rootId.replace(/^soc-(?:bar-)?/, "");
     const isEstimated = this._offsetForKey(socKey) > 0;
     let text;
     if (isEstimated) {
@@ -4114,6 +4172,17 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (usableKwh !== null) {
         text += ` · ${usableKwh.toFixed(1)} ${this._t("usableAboveMin") || "kWh usable above"} ${minText} ${this._t("minSoc") || "min SOC"}`;
       }
+    }
+    if (isVerticalBar) {
+      const popup = root.querySelector(".soc-popup");
+      if (popup) popup.textContent = text;
+      const tailEl = root.querySelector(".vtail");
+      if (tailEl) tailEl.style.height = soc === null ? "100%" : `${100 - soc}%`;
+      const markEl = root.querySelector(".vmark");
+      if (markEl) markEl.style.bottom = soc === null ? "0%" : `${soc}%`;
+      root.title = text;
+      root.setAttribute("aria-label", text);
+      return;
     }
     const pctEl = root.querySelector(".pct");
     if (pctEl) pctEl.textContent = text;

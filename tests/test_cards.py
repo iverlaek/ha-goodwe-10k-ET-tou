@@ -185,6 +185,21 @@ def test_language_examples_and_titles() -> None:
     assert "this._langOverride" in savings
 
 
+def test_today_soc_bar_and_battery_voltage_indicators() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'id="soc-bar-today"' in text
+    assert "prices.has-socbar" in text
+    assert 'class="soc-popup"' in text
+    assert 'id="bvolt-today"' in text
+    assert "battery_min_cell_voltage" in text
+    assert "battery_max_cell_voltage" in text
+    assert 'id="bvolt-${key}"' in text
+    assert "lowDangerV" in text and "highDangerV" in text
+    assert "tempCold" in text and "tempHot" in text
+    assert "minT < 10" in text
+    assert "maxT >= 45" in text
+
+
 def test_predicted_prices_are_grey_and_official_days_are_colored() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     assert "predicted: true" in text

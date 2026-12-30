@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.15)
+## Current status (v4.4.16)
 
-- Release: `v4.4.15` (manifest/tag aligned).
+- Release: `v4.4.16` (manifest/tag aligned).
+- Planner card: the current battery SOC bar moved to the right edge of today's graph (between the SOC percentage axis and card edge) as a vertical bar; its detailed “SOC now … min SOC” text is shown as a hover/focus/click popup. Today's battery status keeps temperature and adds coloured min/max cell-voltage indicators; future panels also show the voltage indicators. LFP warning colours: low voltage warn/danger near the configured threshold (3.15 V), high warn/danger at 3.55/3.65 V; temperature cold warning below 10°C and hot warning at ≥45°C.
 - Planner price graphs distinguish official day-ahead prices from predicted prices: days with published prices (today, and tomorrow once Tibber/ENTSO-e has published them) keep the blue/red price colours; days using predicted prices or the copied-today fallback are drawn grey with a subtle grey plot background.
 - The planner's “Add scheme” popup now opens as a fixed popup at the clicked graph/timeline position with viewport clamping, instead of being centered over the full multi-day planner card. Clicking outside closes it.
 - Added `custom:goodwe-tou-config-link-card`: a compact, automatically translated NL/EN/DE link card to Home Assistant's native GoodWe TOU integration settings. Use it instead of duplicating system/battery settings and help text in dashboard YAML.
