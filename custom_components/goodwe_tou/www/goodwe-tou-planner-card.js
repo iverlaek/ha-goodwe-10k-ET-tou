@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.13";
+const CARD_VERSION = "4.4.14";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -950,6 +950,9 @@ const STYLES = `
   .reason-modal { display: none; position: absolute; inset: 0; z-index: 10; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
   .reason-modal.show { display: flex; }
   .reason-modal-box { width: min(420px, 92%); padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+  #addSchemeModal { position: fixed; inset: 0; z-index: 10000; background: transparent; align-items: flex-start; justify-content: flex-start; }
+  #addSchemeModal.show { display: block; }
+  #addSchemeModal .reason-modal-box { position: fixed; width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; padding: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.38); }
   .reason-modal-box label { display: block; margin-bottom: 8px; font-size: .86rem; }
   .reason-modal-box textarea { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: .9rem; resize: vertical; }
   .reason-modal-box select.templist { width: 100%; box-sizing: border-box; padding: 4px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: .9rem; }
@@ -2197,6 +2200,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#reasonSave").addEventListener("click", () =>
       this._saveReasonModal()
     );
+    root.querySelector("#addSchemeModal").addEventListener("click", (e) => {
+      if (e.target?.id === "addSchemeModal") this._closeAddSchemeModal();
+    });
     root.querySelector("#addSchemeCancel").addEventListener("click", () =>
       this._closeAddSchemeModal()
     );
@@ -4514,7 +4520,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const minutes = Math.round((ratio * DAY_MINUTES) / this._slot) * this._slot;
     const startMin = clamp(minutes, 0, DAY_MINUTES - this._slot);
     if (this._plan === "today" && startMin + this._slot <= this._nowMinutes()) { this._showError("Historic data cannot be modified"); return; }
-    this._openAddSchemeModal(this._plan, startMin);
+    this._openAddSchemeModal(this._plan, startMin, event);
   }
 
   _clearPriceHover() {
@@ -4818,7 +4824,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           e.preventDefault();
           const idx = Number(slot.dataset.idx);
           if (planKey === "today" && idx * 15 + 15 <= this._nowMinutes()) { this._showError("Historic data cannot be modified"); return; }
-          this._openAddSchemeModal(planKey, idx * 15);
+          this._openAddSchemeModal(planKey, idx * 15, e);
         });
       });
     }
@@ -6168,12 +6174,33 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
   }
 
-  _openAddSchemeModal(planKey, startMin) {
+  _openAddSchemeModal(planKey, startMin, pointerEvent = null) {
     if (!this._addSchemeModalEl) return;
     this._addSchemePending = { planKey, startMin };
     if (this._addSchemeTimeEl) this._addSchemeTimeEl.textContent = fmtHM(timeOf(startMin));
     if (this._addSchemeDurEl) this._addSchemeDurEl.value = "60";
     this._addSchemeModalEl.classList.add("show");
+    const box = this._addSchemeModalEl.querySelector(".reason-modal-box");
+    if (!box) return;
+    const margin = 8;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 768;
+    const hasPointer = pointerEvent &&
+      Number.isFinite(Number(pointerEvent.clientX)) &&
+      Number.isFinite(Number(pointerEvent.clientY)) &&
+      (pointerEvent.clientX !== 0 || pointerEvent.clientY !== 0);
+    const px = hasPointer ? Number(pointerEvent.clientX) : vw / 2;
+    const py = hasPointer ? Number(pointerEvent.clientY) : vh / 2;
+    const width = box.offsetWidth || 340;
+    const height = box.offsetHeight || 220;
+    let left = hasPointer ? px + 12 : px - width / 2;
+    let top = hasPointer ? py + 12 : py - height / 2;
+    if (left + width > vw - margin) left = px - width - 12;
+    if (top + height > vh - margin) top = py - height - 12;
+    left = Math.max(margin, Math.min(left, Math.max(margin, vw - width - margin)));
+    top = Math.max(margin, Math.min(top, Math.max(margin, vh - height - margin)));
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
   }
 
   _closeAddSchemeModal() {

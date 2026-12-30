@@ -185,6 +185,15 @@ def test_language_examples_and_titles() -> None:
     assert "this._langOverride" in savings
 
 
+def test_add_scheme_popup_positions_at_cursor() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "#addSchemeModal { position: fixed" in text
+    assert "pointerEvent.clientX" in text
+    assert "pointerEvent.clientY" in text
+    assert "this._openAddSchemeModal(this._plan, startMin, event)" in text
+    assert "this._openAddSchemeModal(planKey, idx * 15, e)" in text
+
+
 def test_gas_split_is_rendered_on_three_cards() -> None:
     planner = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     energy = (_WWW / "goodwe-tou-energy-cost-card.js").read_text(encoding="utf-8")
