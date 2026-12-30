@@ -185,6 +185,15 @@ def test_language_examples_and_titles() -> None:
     assert "this._langOverride" in savings
 
 
+def test_predicted_prices_are_grey_and_official_days_are_colored() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "predicted: true" in text
+    assert "slot.predicted" in text
+    assert "predictedDay" in text
+    assert "var(--disabled-color, #9e9e9e)" in text
+    assert "predicted-prices" in text
+
+
 def test_add_scheme_popup_positions_at_cursor() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     assert "#addSchemeModal { position: fixed" in text

@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.14)
+## Current status (v4.4.15)
 
-- Release: `v4.4.14` (manifest/tag aligned).
+- Release: `v4.4.15` (manifest/tag aligned).
+- Planner price graphs distinguish official day-ahead prices from predicted prices: days with published prices (today, and tomorrow once Tibber/ENTSO-e has published them) keep the blue/red price colours; days using predicted prices or the copied-today fallback are drawn grey with a subtle grey plot background.
 - The planner's “Add scheme” popup now opens as a fixed popup at the clicked graph/timeline position with viewport clamping, instead of being centered over the full multi-day planner card. Clicking outside closes it.
 - Added `custom:goodwe-tou-config-link-card`: a compact, automatically translated NL/EN/DE link card to Home Assistant's native GoodWe TOU integration settings. Use it instead of duplicating system/battery settings and help text in dashboard YAML.
 - Card titles and language overrides reviewed across NL/EN/DE. Removed the forced English `(day ahead)` suffix, added German support to the overview card title, fixed the savings-card language override and German number format, added `language`/`title` support to the energy-cost and SOC cards, and made the energy-cost card keep its title while showing the price source/date as a subtitle. Example dashboards and visual card previews are in [`examples/`](examples/README.md).

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.14";
+const CARD_VERSION = "4.4.15";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -805,6 +805,7 @@ const STYLES = `
   .prices .ylab { position: absolute; right: 2px; transform: translateY(50%); font-size: .74rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .prices .yaxis.right .ylab { right: auto; left: 2px; color: #4fc3f7; }
   .prices .plot { position: relative; border-radius: 6px; background: var(--card-background-color, var(--secondary-background-color)); overflow: hidden; }
+  .prices .plot.predicted-prices { background: color-mix(in srgb, var(--secondary-background-color) 80%, #9e9e9e 20%); }
   .prices .grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--divider-color); opacity: .45; }
   .prices .grid.zero { opacity: .9; background: var(--secondary-text-color); }
   .pbar { position: absolute; bottom: 0; border-radius: 2px 2px 0 0; opacity: .85; }
@@ -2754,7 +2755,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             const price = Number(value);
             if (!Number.isFinite(price)) return;
             const moment = new Date(startMs + index * stepMs);
-            r.push({ time: moment.toISOString(), price });
+            r.push({ time: moment.toISOString(), price, predicted: true });
           });
         }
       }
@@ -2784,6 +2785,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (!Number.isNaN(t) && !Number.isNaN(p)) exportByTs.set(t, p);
     }
     const pricing = this._pricing();
+    const baseDay = startOfDay(this._now || new Date());
+    const todayKey = this._dateKey(baseDay);
+    const tomorrowKey = this._dateKey(addDays(baseDay, 1));
     const slots = [];
     for (const item of raw) {
       if (!item) continue;
@@ -2812,22 +2816,20 @@ class GoodweTouPlannerCard extends HTMLElement {
         }
       }
       const exportPrice = exportBase + (Number(cfg.exportFee) || 0) - (Number(cfg.sellFee) || 0);
-      slots.push({ t: moment, price: importPrice, exportPrice });
+      const predicted = !!item.predicted || slotDate > tomorrowKey;
+      slots.push({ t: moment, price: importPrice, exportPrice, predicted });
     }
     slots.sort((a, b) => a.t - b.t);
     // Until tomorrow's real prices are published, mirror today's price curve
     // onto tomorrow so the second graph is populated and plan costs work.
-    const baseDay = startOfDay(this._now || new Date());
-    const todayKey = this._dateKey(baseDay);
-    const tomorrowKey = this._dateKey(addDays(baseDay, 1));
-    const hasTomorrow = slots.some((s) => this._dateKey(s.t) === tomorrowKey);
+    const hasTomorrow = slots.some((s) => this._dateKey(s.t) === tomorrowKey && !s.predicted);
     this._pricesUsingTomorrowFallback = slots.length > 0 && !hasTomorrow;
     if (this._pricesUsingTomorrowFallback) {
       const todaySlots = slots.filter((s) => this._dateKey(s.t) === todayKey);
       for (const slot of todaySlots) {
         const copied = new Date(slot.t);
         copied.setDate(copied.getDate() + 1);
-        slots.push({ t: copied, price: slot.price, exportPrice: slot.exportPrice });
+        slots.push({ t: copied, price: slot.price, exportPrice: slot.exportPrice, predicted: true });
       }
       slots.sort((a, b) => a.t - b.t);
     }
@@ -4449,6 +4451,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     );
     const fixedPriceRaw = Number(_planState?.attributes?.fixed_price);
     const colorThreshold = (Number.isFinite(fixedPriceRaw) ? fixedPriceRaw : 0.50); // EUR/kWh: below = blue/orange, above = orange/red
+    const predictedDay = visible.some((slot) => !!slot.predicted);
+    const dayPanel = this._plans[this._plan] && this._plans[this._plan].panelEl;
+    if (dayPanel) dayPanel.classList.toggle("predicted-prices", predictedDay);
+    plot.classList.toggle("predicted-prices", predictedDay);
     if (this._seriesVisible("price")) for (const slot of visible) {
       const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
       const bar = document.createElement("div");
@@ -4463,7 +4469,10 @@ class GoodweTouPlannerCard extends HTMLElement {
         const stopMin = minutesOf(seg.stopHM);
         return startMin <= minutes && minutes < stopMin;
       });
-      if (inExportWindow) {
+      if (predictedDay || slot.predicted) {
+        bar.style.background = "var(--disabled-color, #9e9e9e)";
+        bar.style.opacity = "0.78";
+      } else if (inExportWindow) {
         bar.style.background = "#9c27b0"; // purple: planned discharge/export slot
       } else if (slot.price < colorThreshold) {
         const t = Math.min(1, Math.max(0, (colorThreshold - slot.price) / Math.max(range, colorThreshold * 0.5, 0.01)));
@@ -4472,7 +4481,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         const t = Math.min(1, Math.max(0, (slot.price - colorThreshold) / Math.max(range, colorThreshold * 0.5, 0.01)));
         bar.style.background = `hsl(${8 - t * 8}, ${70 + t * 20}%, ${58 - t * 20}%)`; // orange/red (expensive)
       }
-      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${inExportWindow ? " \u00b7 export" : ""}`;
+      bar.title = `${hm(slot.t)} \u00b7 ${slot.price.toFixed(3)}${predictedDay ? " \u00b7 " + this._t("predicted") : ""}${inExportWindow ? " \u00b7 export" : ""}`;
       plot.appendChild(bar);
     }
 
