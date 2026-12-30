@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.3.0)
+## Current status (v4.3.1)
 
-- Release: `v4.3.0` (manifest/tag aligned).
+- Release: `v4.3.1` (manifest/tag aligned).
+- Startup re-planning waits for Home Assistant's started event and for configured price data (and profile if missing) before recalculating.
 - Automatic re-planning runs every 15 minutes even while a Time-of-Use window is active, incorporating changed prices, SOC, forecasts and profiles.
 - Planner now optimises one rolling horizon of up to 7 days × 96 quarter-hour slots (today + 6 forecast days). Tomorrow and the forecast days are views on the same plan instead of separate per-day calculations; today/tomorrow windows remain the writable/staged part.
 - Planner's “To inverter” block is now a single plain-text block, and copying it writes only the selected lines as plain text without surrounding card HTML.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import logging
@@ -12,8 +13,8 @@ import voluptuous as vol
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.core import CoreState, HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import (
@@ -758,7 +759,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:  # pragma: no cover - forecasts must never block setup
         _LOGGER.warning("Could not refresh the forecast trust", exc_info=True)
 
-    async def _startup_replan(_now: object) -> None:
+    async def _startup_replan() -> None:
+        """Recalculate after HA has started and the needed inputs are loaded."""
+        for _attempt in range(12):
+            try:
+                await coordinator._async_refresh_tibber_prices()
+                if coordinator._price_slots_for({}):
+                    break
+            except Exception:
+                pass
+            await asyncio.sleep(5)
+        if not getattr(coordinator, "_profile", None):
+            try:
+                await coordinator.async_refresh_profile()
+            except Exception:  # pragma: no cover - profile refresh is best effort
+                _LOGGER.debug("Startup profile refresh failed", exc_info=True)
         try:
             await coordinator.async_auto_replan()
         except Exception as err:  # pragma: no cover - never let startup planning block setup
@@ -767,8 +782,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         else:
             coordinator.clear_auto_replan_error()
 
-    from homeassistant.helpers.event import async_call_later
-    entry.async_on_unload(async_call_later(hass, 30, _startup_replan))
+    if getattr(hass, "state", None) == CoreState.running:
+        hass.async_create_task(_startup_replan())
+    else:
+        def _on_homeassistant_started(_event: object) -> None:
+            hass.async_create_task(_startup_replan())
+
+        entry.async_on_unload(
+            hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, _on_homeassistant_started
+            )
+        )
 
     async def _auto_replan(_now: object) -> None:
         """Quarter-hour re-check: keep the plan on the minimum-cost line."""
