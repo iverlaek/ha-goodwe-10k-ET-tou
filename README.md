@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.12)
+## Current status (v4.4.13)
 
-- Release: `v4.4.12` (manifest/tag aligned).
+- Release: `v4.4.13` (manifest/tag aligned).
+- Added `custom:goodwe-tou-config-link-card`: a compact, automatically translated NL/EN/DE link card to Home Assistant's native GoodWe TOU integration settings. Use it instead of duplicating system/battery settings and help text in dashboard YAML.
 - Card titles and language overrides reviewed across NL/EN/DE. Removed the forced English `(day ahead)` suffix, added German support to the overview card title, fixed the savings-card language override and German number format, added `language`/`title` support to the energy-cost and SOC cards, and made the energy-cost card keep its title while showing the price source/date as a subtitle. Example dashboards and visual card previews are in [`examples/`](examples/README.md).
 - Fixed the diagnostics log card failing to build because its template lacked the HTML escape helper.
 - Planner log now explains the house-load budget with a table per day (date, kWh, profile source), including horizon length and average kWh/day.

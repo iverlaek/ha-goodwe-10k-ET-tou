@@ -143,6 +143,7 @@ _CARD_FILES = [
     "goodwe-tou-savings-card.js",
     "goodwe-tou-deviation-card.js",
     "goodwe-tou-mode-card.js",
+    "goodwe-tou-config-link-card.js",
 ]
 _FRONTEND_KEY = "__frontend__"
 
@@ -425,7 +426,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
 
         for name in ("goodwe-tou-texts.js", "goodwe-tou-i18n.js"):
             add_extra_js_url(hass, f"{_URL_PATH}/{name}?v={version}")
-        for name in _CARD_FILES[:7]:
+        for name in _CARD_FILES:
             add_extra_js_url(hass, f"{_URL_PATH}/{name}?v={version}")
     except Exception:
         _LOGGER.warning(
