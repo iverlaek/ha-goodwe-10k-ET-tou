@@ -21,7 +21,7 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "4.3.4";
+const CARD_VERSION = "4.3.5";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -269,6 +269,12 @@ const resolveLangCode = (value) => {
 };
 
 const pad = (value) => String(value).padStart(2, "0");
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
 const formatTime = (iso, lang = "nl") => {
   const date = new Date(iso);
