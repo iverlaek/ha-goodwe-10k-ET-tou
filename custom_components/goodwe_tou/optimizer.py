@@ -521,6 +521,66 @@ def _resolve_profile(
     return profile
 
 
+def _profile_source_label(
+    profile: Sequence[float] | Mapping[str, Any] | None,
+    day: dt.date,
+    lang: str,
+    standby_kw: float,
+) -> str:
+    """Describe which part of the consumption profile supplies ``day``."""
+    standby = translate(
+        lang,
+        "plan.budget_table_source_standby",
+        kw=max(0.0, float(standby_kw)),
+    )
+    if profile is None:
+        return standby
+    if not isinstance(profile, Mapping):
+        return translate(lang, "plan.budget_table_source_flat")
+    key = day.isoformat()
+    matched_days = profile.get("days")
+    if isinstance(matched_days, Mapping) and key in matched_days:
+        matches = profile.get("matches") or {}
+        info = matches.get(key) if isinstance(matches, Mapping) else None
+        if isinstance(info, Mapping):
+            target_t = info.get("target_temp")
+            source = info.get("source_date")
+            if target_t is not None and source is not None:
+                near = (
+                    ""
+                    if info.get("exact")
+                    else translate(lang, "plan.profile_nearest")
+                )
+                return translate(
+                    lang,
+                    "plan.budget_table_source_matched",
+                    target=float(target_t),
+                    source=source,
+                    near=near,
+                )
+        return translate(lang, "plan.budget_table_source_historical")
+    flat = profile.get("flat") or profile.get("load")
+    if not isinstance(flat, (list, tuple)):
+        return standby
+    if profile.get("temp_bins"):
+        day_temps = profile.get("day_temps") or {}
+        temp_c = day_temps.get(key) if isinstance(day_temps, Mapping) else None
+        if temp_c is not None:
+            return translate(
+                lang,
+                "plan.budget_table_source_temp",
+                temp=float(temp_c),
+            )
+        default_temp = profile.get("default_temp_c")
+        if default_temp is not None:
+            return translate(
+                lang,
+                "plan.budget_table_source_default",
+                temp=float(default_temp),
+            )
+    return translate(lang, "plan.budget_table_source_flat")
+
+
 def _slot_load_kwh(
     profile: Sequence[float] | Mapping[str, Any] | None,
     standby_kw: float,
@@ -1638,18 +1698,39 @@ def build_plan(
         )
     )
     if horizon_day_loads:
-        notes.append(
-            translate(
-                lang,
-                "plan.budget_breakdown",
-                breakdown="; ".join(
-                    f"{day:%Y-%m-%d} {kwh:.1f} kWh"
-                    for day, kwh in horizon_day_loads
-                ),
-                load=total_house_load_kwh,
-                days=len(horizon_day_loads),
+        table_lines = [
+            translate(lang, "plan.budget_table_title"),
+            "| "
+            + " | ".join(
+                (
+                    translate(lang, "plan.budget_table_col_day"),
+                    translate(lang, "plan.budget_table_col_load"),
+                    translate(lang, "plan.budget_table_col_source"),
+                )
             )
+            + " |",
+            "|---|---|---|",
+        ]
+        for day, kwh in horizon_day_loads:
+            source = _profile_source_label(profile, day, lang, standby_kw)
+            table_lines.append(f"| {day:%Y-%m-%d} | {kwh:.1f} kWh | {source} |")
+        table_lines.append(
+            "| "
+            + translate(lang, "plan.budget_table_total")
+            + f" | {total_house_load_kwh:.1f} kWh | "
+            + translate(
+                lang,
+                "plan.budget_table_summary",
+                days=len(horizon_day_loads),
+                avg=(
+                    total_house_load_kwh / len(horizon_day_loads)
+                    if horizon_day_loads
+                    else 0.0
+                ),
+            )
+            + " |"
         )
+        notes.append("\n".join(table_lines))
     if protective_note:
         notes.append(protective_note)
     if extra_charge_note:
