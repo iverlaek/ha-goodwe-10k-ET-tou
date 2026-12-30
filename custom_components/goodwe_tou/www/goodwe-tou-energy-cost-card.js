@@ -1,7 +1,7 @@
 /* goodwe-tou-energy-cost-card – Energy-dashboard style bars, but in €.
  * Sources/colors (HA Energy): grid=#488fc2, solar=#ffce45, battery=#58c189, export=#a280d9
  */
-const CARD_VERSION = "4.2.8";
+const CARD_VERSION = "4.2.9";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];

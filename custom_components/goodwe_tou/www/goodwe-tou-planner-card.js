@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.2.8";
+const CARD_VERSION = "4.2.9";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -684,6 +684,7 @@ const STYLES = `
   .daycost { font-size: .86rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
   .addrow { margin: 4px 0 8px; position: relative; }
   .addbtn { font: inherit; font-size: .78rem; padding: 4px 10px; border-radius: 8px; border: 1px solid #2e7d32; background: #2e7d32; color: #fff; cursor: pointer; }
+  .addbtn.calcbtn { margin-left: 8px; background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .addmenu { display: none; position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 4px; background: var(--card-background-color, #1e1e1e); border: 1px solid var(--divider-color); border-radius: 8px; padding: 6px; min-width: 220px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
   .addmenu.show { display: flex; flex-direction: column; gap: 4px; }
   .addmenu button { font: inherit; font-size: .75rem; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); cursor: pointer; text-align: left; }
@@ -1524,6 +1525,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             <div class="daycost" id="daycost-${key}"></div>
             ${forecastOnly ? "" : `<div class="addrow">
               <button class="addbtn" id="add-${key}" type="button">+ ${escapeHtml(this._t("addScheme") || "Add scheme")}</button>
+              ${key === "today" ? `<button class="addbtn calcbtn" id="calc" type="button">${escapeHtml(this._t("calc") || "Calculate cheapest hours")}</button>` : `<button class="addbtn calcbtn" id="calc-${key}" type="button">${escapeHtml(this._t("calc") || "Calculate cheapest hours")}</button>`}
               ${key === "tomorrow" ? `<button class="addbtn copy-today" id="copy-today-${key}" type="button" style="display:none;margin-left:8px">${this._t('copyTodayTomorrow') || 'Copy today → tomorrow'}</button><button class="addbtn copy-today" id="copy-tomorrow-today" type="button" style="display:none;margin-left:8px">${this._t('copyTomorrowToday') || 'Copy tomorrow → today'}</button>` : ""}
               <div class="addmenu" id="addmenu-${key}"></div>
             </div>
@@ -1554,7 +1556,6 @@ class GoodweTouPlannerCard extends HTMLElement {
         </div>
         <div class="actions">
           <button id="read" type="button">${this._t("read")}</button>
-          <button id="calc" type="button">${this._t("calc")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
           <button id="test_today" type="button"></button>
           <button id="test_tomorrow" type="button"></button>
@@ -1727,7 +1728,9 @@ class GoodweTouPlannerCard extends HTMLElement {
     );
 
     root.querySelector("#read").addEventListener("click", () => this._read());
-    root.querySelector("#calc").addEventListener("click", () => this._calc());
+    root.querySelectorAll(".calcbtn").forEach((button) =>
+      button.addEventListener("click", () => this._calc())
+    );
     root.querySelector("#apply").addEventListener("click", () => this._apply());
     root.querySelector("#test_today").addEventListener("click", () =>
       this._openTestTempModal("today")
