@@ -1899,6 +1899,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         load_entity = self._profile_load_entity()
         grid_entity = self._profile_grid_entity()
         days = self._profile_days()
+        load_state = self._state(load_entity)
+        load_attrs = (getattr(load_state, "attributes", None) or {}) if load_state else {}
+        load_unit = str(load_attrs.get("unit_of_measurement") or "").strip().lower()
+        load_is_energy = (
+            str(load_attrs.get("device_class") or "").strip().lower() == "energy"
+            or load_unit in ("wh", "kwh", "mwh")
+        )
         try:
             from homeassistant.components.recorder import statistics as recorder_stats
         except Exception:  # pragma: no cover
@@ -1919,7 +1926,64 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Could not read statistics for the profile", exc_info=True)
             return None
 
-        load_points = self._profile_points(result.get(load_entity))
+        def _stat_moment(raw: Any) -> dt.datetime | None:
+            if raw is None:
+                return None
+            if isinstance(raw, dt.datetime):
+                moment = raw if raw.tzinfo else raw.replace(tzinfo=dt.UTC)
+                return moment.astimezone()
+            try:
+                sv = float(raw)
+            except (TypeError, ValueError):
+                return None
+            if sv > 1_000_000_000_000:
+                sv /= 1000.0
+            return dt.datetime.fromtimestamp(sv, dt.UTC).astimezone()
+
+        if load_is_energy:
+            # A cumulative energy sensor gives the real house consumption
+            # without the negative PV values of a net power sensor. Use hourly
+            # `change` (kWh/h = kW average) for the full recorded history.
+            load_points = []
+            try:
+                energy_res = recorder_stats.statistics_during_period(
+                    self.hass,
+                    start,
+                    now,
+                    statistic_ids={load_entity},
+                    period="hour",
+                    units=None,
+                    types={"change"},
+                )
+            except Exception:
+                energy_res = {}
+            if load_unit == "mwh":
+                energy_to_w = 1_000_000.0
+            elif load_unit == "wh":
+                energy_to_w = 1.0
+            else:
+                energy_to_w = 1000.0
+            for row in energy_res.get(load_entity) or []:
+                moment = _stat_moment(row.get("start"))
+                change = row.get("change")
+                if moment is None or change is None:
+                    continue
+                hour_start = moment.replace(minute=0, second=0, microsecond=0)
+                base_w = max(0.0, float(change)) * energy_to_w
+                for qi in range(4):
+                    load_points.append(
+                        (
+                            hour_start + dt.timedelta(minutes=15 * qi),
+                            base_w,
+                        )
+                    )
+        else:
+            # Clamp negative samples (e.g. net PV feed-in) before averaging so
+            # they cannot cancel real house load.
+            load_points = [
+                (moment, max(0.0, float(value)))
+                for moment, value in self._profile_points(result.get(load_entity))
+            ]
         grid_points = self._profile_points(result.get(grid_entity))
         if not load_points and not grid_points:
             return None
@@ -1934,11 +1998,45 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         import_kw = _kw(average_by_quarter(imports))
         export_kw = _kw(average_by_quarter(exports))
 
-        # Extend history with daily stats when 5-minute data is short.
-        # Synthesize quarter-hour points using the known 5-min shape scaled by
-        # each day's daily mean, so temp binning can use full history.
-        have_5m_days = {p[0].date() for p in load_points}
-        if len(have_5m_days) < days:
+        # Extend history when 5-minute data is short.
+        have_profile_days = {p[0].date() for p in load_points}
+        if not load_is_energy and len(have_profile_days) < days:
+            # Prefer hourly power means (clamped non-negative) so negative PV
+            # hours do not turn a full day into a half-day profile.
+            try:
+                hourly_res = recorder_stats.statistics_during_period(
+                    self.hass,
+                    start,
+                    now,
+                    statistic_ids={load_entity},
+                    period="hour",
+                    units=None,
+                    types={"mean"},
+                )
+            except Exception:
+                hourly_res = {}
+            hourly_by_day: dict[dt.date, dict[dt.datetime, float]] = {}
+            for moment, value in self._profile_points(hourly_res.get(load_entity)):
+                day = moment.date()
+                if day in have_profile_days:
+                    continue
+                hour_start = moment.replace(minute=0, second=0, microsecond=0)
+                hourly_by_day.setdefault(day, {})[hour_start] = max(0.0, float(value))
+            for day, hours in hourly_by_day.items():
+                if len(hours) < 20:
+                    continue
+                for hour_start, base_w in hours.items():
+                    for qi in range(4):
+                        load_points.append(
+                            (
+                                hour_start + dt.timedelta(minutes=15 * qi),
+                                base_w,
+                            )
+                        )
+            have_profile_days = {p[0].date() for p in load_points}
+
+        # Last-resort daily synthesis for days without hourly data.
+        if not load_is_energy and len(have_profile_days) < days:
             try:
                 daily_res = recorder_stats.statistics_during_period(
                     self.hass, start, now, statistic_ids={load_entity, grid_entity},
@@ -1950,20 +2048,20 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             shape_avg = sum(shape) / len(shape) if shape else 1.0
             shape_ratios = [(v / shape_avg) if shape_avg > 0 else 1.0 for v in shape]
             for row in daily_res.get(load_entity, []) or []:
-                ds = row.get("start")
+                day_moment = _stat_moment(row.get("start"))
                 dm = row.get("mean")
-                if ds is None or dm is None:
+                if day_moment is None or dm is None:
                     continue
-                day = dt.datetime.fromtimestamp(float(ds), dt.UTC).astimezone().date()
-                if day in have_5m_days:
+                day = day_moment.date()
+                if day in have_profile_days:
                     continue
                 base_w = max(0.0, float(dm))
                 for qi in range(96):
                     moment = dt.datetime.combine(day, dt.time(0, 0), tzinfo=now.tzinfo) + dt.timedelta(minutes=15 * qi)
                     load_points.append((moment, base_w * shape_ratios[qi]))
             # grid daily synthesis (for import/export split approximation not possible from mean; skip)
-            if len({p[0].date() for p in load_points}) > len(have_5m_days):
-                load_kw = [max(0.0, value) for value in _kw(average_by_quarter(load_points))]
+        if len({p[0].date() for p in load_points}) > len(have_profile_days):
+            load_kw = [max(0.0, value) for value in _kw(average_by_quarter(load_points))]
 
 
         # Temperature-binned profiles: merge temp sources by priority per day.
