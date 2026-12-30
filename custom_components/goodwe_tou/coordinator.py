@@ -1596,11 +1596,22 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Forecast mean outdoor temperature per day for profile selection."""
         temps = dict(self._forecast_day_temps)
         now = dt.datetime.now(dt.UTC).astimezone()
-        today = now.date().isoformat()
-        if today not in temps:
+        today = now.date()
+        today_key = today.isoformat()
+        if today_key not in temps:
             current = self._profile_default_temp()
             if current is not None:
-                temps[today] = current
+                temps[today_key] = current
+        # Daily forecasts can be shorter than the 7-day planner horizon.
+        # Extend the last known forecast value instead of jumping back to the
+        # current temperature (which is often several degrees off).
+        last_temp: float | None = None
+        for offset in range(PLANNER_HORIZON_DAYS + 1):
+            key = (today + dt.timedelta(days=offset)).isoformat()
+            if key in temps:
+                last_temp = float(temps[key])
+            elif last_temp is not None:
+                temps[key] = last_temp
         return temps
 
     @staticmethod
@@ -1705,20 +1716,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = dt.datetime.now(dt.UTC).astimezone()
         today = now.date()
         tomorrow = today + dt.timedelta(days=1)
-        current_temp = self._profile_default_temp()
-        if current_temp is None:
-            current_temp = self._forecast_day_temps.get(today.isoformat())
-        tomorrow_temp = self._forecast_day_temps.get(tomorrow.isoformat())
+        temps = self._profile_day_temps()
+        current_temp = temps.get(today.isoformat())
+        tomorrow_temp = temps.get(tomorrow.isoformat())
         days: dict[str, list[float]] = {}
         matches: dict[str, dict[str, Any]] = {}
-        targets = (
+        targets = [
             (today, test_today if test_today is not None else current_temp, test_today is not None),
             (
                 tomorrow,
                 test_tomorrow if test_tomorrow is not None else tomorrow_temp,
                 test_tomorrow is not None,
             ),
-        )
+        ]
+        # Use the same historical-day matching for the rest of the rolling
+        # horizon instead of falling back to a single current-temperature bin.
+        for offset in range(2, PLANNER_HORIZON_DAYS + 1):
+            target_day = today + dt.timedelta(days=offset)
+            target_temp = temps.get(target_day.isoformat())
+            if target_temp is not None:
+                targets.append((target_day, target_temp, False))
         for target_day, target_temp, is_test in targets:
             if target_temp is None:
                 continue
@@ -3106,6 +3123,41 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for day, values in day_temps.items():
                 if values:
                     self._forecast_day_temps[day] = round(sum(values) / len(values), 2)
+
+        # Hourly forecasts usually cover only today/tomorrow. Fill the rest of
+        # the 7-day horizon from the daily forecast so those days get a real
+        # temperature-matched historical profile instead of the current bin.
+        try:
+            daily_response = await self.hass.services.async_call(
+                "weather",
+                "get_forecasts",
+                {"entity_id": entity, "type": "daily"},
+                blocking=True,
+                return_response=True,
+            )
+            daily_payload = daily_response.get(entity) or daily_response.get(
+                "service_response", {}
+            ).get(entity, {})
+            daily_forecast = (
+                daily_payload.get("forecast")
+                if isinstance(daily_payload, Mapping)
+                else None
+            )
+        except Exception:
+            daily_forecast = None
+        for item in daily_forecast or []:
+            if not isinstance(item, Mapping):
+                continue
+            moment = self._record_moment(item)
+            high = _as_float(item.get("temperature"))
+            low = _as_float(item.get("templow"))
+            if moment is None or high is None:
+                continue
+            day_key = moment.date().isoformat()
+            if day_key in day_temps:
+                continue
+            mean_temp = high if low is None else (high + low) / 2.0
+            self._forecast_day_temps[day_key] = round(float(mean_temp), 2)
 
     def _capture_solar_forecast(self, now: dt.datetime) -> None:
         """Snapshot forecast_solar / Solcast daily and hourly PV predictions."""
