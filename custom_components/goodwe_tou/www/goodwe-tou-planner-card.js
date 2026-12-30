@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.0";
+const CARD_VERSION = "4.4.1";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -3429,9 +3429,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     const gasKwh = gasDay ? Number(gasDay.kwh || 0) : 0;
     const gasM3 = gasDay ? Number(gasDay.m3 || 0) : 0;
     const hasGas = Number(this._gasSeries?.hasGas) && (gasM3 > 0.005 || gasCost > 0);
+    const electricityKwh = (loadArr || []).reduce((a, v) => a + Math.max(0, Number(v) || 0), 0) * 0.25;
     return {
       cost: x + y,
       electricityCost: x + y,
+      electricityKwh,
       gasCost,
       gasKwh,
       gasM3,
@@ -3941,14 +3943,17 @@ class GoodweTouPlannerCard extends HTMLElement {
     const pr = this._pricing();
     const fixed = (Number(pr.networkMonthly) || 0) + (Number(pr.supplierMonthly) || 0);
     const fixedNote = fixed > 0 ? ` (excl. fixed €${fixed.toFixed(2)}/mo)` : "";
-    const baseText = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${fmt(x)} + ${fmt(y)} (${this._t('expected') || 'Expected'}) = ${fmt(z)}${fixedNote}`;
+    const gasPart = summary.hasGas ? ` + ${this._t('gasLabel') || 'Gas'} ${fmt(summary.gasCost)} (${summary.gasKwh.toFixed(1)} kWh / ${summary.gasM3.toFixed(2)} m³)` : "";
+    const totalCost = Number(z) + (summary.hasGas ? Number(summary.gasCost || 0) : 0);
+    const baseText = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${fmt(x)} + ${fmt(y)} (${this._t('expected') || 'Expected'}) = ${fmt(z)}${gasPart} → ${fmt(totalCost)}${fixedNote}`;
     el.innerHTML = escapeHtml(baseText);
     const salder = pr.salderingActive ? `active (until ${pr.switchoverDate || pr.salderingEnd})` : `ended (${pr.switchoverDate || pr.salderingEnd})`;
     const ny = pr.nextYear || {};
     el.title =
       `Used: import cost − export revenue = ${fmt(x)}\n` +
       `Expected: forecast import cost − forecast export revenue, including battery charge/discharge and self-consumption = ${fmt(y)}\n` +
-      `Total: ${fmt(x)} + ${fmt(y)} = ${fmt(z)}\n` +
+      `Total electricity: ${fmt(x)} + ${fmt(y)} = ${fmt(z)}\n` +
+      (summary.hasGas ? `Gas: €${Number(summary.gasCost || 0).toFixed(2)} (${Number(summary.gasKwh || 0).toFixed(1)} kWh, ${Number(summary.gasM3 || 0).toFixed(2)} m³) → total electricity + gas €${totalCost.toFixed(2)}\n` : "") +
       `Today past: actual P1 import/export per slot × slot price. Future: house profile/PV/activity plan with battery SOC simulation between min and target SOC, valued at import/export slot prices.\n` +
       `Battery: ${Number(summary.batteryStartSoc || 0).toFixed(0)}% → ${Number(summary.batteryEndSoc || 0).toFixed(0)}%, RTE ${(Number(summary.rte || 0.95) * 100).toFixed(0)}% (1 kWh stored needs ${(1 / Number(summary.rte || 0.95)).toFixed(3)} kWh grid), charge cost €${Number(summary.batteryCostPerKwh || 0).toFixed(3)}/kWh added on top of import price for grid charging.\n` +
       `This year: import fee €${pr.importFee.toFixed(4)}/kWh, sell fee €${pr.sellFee.toFixed(4)}/kWh, export adj €${pr.exportFee.toFixed(4)}/kWh, tax €${Number(pr.taxThisYear||0).toFixed(4)}/kWh, fixed €${(Number(pr.networkMonthly||0)+Number(pr.supplierMonthly||0)).toFixed(2)}/mo.\n` +
@@ -3993,7 +3998,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     const label = this._offsetForKey(this._plan) > 0 ? (this._t("predictedCost") || "Predicted cost") : (this._t("estimatedCost") || "Estimated cost");
     if (summary.hasGas) {
       const gasLabel = this._t("gasLabel") || "Gas";
-      el.textContent = `${label}: €${summary.cost.toFixed(2)} + ${gasLabel} €${summary.gasCost.toFixed(2)} = €${(summary.cost + summary.gasCost).toFixed(2)} · ${summary.gasKwh.toFixed(1)} kWh (${summary.gasM3.toFixed(2)} m³)`;
+      const totalKwh = Number(summary.electricityKwh || 0) + Number(summary.gasKwh || 0);
+      el.textContent = `${label}: €${summary.cost.toFixed(2)} + ${gasLabel} €${summary.gasCost.toFixed(2)} = €${(summary.cost + summary.gasCost).toFixed(2)} · ${Number(summary.electricityKwh || 0).toFixed(1)} kWh + ${summary.gasKwh.toFixed(1)} kWh (${summary.gasM3.toFixed(2)} m³) = ${totalKwh.toFixed(1)} kWh`;
     } else {
       el.textContent = `${label}: €${summary.cost.toFixed(2)}`;
     }
