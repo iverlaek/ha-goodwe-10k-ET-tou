@@ -2735,7 +2735,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             *,
             required: bool = False,
             purpose: str = "",
+            warn_default: bool = True,
         ) -> None:
+            explicit = option_key in (self.config_entry.options or {}) or option_key in (self.config_entry.data or {})
+            if not explicit and not warn_default:
+                return
             entity_id = str(self._option(option_key, default) or "").strip()
             if not entity_id or "." not in entity_id:
                 return
@@ -2774,8 +2778,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         note_entity(CONF_PROFILE_GRID_ENTITY, DEFAULT_PROFILE_GRID_ENTITY, purpose="profile grid")
         note_entity(CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY, purpose="profile temperature")
         note_entity(CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK, purpose="profile temperature fallback")
-        note_entity(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY, purpose="gas")
-        note_entity(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY, purpose="Solcast")
+        note_entity(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY, purpose="gas", warn_default=False)
+        note_entity(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY, purpose="Solcast", warn_default=False)
         try:
             import json as _json
             from pathlib import Path as _Path
