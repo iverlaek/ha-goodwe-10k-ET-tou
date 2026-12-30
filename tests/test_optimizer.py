@@ -997,6 +997,42 @@ def test_charge_decision_reports_the_euro_comparison():
     assert "\u20ac" in note
 
 
+def test_morning_price_spike_over_three_times_average_triggers_protective_charge():
+    start = dt.datetime(2026, 12, 30, 6, 0, tzinfo=dt.UTC)
+    slots = []
+    for i in range(144):
+        moment = start + dt.timedelta(minutes=15 * i)
+        price = 0.25
+        if moment.date() == dt.date(2026, 12, 31) and moment.hour == 9:
+            price = 1.00  # > 3x the ~0.26 average, before 13:00
+        slots.append(optimizer.PriceSlot(time=moment, price=price))
+
+    plan = optimizer.build_plan(
+        slots,
+        start,
+        soc=80,
+        capacity_kwh=30,
+        charge_power_kw=7,
+        discharge_power_kw=7,
+        target_soc=100,
+        min_soc=30,
+        standby_kw=1.2,
+        rte=0.95,
+        battery_cost_per_kwh=0.05,
+        max_windows=8,
+        charge_windows=2,
+        discharge_windows=2,
+        end=start + dt.timedelta(days=7),
+        high_price_force_start=dt.datetime(2026, 12, 31, 9, 0, tzinfo=dt.UTC),
+    )
+
+    assert any(r.mode == "protective_charge" for r in plan.reasons)
+    assert any(
+        w.mode == "charge" and "thu" in w.days and w.stop <= dt.time(9, 0)
+        for w in plan.windows
+    )
+
+
 def test_export_spread_is_a_parameter():
     """The minimum export spread can be chosen per plan."""
     start = dt.datetime(2026, 11, 16, 0, 0)

@@ -130,6 +130,8 @@ class Plan:
     cell_soc_cap: float | None = None
     cell_soc_reason: str | None = None
     cell_balance_active: bool = False
+    min_soc_used: float | None = None
+    high_price_force_charge: bool = False
 
     @property
     def summary(self) -> str:
@@ -1023,6 +1025,7 @@ def build_plan(
     power_percent: int = 100,
     lang: str = DEFAULT_LANGUAGE,
     end: dt.datetime | None = None,
+    high_price_force_start: dt.datetime | None = None,
 ) -> Plan:
     """Plan Time-of-Use windows from prices and the battery state, with reasons.
 
@@ -1570,7 +1573,18 @@ def build_plan(
             if avg_low <= 1e-12:
                 continue
             threshold_p = avg_low * 2.5
-            peaks = [(i, p) for i, p in items if p > threshold_p and future[i].time.hour >= 13]
+            peaks = [
+                (i, p)
+                for i, p in items
+                if p > threshold_p
+                and (
+                    future[i].time.hour >= 13
+                    or (
+                        high_price_force_start is not None
+                        and future[i].time >= high_price_force_start
+                    )
+                )
+            ]
             if not peaks:
                 continue
             first_peak_i = min(i for i, _ in peaks)

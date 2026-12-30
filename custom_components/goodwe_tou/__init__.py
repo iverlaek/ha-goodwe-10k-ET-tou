@@ -986,6 +986,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 "soc_raw": plan.soc_raw,
                 "cell_soc_cap": plan.cell_soc_cap,
                 "cell_soc_reason": plan.cell_soc_reason,
+                "cell_balance_active": bool(plan.cell_balance_active),
+                "high_price_force_charge": bool(plan.high_price_force_charge),
+                "min_soc": float(plan.min_soc_used if plan.min_soc_used is not None else 20.0),
                 "profile": coordinator.planner_profile_payload(call.data),
             }
 

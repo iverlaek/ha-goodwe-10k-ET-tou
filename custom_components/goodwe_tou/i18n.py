@@ -142,6 +142,16 @@ CATALOG: dict[str, dict[str, str]] = {
             "Celbeveiliging: batterij op 100% vasthouden met 1% laden tot het "
             "einde van de dag, zodat hij niet onnodig ontlaadt."
         ),
+        "plan.high_price_force_charge": (
+            "Geforceerd laden vanwege hoge prijzen: prijs {peak:.3f} €/kWh is meer "
+            "dan 3× het gepubliceerde gemiddelde ({avg:.3f}, drempel {threshold:.3f}). "
+            "Batterij wordt vóór {date} {start} naar >{target:.0f}% geladen; "
+            "minimumreserve tijdelijk {reserve:.0f}%."
+        ),
+        "plan.high_price_force_charge_title": "Hoge prijs: batterij geforceerd opladen",
+        "plan.high_price_force_charge_cleared": (
+            "Hoge-prijsgebeurtenis voorbij; minimumreserve terug naar normaal."
+        ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "Geen prijzen beschikbaar.",
         "plan.no_future_prices": "Geen toekomstige prijzen beschikbaar.",
@@ -548,6 +558,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.cell_balance_hold": (
             "Cell protection: hold the battery at 100% with 1% charge until the "
             "end of the day so it does not self-consume."
+        ),
+        "plan.high_price_force_charge": (
+            "Force charge because of high prices: price {peak:.3f} EUR/kWh is more "
+            "than 3x the published average ({avg:.3f}, threshold {threshold:.3f}). "
+            "Battery is charged above {target:.0f}% before {date} {start}; minimum "
+            "reserve temporarily {reserve:.0f}%."
+        ),
+        "plan.high_price_force_charge_title": "High price: forced battery charge",
+        "plan.high_price_force_charge_cleared": (
+            "High-price event passed; minimum reserve back to normal."
         ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "No prices available.",
@@ -1030,6 +1050,16 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.cell_balance_hold': (
             'Zellschutz: Batterie mit 1% Ladung auf 100% halten bis Tagesende, '
             'damit sie nicht unnötig selbst entlädt.'
+        ),
+        'plan.high_price_force_charge': (
+            'Erzwungenes Laden wegen hoher Preise: Preis {peak:.3f} EUR/kWh ist '
+            'mehr als das 3-Fache des veröffentlichten Durchschnitts ({avg:.3f}, '
+            'Schwelle {threshold:.3f}). Batterie wird vor {date} {start} auf '
+            '>{target:.0f}% geladen; Mindestreserve vorübergehend {reserve:.0f}%.'
+        ),
+        'plan.high_price_force_charge_title': 'Hoher Preis: Batterie erzwungen laden',
+        'plan.high_price_force_charge_cleared': (
+            'Hochpreisereignis vorbei; Mindestreserve wieder normal.'
         ),
         'plan.no_prices': 'Keine Preise verfügbar.',
         'plan.no_windows': 'Keine Fenster nötig: Die Batterie ist auf Zielwert und es gibt nichts zu entladen.',

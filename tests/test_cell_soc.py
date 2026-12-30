@@ -188,6 +188,46 @@ def test_healthy_cells_have_no_warning():
     assert warning["text"] == ""
 
 
+def test_high_price_event_uses_published_average_and_three_times_threshold():
+    coord = _coordinator()
+    coord.price_availability = lambda: {"tomorrow_available": True}
+    now = dt.datetime(2026, 12, 30, 19, 0, tzinfo=dt.UTC)
+    slots = []
+    for index in range(192):
+        moment = now + dt.timedelta(minutes=15 * index)
+        price = 0.25
+        if (
+            moment.date() == dt.date(2026, 12, 31)
+            and moment.hour == 10
+            and moment.minute == 0
+        ):
+            price = 0.90  # > 3 x ~0.256 published average
+        slots.append(PriceSlot(time=moment, price=price))
+
+    event = coord._high_price_event(slots, now)
+
+    assert event is not None
+    assert event["start"] == dt.datetime(2026, 12, 31, 10, 0, tzinfo=dt.UTC)
+    assert event["threshold"] == pytest.approx(event["average"] * 3)
+    assert 0.75 < event["threshold"] < 0.80
+    assert event["peak"] == pytest.approx(0.90)
+
+
+def test_high_price_event_ignores_unpublished_forecast_days():
+    coord = _coordinator()
+    coord.price_availability = lambda: {"tomorrow_available": False}
+    now = dt.datetime(2026, 12, 30, 19, 0, tzinfo=dt.UTC)
+    slots = []
+    for index in range(192):
+        moment = now + dt.timedelta(minutes=15 * index)
+        price = 0.25
+        if moment.date() == dt.date(2026, 12, 31):
+            price = 0.90
+        slots.append(PriceSlot(time=moment, price=price))
+
+    assert coord._high_price_event(slots, now) is None
+
+
 def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
     coord = _coordinator()
     now = dt.datetime(2026, 12, 30, 19, 0, tzinfo=dt.UTC)

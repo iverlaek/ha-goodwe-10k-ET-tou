@@ -928,6 +928,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cell_history: list[tuple[dt.datetime, int]] = []
         self._bms_warning_state: tuple[str, tuple[str, ...]] | None = None
         self._bms_notification_active: bool = False
+        self._high_price_notice_sig: tuple[str, float, float, float] | None = None
+        self._high_price_notification_active: bool = False
         #: Edited planner conditions, in option units, until Apply writes them.
         self._settings: dict[str, float] = {}
         #: How often a write had to be re-sent because the flaky dongle did not
@@ -5980,6 +5982,129 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         adj = self._soc_reserve_adjustment()
         return max(0.0, min(100.0, float(raw_soc) - adj))
 
+    def _high_price_event(
+        self, slots: Sequence[Any], now: dt.datetime
+    ) -> dict[str, Any] | None:
+        """Find an upcoming published price above 3x the published average."""
+        today = now.date()
+        tomorrow = today + dt.timedelta(days=1)
+        published_dates = {today}
+        try:
+            if self.price_availability().get("tomorrow_available"):
+                published_dates.add(tomorrow)
+        except Exception:
+            pass
+        published = [
+            slot
+            for slot in slots
+            if getattr(slot, "time", None) is not None
+            and slot.time.date() in published_dates
+        ]
+        if not published:
+            return None
+        avg = sum(float(slot.price) for slot in published) / len(published)
+        if avg <= 0:
+            return None
+        threshold = avg * 3.0
+        upcoming = [
+            slot
+            for slot in published
+            if slot.time >= now and float(slot.price) > threshold
+        ]
+        if not upcoming:
+            return None
+        start = min(slot.time for slot in upcoming)
+        peak = max(float(slot.price) for slot in upcoming)
+        return {
+            "start": start,
+            "average": avg,
+            "threshold": threshold,
+            "peak": peak,
+            "slots": len(upcoming),
+        }
+
+    def _schedule_high_price_notice(
+        self, event: Mapping[str, Any] | None, *, min_soc: float, target_soc: float
+    ) -> str | None:
+        """Log, record and notify a forced high-price charge (deduplicated)."""
+        if event is None:
+            if self._high_price_notice_sig is not None:
+                self._high_price_notice_sig = None
+                message = self._t("plan.high_price_force_charge_cleared")
+                _LOGGER.info("%s", message)
+                self._record("high_price_force_charge", result="ok", reason=message)
+                try:
+                    self.hass.async_create_task(
+                        self._async_clear_high_price_notice()
+                    )
+                except Exception:
+                    pass
+            return None
+        start = event["start"]
+        signature = (
+            start.isoformat(timespec="minutes"),
+            round(float(event["average"]), 4),
+            round(float(event["peak"]), 4),
+            round(float(min_soc), 1),
+        )
+        message = self._t(
+            "plan.high_price_force_charge",
+            start=start.strftime("%H:%M"),
+            date=start.strftime("%Y-%m-%d"),
+            avg=float(event["average"]),
+            threshold=float(event["threshold"]),
+            peak=float(event["peak"]),
+            reserve=float(min_soc),
+            target=float(target_soc),
+        )
+        if signature != self._high_price_notice_sig:
+            self._high_price_notice_sig = signature
+            _LOGGER.warning("%s", message)
+            self._record("high_price_force_charge", result="ok", reason=message)
+            try:
+                self.hass.async_create_task(
+                    self._async_show_high_price_notice(dict(event), message, min_soc)
+                )
+            except Exception:  # pragma: no cover - notification best effort
+                _LOGGER.debug("Could not schedule high-price notification", exc_info=True)
+        return message
+
+    async def _async_clear_high_price_notice(self) -> None:
+        if not self._high_price_notification_active:
+            return
+        if not self.hass.services.has_service("persistent_notification", "dismiss"):
+            self._high_price_notification_active = False
+            return
+        try:
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "dismiss",
+                {"notification_id": "goodwe_tou_high_price_force_charge"},
+                blocking=False,
+            )
+        finally:
+            self._high_price_notification_active = False
+
+    async def _async_show_high_price_notice(
+        self, event: Mapping[str, Any], message: str, min_soc: float
+    ) -> None:
+        if not self.hass.services.has_service("persistent_notification", "create"):
+            return
+        try:
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {
+                    "notification_id": "goodwe_tou_high_price_force_charge",
+                    "title": self._t("plan.high_price_force_charge_title"),
+                    "message": message,
+                },
+                blocking=False,
+            )
+            self._high_price_notification_active = True
+        except Exception:  # pragma: no cover - notification best effort
+            _LOGGER.debug("Could not create high-price notification", exc_info=True)
+
     def _cell_balance_plan(
         self,
         *,
@@ -6031,19 +6156,27 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if wanted <= 0 or len(pool) < wanted:
             return None
 
-        base_avg = sum(float(slot.price) for slot in pool) / len(pool)
+        sorted_prices = sorted(float(slot.price) for slot in pool)
+        mid = len(sorted_prices) // 2
+        base_avg = (
+            sorted_prices[mid]
+            if len(sorted_prices) % 2
+            else (sorted_prices[mid - 1] + sorted_prices[mid]) / 2.0
+        )
         best: tuple[int, list[Any], float] | None = None
         best_avg = float("inf")
         chosen: tuple[int, list[Any], float] | None = None
         for start_idx in range(0, len(pool) - wanted + 1):
             block = pool[start_idx : start_idx + wanted]
             avg = sum(float(slot.price) for slot in block) / len(block)
-            if avg < best_avg:
+            block_max = max(float(slot.price) for slot in block)
+            if avg < best_avg and block_max <= max(base_avg * 2.5, 0.001):
                 best = (start_idx, block, avg)
                 best_avg = avg
             if (
                 float(block[0].price) <= base_avg * 1.05
                 and avg <= base_avg
+                and block_max <= max(base_avg * 2.5, 0.001)
             ):
                 chosen = (start_idx, block, avg)
                 break
@@ -6204,9 +6337,22 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         export_min_spread = float(
             setting(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)
         )
+        now = dt.datetime.now(dt.UTC).astimezone()
+        # Plan from the current 15-min slot onward; past slots cannot be changed.
+        now = now.replace(second=0, microsecond=0)
+        now = now - dt.timedelta(minutes=now.minute % 15)
+        slots = self._price_slots_for(overrides)
+        high_price_event = self._high_price_event(slots, now)
+        high_price_force = high_price_event is not None
         # Full charge is the target for the planner calculation.
         target_soc = 100.0
-        min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
+        base_min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
+        min_soc = max(base_min_soc, 30.0) if high_price_force else base_min_soc
+        high_price_message = self._schedule_high_price_notice(
+            high_price_event,
+            min_soc=min_soc,
+            target_soc=95.0,
+        )
         # Protect against emptying on expensive hours when near-empty.  Use the
         # configured SOC entity (an effective/voltage-based SOC is less optimistic)
         # and derate it further when cell voltages/spread or the BMS protection
@@ -6246,15 +6392,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             curve_value(self.discharge_curve, window_power) * 100 / window_power,
         )
 
-        slots = self._price_slots_for(overrides)
         soc = soc_now
         pv_remaining = self._float_state(pv_entity, 0.0)
         # Conservative solar: only 50% of forecast is assumed to charge/offset load.
         pv_credit_kwh = max(0.0, pv_remaining * 0.5)
-        now = dt.datetime.now(dt.UTC).astimezone()
-        # Plan from the current 15-min slot onward; past slots cannot be changed.
-        now = now.replace(second=0, microsecond=0)
-        now = now - dt.timedelta(minutes=now.minute % 15)
         # Hourly solar forecast split into 15-min segments (kWh per slot).
         pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
 
@@ -6302,6 +6443,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 power_percent=window_power,
                 lang=self.language,
                 end=end,
+                high_price_force_start=(
+                    high_price_event["start"] if high_price_event is not None else None
+                ),
             )
 
         # One optimisation over the rolling published horizon (up to 7 x 96
@@ -6390,6 +6534,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if balance_plan is not None:
                 full = balance_plan
                 balance_applied = True
+        if high_price_force and high_price_message:
+            full.notes.insert(0, high_price_message)
+            full.reasons = [
+                PlanReason(reason.window, reason.mode, high_price_message)
+                if reason.mode == "protective_charge"
+                else reason
+                for reason in full.reasons
+            ]
         pairs = list(zip(full.windows, full.reasons, strict=False))
         today_bit = day_bit(now)
         tomorrow_bit = day_bit(tomorrow_start)
@@ -6527,6 +6679,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 day_plan.cell_soc_cap = cell_cap
                 day_plan.cell_soc_reason = cell_reason
                 day_plan.cell_balance_active = balance_applied
+                day_plan.min_soc_used = min_soc
+                day_plan.high_price_force_charge = high_price_force
 
         if not plan.windows:
             plan.notes.insert(0, self._t("plan.self_consumption_mode"))
@@ -6586,6 +6740,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cell_soc_cap": getattr(plan, "cell_soc_cap", None),
             "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
             "cell_balance_active": bool(getattr(plan, "cell_balance_active", False)),
+            "high_price_force_charge": bool(getattr(plan, "high_price_force_charge", False)),
             "min_cell_voltage_mv": self.data.get("min_cell_voltage"),
             "cell_spread_mv": self.data.get("cell_spread"),
             "bms_discharge_protection": self._bms_discharge_protection(),
@@ -6635,13 +6790,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "export_min_spread": plan.export_min_spread,
             "fixed_price": float(self._option(CONF_FIXED_PRICE, DEFAULT_FIXED_PRICE)),
             "capacity_kwh": float(self._option(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH) or 0),
-            "min_soc": float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC) or 0),
+            "min_soc": float(
+                getattr(plan, "min_soc_used", None)
+                if getattr(plan, "min_soc_used", None) is not None
+                else (self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC) or 0)
+            ),
             "target_soc": 100.0,
             "soc_used": getattr(plan, "soc_used", None),
             "soc_raw": getattr(plan, "soc_raw", None),
             "cell_soc_cap": getattr(plan, "cell_soc_cap", None),
             "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
             "cell_balance_active": bool(getattr(plan, "cell_balance_active", False)),
+            "high_price_force_charge": bool(getattr(plan, "high_price_force_charge", False)),
             "pricing": {
                 "supplier_name": str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or ""),
                 "gas_entity": self._gas_entity() or "",

@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.27)
+## Current status (v4.4.28)
 
-- Release: `v4.4.27` (manifest/tag aligned).
+- Release: `v4.4.28` (manifest/tag aligned).
+- Added high-price protection: when a published day-ahead price exceeds 3× the published average, the planner temporarily raises the reserve to 30% and force-charges the battery above 95% before that price period starts. The event is recorded in the activity log, HA log, persistent notification and plan notes/reasons as “force charge because of high prices”.
 - After the forced cell-balancing charge finishes, a 1% charge hold window now runs until the end of that day so ECO/TOU does not fall back to self-consumption and drain the freshly balanced battery during low/moderate-price hours.
 - Marked forced cell-balancing charge windows in the planner with “Balancing needed, forced charging” and capped their displayed charge energy/cost by the actual room left in the battery (no more >60 kWh estimates for a 30 kWh pack).
 - Added early BMS/cell warnings (`cel laag`, `CELL inbalans`, snelle celdaling, BMS-beveiliging/verlaagde ontlaadlimiet) with a visible planner badge, persistent notification and log entries (activity log + Home Assistant log). Fast cell sag is detected from recent lowest-cell voltage history.
