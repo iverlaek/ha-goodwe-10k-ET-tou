@@ -163,6 +163,28 @@ def test_planner_legend_toggles_all_planning_panels() -> None:
     assert "_seriesVisible(" in text
 
 
+def test_language_examples_and_titles() -> None:
+    examples = _ROOT / "examples"
+    expected = {
+        "nl": ["Laadplanning met day-ahead stroomprijzen", "Energiekosten", "Elektriciteitskosten", "GoodWe Time-of-Use-optimalisatie"],
+        "en": ["Charge planning using day-ahead electricity prices", "Energy costs", "Electricity costs", "GoodWe Time-of-Use optimisation"],
+        "de": ["Ladeplanung mit Day-Ahead-Strompreisen", "Energiekosten", "Stromkosten", "GoodWe Time-of-Use-Optimierung"],
+    }
+    for lang, titles in expected.items():
+        html = (examples / f"dashboard-cards-{lang}.html").read_text(encoding="utf-8")
+        yaml_text = (examples / f"dashboard-cards-{lang}.yaml").read_text(encoding="utf-8")
+        for title in titles:
+            assert title in html
+            assert title in yaml_text
+    planner = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "out + \" (day ahead)\"" not in planner
+    energy = (_WWW / "goodwe-tou-energy-cost-card.js").read_text(encoding="utf-8")
+    assert "energyCostTitle" in energy
+    assert "this._langOverride" in energy
+    savings = (_WWW / "goodwe-tou-savings-card.js").read_text(encoding="utf-8")
+    assert "this._langOverride" in savings
+
+
 def test_gas_split_is_rendered_on_three_cards() -> None:
     planner = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     energy = (_WWW / "goodwe-tou-energy-cost-card.js").read_text(encoding="utf-8")

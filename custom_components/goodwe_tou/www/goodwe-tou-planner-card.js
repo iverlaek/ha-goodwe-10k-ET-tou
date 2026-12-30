@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -73,7 +73,7 @@ const LEGEND_DEFAULT = { price: true, house: true, pv: true, gas: true, soc: tru
 // function when it takes an argument (a day label, a window number).
 const LANGS = {
   nl: {
-    title: "Planning op basis van day-ahead elektriciteitsprijzen",
+    title: "Laadplanning met day-ahead stroomprijzen",
     autoRecalc: "elke 15 min herberekenen",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
@@ -277,7 +277,7 @@ const LANGS = {
     errorWith: (e) => `Fout: ${e}`,
   },
   en: {
-    title: "Planning using day-ahead electricity prices",
+    title: "Charge planning using day-ahead electricity prices",
     autoRecalc: "auto recalc every 15 min",
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
@@ -481,7 +481,7 @@ const LANGS = {
     errorWith: (e) => `Error: ${e}`,
   },
   de: {
-    title: "Planung auf Basis dynamischer Day-Ahead-Strompreise",
+    title: "Ladeplanung mit Day-Ahead-Strompreisen",
     autoRecalc: "alle 15 Min. neu berechnen",
     paused: "Pausiert",
     autoRecalcTitle: "Alle 15 Minuten die günstigsten Stunden neu berechnen; Fenster bleiben unverändert",
@@ -1362,11 +1362,6 @@ class GoodweTouPlannerCard extends HTMLElement {
         const lang = (window.goodweTouLang ? window.goodweTouLang(this._hass) : (this._lang || 'en'));
         out = central[lang] || central.en || key;
       } else out = key;
-    }
-    if (key === "title" && typeof out === "string") {
-      out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
-      out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
-      out = out + " (day ahead)";
     }
     return out;
   }

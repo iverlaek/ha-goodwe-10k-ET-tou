@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -114,7 +114,7 @@ class GoodweTouSavingsCard extends HTMLElement {
     this._period='week'; this._refDate=new Date();
   }
   setConfig(config) {
-    this._config=config||{}; const base=String(this._config.language||'').toLowerCase().replace('_','-').split('-')[0]; this._lang=base==='de'?'de':base==='en'?'en':'nl';
+    this._config=config||{}; const base=String(this._config.language||'').toLowerCase().replace('_','-').split('-')[0]; this._langOverride=(base==='de'||base==='en'||base==='nl')?base:null; this._lang=this._langOverride||this._lang||'nl';
     this._title=this._config.title||null;
     this._importEntity=this._config.import_entity||IMPORT_DEFAULT;
     this._exportEntity=this._config.export_entity||EXPORT_DEFAULT;
@@ -124,11 +124,18 @@ class GoodweTouSavingsCard extends HTMLElement {
   }
   connectedCallback(){ this._build(); this._timer=setInterval(()=>this._refresh(), REFRESH_MS); }
   disconnectedCallback(){ if(this._timer) clearInterval(this._timer); this._timer=null; }
-  set hass(hass){ this._hass=hass; if(!this._built) this._build(); this._refresh(); }
+  set hass(hass){
+    this._hass=hass;
+    const lang=this._langOverride||(window.goodweTouLang?window.goodweTouLang(hass):this._lang)||this._lang;
+    if(this._built && lang!==this._lang){ this._lang=lang; this._built=false; }
+    if(!this._built) this._build();
+    this._refresh();
+  }
   get hass(){ return this._hass; }
 
   _t(key,...args){
-    const lang=(window.goodweTouLang?window.goodweTouLang(this._hass):this._lang)||this._lang;
+    const lang=this._langOverride||(window.goodweTouLang?window.goodweTouLang(this._hass):this._lang)||this._lang;
+    this._lang=lang;
     const central=window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS['savings_'+key];
     let text=(central && central[lang]) || (LANGS[lang] && LANGS[lang][key]) || (central && central.en) || key;
     const names=["use","imp","exp","fee","fixed"]; args.forEach((v,i)=>{ if(names[i]) text=text.replaceAll(`{${names[i]}}`,v); });
@@ -136,7 +143,7 @@ class GoodweTouSavingsCard extends HTMLElement {
   }
   _state(e){ return this._hass?.states?.[e]; }
   _number(e){ const st=this._state(e); return st?finite(st.state):null; }
-  _euro(v){ if(v===null||v===undefined) return '—'; return new Intl.NumberFormat(this._lang==='nl'?'nl-NL':'en-GB',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(v); }
+  _euro(v){ if(v===null||v===undefined) return '—'; const locale=this._lang==='nl'?'nl-NL':this._lang==='de'?'de-DE':'en-GB'; return new Intl.NumberFormat(locale,{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(v); }
   _kwh(v){ return `${Number(v||0).toFixed(1)} kWh`; }
 
   _build(){

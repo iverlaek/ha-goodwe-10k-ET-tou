@@ -29,7 +29,7 @@
  * Ships with the integration and is loaded automatically. Configure with:
  *
  *   type: custom:goodwe-tou-cost-card
- *   title: Elektriciteitskosten                   # optional
+ *   title: Electricity costs                     # optional
  *   language: nl                                  # optional, overrides the language
  *   prefix: goodwe_time_of_use                    # optional entity-id prefix
  *   import_entity: sensor.p1_meter_energy_import
@@ -53,7 +53,7 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -105,7 +105,7 @@ const LANGS = {
     inverterWaiting: "Wacht tot de omvormer terugkomt",
   },
   en: {
-    title: "Electricity cost",
+    title: "Electricity costs",
     used: "Used so far",
     total: "Expected total today",
     remaining: "{value} still expected",

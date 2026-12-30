@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.11)
+## Current status (v4.4.12)
 
-- Release: `v4.4.11` (manifest/tag aligned).
+- Release: `v4.4.12` (manifest/tag aligned).
+- Card titles and language overrides reviewed across NL/EN/DE. Removed the forced English `(day ahead)` suffix, added German support to the overview card title, fixed the savings-card language override and German number format, added `language`/`title` support to the energy-cost and SOC cards, and made the energy-cost card keep its title while showing the price source/date as a subtitle. Example dashboards and visual card previews are in [`examples/`](examples/README.md).
 - Fixed the diagnostics log card failing to build because its template lacked the HTML escape helper.
 - Planner log now explains the house-load budget with a table per day (date, kWh, profile source), including horizon length and average kWh/day.
 - Consumption profile can use a cumulative energy sensor (for example `sensor.total_load`) via hourly energy changes, ignores corrupted meter jumps, and power profiles clamp negative PV values before averaging so historical days are no longer underestimated. Profile refresh runs again after Home Assistant has finished starting.
@@ -1012,7 +1013,9 @@ automation:
 ## A dashboard
 
 A ready-to-paste dashboard is in
-[`dashboards/goodwe_tou.yaml`](dashboards/goodwe_tou.yaml). It opens with the
+[`dashboards/goodwe_tou.yaml`](dashboards/goodwe_tou.yaml). Localized card
+examples in Dutch, English and German are in [`examples/`](examples/README.md).
+It opens with the
 cost card, then shows the read-only overview, the planner, the battery SOC
 history graph, the solar power-flow card, the solar forecast clock, the Tibber
 price card, the manual charge/discharge buttons, the activity log and the

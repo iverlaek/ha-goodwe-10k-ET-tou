@@ -3,7 +3,7 @@
 // The planner card uses window.GOODWE_TOU_I18N.en (or .nl). Default: en.
 window.GOODWE_TOU_I18N = {
   en: {
-    title: "Planning using day-ahead electricity prices (Day Ahead)",
+    title: "Charge planning using day-ahead electricity prices",
     readFromInverter: "Read from inverter",
     calculate: "Calculate cheapest hours",
     applyToInverter: "Write to inverter",
@@ -61,6 +61,7 @@ window.GOODWE_TOU_I18N = {
     writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
     rwStatus: "Read/write status",
     energy: "Energy",
+    energyCostTitle: "Energy costs",
     gridImport: "Grid import",
     gasLabel: "Gas",
     hotWaterLabel: "Hot water",
@@ -114,7 +115,7 @@ window.GOODWE_TOU_I18N = {
     used_fallback_temp: "Using fallback temperature sensor"
   },
   nl: {
-    title: "Planning met day-ahead stroomprijzen (Day Ahead)",
+    title: "Laadplanning met day-ahead stroomprijzen",
     readFromInverter: "Lees uit omvormer",
     calculate: "Optimale prijzen berekenen",
     applyToInverter: "Naar omvormer schrijven",
@@ -172,6 +173,7 @@ window.GOODWE_TOU_I18N = {
     writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
     rwStatus: "Lees/schrijfstatus",
     energy: "Energie",
+    energyCostTitle: "Energiekosten",
     gridImport: "Netimport",
     gasLabel: "Gas",
     hotWaterLabel: "Warm water",
@@ -225,7 +227,7 @@ window.GOODWE_TOU_I18N = {
     used_fallback_temp: "Terugvaltemperatuursensor gebruikt"
   },
   de: {
-    title: "Planung mit Day-Ahead-Strompreisen (Day Ahead)",
+    title: "Ladeplanung mit Day-Ahead-Strompreisen",
     readFromInverter: "Vom Wechselrichter lesen",
     calculate: "Günstigste Stunden berechnen",
     applyToInverter: "Auf Wechselrichter schreiben",
@@ -283,6 +285,7 @@ window.GOODWE_TOU_I18N = {
     writeAllowed: "Lesen/Schreiben: Schreiben auf den Wechselrichter ist erlaubt. Klicken, um Nur-Lesen zu aktivieren.",
     rwStatus: "Lese-/Schreibstatus",
     energy: "Energie",
+    energyCostTitle: "Energiekosten",
     gridImport: "Netzimport",
     gasLabel: "Gas",
     hotWaterLabel: "Warmwasser",

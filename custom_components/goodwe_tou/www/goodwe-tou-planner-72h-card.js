@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -598,13 +598,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   // Card `language:` override, else logged-in HA user/UI language, else English.
   _resolveLang(hass) {
-    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     if (this._langOverride) return resolveLangCode(this._langOverride);
-    if (window.goodweTouLang) {
-      const l = window.goodweTouLang(hass);
-      if (l && l !== 'en') return l;
-      // if old goodweTouLang returned en, still prefer explicit HA non-en
-    }
+    if (window.goodweTouLang) return window.goodweTouLang(this._hass || this.hass || (typeof hass!=='undefined'?hass:null));
     const candidates = hass ? [hass.locale && hass.locale.language, hass.language, hass.user && hass.user.language, hass.selectedLanguage, document?.documentElement?.lang, localStorage.getItem('selectedLanguage'), navigator?.language] : [];
     for (const c of candidates) { const r = resolveLangCode(c); if (r && r !== 'en') return r; }
     for (const c of candidates) { const r = resolveLangCode(c); if (r) return r; }
@@ -623,11 +618,6 @@ class GoodweTouPlannerCard extends HTMLElement {
         const lang = (window.goodweTouLang ? window.goodweTouLang(this._hass) : (this._lang || 'en'));
         out = central[lang] || central.en || key;
       } else out = key;
-    }
-    if (key === "title" && typeof out === "string") {
-      out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
-      out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
-      out = out + " (day ahead)";
     }
     return out;
   }

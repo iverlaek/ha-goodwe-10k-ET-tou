@@ -18,14 +18,14 @@
  * Ships with the integration and is loaded automatically. Configure with:
  *
  *   type: custom:goodwe-tou-card
- *   title: GoodWe Time-of-Use optimalisatie (Day Ahead)  # optional; " (Version x.y.z)" is appended
+ *   title: GoodWe Time-of-Use-optimalisatie               # optional; " (Version x.y.z)" is appended
  *   prefix: goodwe_time_of_use                    # optional entity-id prefix
  *   soc_entity: sensor.battery_state_of_charge    # optional, for the graph
  *   hours_back: 24                                # optional, measured hours shown
  *   language: en                                  # optional, overrides the language
  */
 
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 const HOURS_BACK_DEFAULT = 24;
@@ -43,7 +43,7 @@ const GRID_HOURS = 4;
 // function when it takes an argument (a window number, a percentage).
 const LANGS = {
   nl: {
-    title: "GoodWe Time-of-Use optimalisatie (Day Ahead)",
+    title: "GoodWe Time-of-Use-optimalisatie",
     socTitle: "Batterij-SoC",
     measured: "gemeten",
     forecast: "voorspeld",
@@ -66,7 +66,7 @@ const LANGS = {
     writeAllowed: "Lezen/schrijven: de omvormer mag worden beschreven. Klik om alleen-lezen in te schakelen.",
   },
   en: {
-    title: "GoodWe Time-of-Use optimisation (Day Ahead)",
+    title: "GoodWe Time-of-Use optimisation",
     socTitle: "Battery SoC",
     measured: "measured",
     forecast: "forecast",
@@ -89,7 +89,7 @@ const LANGS = {
     writeAllowed: "Read/write: writing to the inverter is allowed. Click to enable read-only.",
   },
   de: {
-    title: "GoodWe Time-of-Use-Optimierung (Day Ahead)",
+    title: "GoodWe Time-of-Use-Optimierung",
     socTitle: "Batterie-SoC",
     measured: "gemessen",
     forecast: "Prognose",
@@ -348,26 +348,19 @@ class GoodweTouCard extends HTMLElement {
     return "nl";
   }
 
-  _normalizeTitle(value) {
-    let out = String(value || "").trim();
-    out = out.replace(/\s*\((day ahead|day-ahead)\)\s*/ig, " ").replace(/\s{2,}/g, " ").trim();
-    out = out.replace(/\bday[- ]ahead\b/ig, " ").replace(/\s{2,}/g, " ").replace(/\s+([:,.])/g, "$1").trim();
-    return out ? out + " (day ahead)" : "Goodwe TOU (day ahead)";
-  }
-
   _t(key, ...args) {
-    const central = window.GOODWE_TOU_TEXTS && window.GOODWE_TOU_TEXTS[key === "title" ? "main_card_title" : key];
-    let out;
-    if (central && typeof central === "object") {
-      const lang = this._lang === "nl" ? "nl" : "en";
-      out = central[lang] || central.original;
-    } else {
-      const table = LANGS[this._lang] || LANGS.nl;
+    const table = LANGS[this._lang] || LANGS.nl;
+    if (key in table) {
       const value = table[key];
-      out = typeof value === "function" ? value(...args) : value;
+      return typeof value === "function" ? value(...args) : value;
     }
-    if (key === "title" && typeof out === "string") out = this._normalizeTitle(out);
-    return out;
+    const central =
+      window.GOODWE_TOU_TEXTS &&
+      window.GOODWE_TOU_TEXTS[key === "title" ? "main_card_title" : key];
+    if (central && typeof central === "object") {
+      return central[this._lang] || central.en || central.original || key;
+    }
+    return key;
   }
 
   // -- construction ------------------------------------------------------
@@ -402,8 +395,7 @@ class GoodweTouCard extends HTMLElement {
         <div class="error" id="error"></div>
       </ha-card>
     `;
-    const rawTitle = this._title || this._t("title");
-    const title = this._normalizeTitle(rawTitle);
+    const title = this._title || this._t("title");
     root.querySelector(".title").textContent = `${title} (V.${CARD_VERSION})`;
     this._weekEl = root.querySelector("#week");
     this._chartEl = root.querySelector("#chart");

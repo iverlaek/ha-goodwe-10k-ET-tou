@@ -1,0 +1,78 @@
+# GoodWe TOU dashboard card examples (NL)
+# Kopieer deze configuratie in het dashboard of gebruik losse kaarten.
+title: "GoodWe TOU"
+views:
+  - title: "TOU-planning"
+    path: tou
+    cards:
+      - type: custom:goodwe-tou-planner-card
+        title: "Laadplanning met day-ahead stroomprijzen"
+        language: nl
+        price_entity: sensor.average_electricity_price
+
+      - type: custom:goodwe-tou-energy-cost-card
+        title: "Energiekosten"
+        language: nl
+        day: today
+
+      - type: custom:goodwe-tou-savings-card
+        title: "Dynamische energiekosten"
+        language: nl
+        import_entity: sensor.p1_meter_energy_import
+        export_entity: sensor.p1_meter_energy_export
+        usage_entity: sensor.house_consumption
+        price_entity: sensor.goodwe_time_of_use_stroomprijzen
+        fallback_price_entity: sensor.akkerv5_electricity_price
+
+      - type: custom:goodwe-tou-cost-card
+        title: "Elektriciteitskosten"
+        language: nl
+        import_entity: sensor.p1_meter_energy_import
+        export_entity: sensor.p1_meter_energy_export
+        price_entity: sensor.average_electricity_price
+        all_in_price_entity: sensor.goodwe_time_of_use_stroomprijzen
+        all_in_average_entity: sensor.akkerv5_electricity_price
+        profile_entity: sensor.goodwe_time_of_use_verbruiksprofiel
+        soc_entity: sensor.goodwe_effective_soc
+        capacity_kwh: 24
+        min_soc: 0
+        charge_kw: 6
+        discharge_kw: 6
+
+      - type: custom:goodwe-tou-card
+        title: "GoodWe Time-of-Use-optimalisatie"
+        language: nl
+        soc_entity: sensor.goodwe_effective_soc
+
+      - type: custom:goodwe-tou-power-card
+        title: "GoodWe vermogen"
+        language: nl
+        grid_entity: sensor.meter_active_power_total
+        invert_grid: false
+        soc_entity: sensor.goodwe_effective_soc
+        min_temp_entity: sensor.battery_min_cell_temperature
+        max_temp_entity: sensor.battery_max_cell_temperature
+        min_volt_entity: sensor.battery_min_cell_voltage
+        max_volt_entity: sensor.battery_max_cell_voltage
+
+      - type: custom:goodwe-tou-profile-card
+        title: "Verbruiksprofiel"
+        language: nl
+        profile_entity: sensor.goodwe_time_of_use_verbruiksprofiel
+
+      - type: custom:goodwe-tou-log-card
+        title: "Logboek"
+        language: nl
+
+      - type: custom:goodwe-tou-deviation-card
+        title: "Afwijking"
+        language: nl
+
+      - type: custom:goodwe-tou-mode-card
+        title: "Bedrijfsmodus"
+        language: nl
+
+      - type: custom:goodwe-tou-soc-card
+        title: "Batterij-SOC"
+        language: nl
+        soc_entity: sensor.goodwe_effective_soc

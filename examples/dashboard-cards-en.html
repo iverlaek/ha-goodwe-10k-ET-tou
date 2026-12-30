@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodWe TOU – dashboard card examples (English)</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f6f8; --card:#fff; --text:#1c1c1c; --muted:#5f6368; --border:#d9dee3; --accent:#03a9f4; --green:#2e7d32; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1c2127; --text:#e8eaed; --muted:#a8b0b8; --border:#343b44; --accent:#4fc3f7; } }
+* { box-sizing:border-box; }
+body { font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; margin:0; background:var(--bg); color:var(--text); }
+main { max-width:1120px; margin:0 auto; padding:28px 18px 48px; }
+h1 { font-size:1.55rem; margin:0 0 8px; }
+p { color:var(--muted); line-height:1.5; }
+code { background:rgba(128,128,128,.16); padding:1px 5px; border-radius:4px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; margin-top:22px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
+.card-title { font-size:1.08rem; font-weight:650; margin-bottom:2px; }
+.card-sub { color:var(--muted); font-size:.78rem; margin-bottom:12px; }
+.row { display:flex; justify-content:space-between; gap:14px; border-top:1px solid var(--border); padding:7px 0; font-size:.80rem; }
+.row:first-of-type { border-top:0; }
+.row span { color:var(--muted); }
+.row strong { text-align:right; font-weight:600; }
+.card-planner { border-left:4px solid var(--accent); }
+.card-energy { border-left:4px solid #4caf50; }
+.card-savings { border-left:4px solid #ff9800; }
+.card-cost { border-left:4px solid #03a9f4; }
+footer { margin-top:28px; color:var(--muted); font-size:.78rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>GoodWe TOU – dashboard card examples (English)</h1>
+<p>Examples of the GoodWe TOU dashboard cards in English. Titles and labels follow the Home Assistant language; use <code>language: en</code> to force English per card.</p>
+<p>A <code>title:</code> in your dashboard configuration overrides the default card title. Without <code>title:</code>, the card uses the translated title shown below.</p>
+<section class="grid">
+<article class="card card-planner">
+  <div class="card-title">Charge planning using day-ahead electricity prices</div>
+  <div class="card-sub">Today · Thursday 30 December</div>
+  <div class="row"><span>Legend</span><strong>Price · House load · PV forecast · Gas · SOC</strong></div><div class="row"><span>SOC now</span><strong>75% · 22.5 kWh stored · 16.8 kWh usable above 20%</strong></div><div class="row"><span>Today</span><strong>Electricity costs: €3.57 + €1.14 expected = €4.71 · Gas €1.85</strong></div><div class="row"><span>Gas</span><strong>Hot water 0.16 m³ · Heating 2.69 m³ · total 2.85 m³</strong></div><div class="row"><span>Tomorrow</span><strong>Charge 04:15–05:00 · Pause 21:15–23:59</strong></div>
+</article><article class="card card-energy">
+  <div class="card-title">Energy costs</div>
+  <div class="card-sub">Tibber prices of 30-12 11:00</div>
+  <div class="row"><span>Legend</span><strong>Grid import · Battery charge · Solar self-use · Battery discharge · Export · Gas</strong></div><div class="row"><span>Today</span><strong>Grid €3.57 · Gas €1.85 · total €5.42</strong></div>
+</article><article class="card card-savings">
+  <div class="card-title">Dynamic energy costs</div>
+  <div class="card-sub">Selected period</div>
+  <div class="row"><span>Today</span><strong>Import €3.57 · Export €0.00</strong></div><div class="row"><span>Period</span><strong>Import €48.20 · Export €1.15 · Gas €18.90</strong></div>
+</article><article class="card card-cost">
+  <div class="card-title">Electricity costs</div>
+  <div class="card-sub">Expected total today</div>
+  <div class="row"><span>Used so far</span><strong>€3.57</strong></div><div class="row"><span>Expected total today</span><strong>€4.71 · €1.14 still expected</strong></div>
+</article><article class="card card-overview">
+  <div class="card-title">GoodWe Time-of-Use optimisation</div>
+  <div class="card-sub">Battery SoC · measured / forecast</div>
+  <div class="row"><span>Today</span><strong>Window 1 · 20:45–23:59 · 100% charging</strong></div><div class="row"><span>Tomorrow</span><strong>Window 1 · 04:15–05:00 · 100% charging</strong></div>
+</article><article class="card card-power">
+  <div class="card-title">GoodWe power</div>
+  <div class="card-sub">Live energy overview</div>
+  <div class="row"><span>Battery SoC</span><strong>75%</strong></div><div class="row"><span>Grid</span><strong>import 420 W</strong></div><div class="row"><span>Cell temp</span><strong>14.0° / 26.0°C</strong></div><div class="row"><span>Cell voltage</span><strong>3.31 / 3.35 V</strong></div>
+</article><article class="card card-profile">
+  <div class="card-title">Consumption profile</div>
+  <div class="card-sub">Last 24 hours</div>
+  <div class="row"><span>House load</span><strong>30.5 kWh/day average</strong></div><div class="row"><span>Import</span><strong>4.2 kW peak</strong></div><div class="row"><span>Export</span><strong>0.8 kW peak</strong></div>
+</article><article class="card card-log">
+  <div class="card-title">Log</div>
+  <div class="card-sub">Newest changes</div>
+  <div class="row"><span>Plan applied</span><strong>2 changes · succeeded</strong></div><div class="row"><span>Optimal prices</span><strong>Window 1 · 20:45–23:59 · 100% charging</strong></div>
+</article><article class="card card-deviation">
+  <div class="card-title">Deviation</div>
+  <div class="card-sub">Hourly samples</div>
+  <div class="row"><span>Actual</span><strong>1.08 kW</strong></div><div class="row"><span>Planned</span><strong>1.02 kW</strong></div><div class="row"><span>Deviation</span><strong>+0.06 kW</strong></div>
+</article><article class="card card-mode">
+  <div class="card-title">Operating mode</div>
+  <div class="card-sub">Cost now</div>
+  <div class="row"><span>Time windows</span><strong>€4.71</strong></div><div class="row"><span>TOU automatic</span><strong>€4.71</strong></div><div class="row"><span>No battery</span><strong>€6.12</strong></div><div class="row"><span>Self consumption</span><strong>€5.40</strong></div>
+</article><article class="card card-soc">
+  <div class="card-title">Battery SOC</div>
+  <div class="card-sub">75%</div>
+  <div class="row"><span>Battery SoC</span><strong>75%</strong></div>
+</article>
+</section>
+<footer>GoodWe TOU integration · card titles and labels in this preview follow the same three languages as the integration.</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodWe TOU – voorbeelden van dashboardkaarten (Nederlands)</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f6f8; --card:#fff; --text:#1c1c1c; --muted:#5f6368; --border:#d9dee3; --accent:#03a9f4; --green:#2e7d32; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1c2127; --text:#e8eaed; --muted:#a8b0b8; --border:#343b44; --accent:#4fc3f7; } }
+* { box-sizing:border-box; }
+body { font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; margin:0; background:var(--bg); color:var(--text); }
+main { max-width:1120px; margin:0 auto; padding:28px 18px 48px; }
+h1 { font-size:1.55rem; margin:0 0 8px; }
+p { color:var(--muted); line-height:1.5; }
+code { background:rgba(128,128,128,.16); padding:1px 5px; border-radius:4px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; margin-top:22px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
+.card-title { font-size:1.08rem; font-weight:650; margin-bottom:2px; }
+.card-sub { color:var(--muted); font-size:.78rem; margin-bottom:12px; }
+.row { display:flex; justify-content:space-between; gap:14px; border-top:1px solid var(--border); padding:7px 0; font-size:.80rem; }
+.row:first-of-type { border-top:0; }
+.row span { color:var(--muted); }
+.row strong { text-align:right; font-weight:600; }
+.card-planner { border-left:4px solid var(--accent); }
+.card-energy { border-left:4px solid #4caf50; }
+.card-savings { border-left:4px solid #ff9800; }
+.card-cost { border-left:4px solid #03a9f4; }
+footer { margin-top:28px; color:var(--muted); font-size:.78rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>GoodWe TOU – voorbeelden van dashboardkaarten (Nederlands)</h1>
+<p>Voorbeelden van de GoodWe TOU dashboardkaarten in het Nederlands. De titels en labels volgen de taal van Home Assistant; met <code>language: nl</code> forceer je Nederlands per kaart.</p>
+<p>Een kaart met <code>title:</code> in je dashboard-configuratie overschrijft de standaardtitel. Zonder <code>title:</code> gebruikt de kaart de vertaalde titel hieronder.</p>
+<section class="grid">
+<article class="card card-planner">
+  <div class="card-title">Laadplanning met day-ahead stroomprijzen</div>
+  <div class="card-sub">Vandaag · donderdag 30 december</div>
+  <div class="row"><span>Legenda</span><strong>Prijs · Huisverbruik · PV-voorspelling · Gas · SOC</strong></div><div class="row"><span>SOC nu</span><strong>75% · 22,5 kWh opgeslagen · 16,8 kWh bruikbaar boven 20%</strong></div><div class="row"><span>Vandaag</span><strong>Elektriciteitskosten: €3,57 + €1,14 verwacht = €4,71 · Gas €1,85</strong></div><div class="row"><span>Gas</span><strong>Warm water 0,16 m³ · Verwarming 2,69 m³ · totaal 2,85 m³</strong></div><div class="row"><span>Morgen</span><strong>Laden 04:15–05:00 · Pauze 21:15–23:59</strong></div>
+</article><article class="card card-energy">
+  <div class="card-title">Energiekosten</div>
+  <div class="card-sub">Tibber prijzen van 30-12 11:00</div>
+  <div class="row"><span>Legenda</span><strong>Netimport · Batterij laden · Zon eigen verbruik · Batterij ontladen · Teruglevering · Gas</strong></div><div class="row"><span>Vandaag</span><strong>Net €3,57 · Gas €1,85 · totaal €5,42</strong></div>
+</article><article class="card card-savings">
+  <div class="card-title">Dynamische energiekosten</div>
+  <div class="card-sub">Geselecteerde periode</div>
+  <div class="row"><span>Vandaag</span><strong>Import €3,57 · Export €0,00</strong></div><div class="row"><span>Periode</span><strong>Import €48,20 · Export €1,15 · Gas €18,90</strong></div>
+</article><article class="card card-cost">
+  <div class="card-title">Elektriciteitskosten</div>
+  <div class="card-sub">Verwacht totaal vandaag</div>
+  <div class="row"><span>Nu al gebruikt</span><strong>€3,57</strong></div><div class="row"><span>Verwacht totaal vandaag</span><strong>€4,71 · nog €1,14 verwacht</strong></div>
+</article><article class="card card-overview">
+  <div class="card-title">GoodWe Time-of-Use-optimalisatie</div>
+  <div class="card-sub">Batterij-SoC · gemeten / voorspeld</div>
+  <div class="row"><span>Vandaag</span><strong>Venster 1 · 20:45–23:59 · 100% laden</strong></div><div class="row"><span>Morgen</span><strong>Venster 1 · 04:15–05:00 · 100% laden</strong></div>
+</article><article class="card card-power">
+  <div class="card-title">GoodWe vermogen</div>
+  <div class="card-sub">Live energieoverzicht</div>
+  <div class="row"><span>Batterij-SoC</span><strong>75%</strong></div><div class="row"><span>Net</span><strong>afname 420 W</strong></div><div class="row"><span>Cel-temp</span><strong>14,0° / 26,0°C</strong></div><div class="row"><span>Celspanning</span><strong>3,31 / 3,35 V</strong></div>
+</article><article class="card card-profile">
+  <div class="card-title">Verbruiksprofiel</div>
+  <div class="card-sub">Laatste 24 uur</div>
+  <div class="row"><span>Huisverbruik</span><strong>30,5 kWh/dag gemiddeld</strong></div><div class="row"><span>Import</span><strong>4,2 kW piek</strong></div><div class="row"><span>Export</span><strong>0,8 kW piek</strong></div>
+</article><article class="card card-log">
+  <div class="card-title">Logboek</div>
+  <div class="card-sub">Nieuwste wijzigingen</div>
+  <div class="row"><span>Plan toegepast</span><strong>2 wijzigingen · gelukt</strong></div><div class="row"><span>Optimale prijzen</span><strong>Venster 1 · 20:45–23:59 · 100% laden</strong></div>
+</article><article class="card card-deviation">
+  <div class="card-title">Afwijking</div>
+  <div class="card-sub">Uurmetingen</div>
+  <div class="row"><span>Werkelijk</span><strong>1,08 kW</strong></div><div class="row"><span>Gepland</span><strong>1,02 kW</strong></div><div class="row"><span>Afwijking</span><strong>+0,06 kW</strong></div>
+</article><article class="card card-mode">
+  <div class="card-title">Bedrijfsmodus</div>
+  <div class="card-sub">Kosten nu</div>
+  <div class="row"><span>Tijdvensters</span><strong>€4,71</strong></div><div class="row"><span>TOU automatisch</span><strong>€4,71</strong></div><div class="row"><span>Zonder batterij</span><strong>€6,12</strong></div><div class="row"><span>Zelfverbruik</span><strong>€5,40</strong></div>
+</article><article class="card card-soc">
+  <div class="card-title">Batterij-SOC</div>
+  <div class="card-sub">75%</div>
+  <div class="row"><span>Batterij-SoC</span><strong>75%</strong></div>
+</article>
+</section>
+<footer>GoodWe TOU integration · card titles and labels in this preview follow the same three languages as the integration.</footer>
+</main>
+</body>
+</html>

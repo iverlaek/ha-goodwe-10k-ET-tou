@@ -3,7 +3,7 @@
  * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
  * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];
@@ -29,8 +29,8 @@ function unitFactor(hass, id){ const u = (hass?.states?.[id]?.attributes?.unit_o
 function sumChange(res, hass){ const byHour=new Map(); for(const [id, arr] of Object.entries(res||{})){ const f=unitFactor(hass,id); for(const row of (arr||[])){ const t=new Date(row.start); if(Number.isNaN(t.getTime())) continue; const h=t.getHours(); const v=finite(row.change); if(v==null) continue; byHour.set(h,(byHour.get(h)||0)+Math.max(0,v)*f); } } return byHour; }
 
 class GoodweTouEnergyCostCard extends HTMLElement {
-  constructor(){ super(); this.attachShadow({mode:'open'}); this._hass=null; this._timer=null; this._built=false; this._days=[]; this._mode='cost'; }
-  setConfig(c){ this._config=c||{}; }
+  constructor(){ super(); this.attachShadow({mode:'open'}); this._hass=null; this._timer=null; this._built=false; this._days=[]; this._mode='cost'; this._langOverride=null; this._title=null; this._renderLang=null; }
+  setConfig(c){ this._config=c||{}; const base=String(this._config.language||'').toLowerCase().replace('_','-').split('-')[0]; this._langOverride=(base==='nl'||base==='en'||base==='de')?base:null; this._title=this._config.title||null; }
   connectedCallback(){
     this._render();
     this._timer=setInterval(()=>this._load(),5*60*1000);
@@ -46,9 +46,12 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     if(!d || isNaN(d.getTime())) return '';
     return this._fmtDateTime(d, {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
   }
-  _t(k, fb){ const lang=(window.goodweTouLang?window.goodweTouLang(this._hass):'en'); const d=(window.GOODWE_TOU_I18N&&(window.GOODWE_TOU_I18N[lang]||window.GOODWE_TOU_I18N.en))||{}; const e=(window.GOODWE_TOU_I18N&&window.GOODWE_TOU_I18N.en)||{}; return d[k]||e[k]||fb||k; }
+  _lang(){ if(this._langOverride) return this._langOverride; return window.goodweTouLang?window.goodweTouLang(this._hass):'en'; }
+  _t(k, fb){ const lang=this._lang(); const d=(window.GOODWE_TOU_I18N&&(window.GOODWE_TOU_I18N[lang]||window.GOODWE_TOU_I18N.en))||{}; const e=(window.GOODWE_TOU_I18N&&window.GOODWE_TOU_I18N.en)||{}; return d[k]||e[k]||fb||k; }
   set hass(h){
     this._hass=h;
+    const lang=this._lang();
+    if(this._built && this._renderLang && lang!==this._renderLang){ this._built=false; }
     if(!this._built) this._render();
     const now=Date.now();
     if(!this._lastLoad || (now-this._lastLoad)>5*60*1000) this._load();
@@ -270,12 +273,14 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     this._loading=false; this._draw();
   }
   _render(){
+    this._renderLang=this._lang();
     this.shadowRoot.innerHTML = `
       <style>
         :host{display:block;width:100%;}
         ha-card{ padding:14px 16px; background: rgba(76,175,80,0.10) !important; border: 1px solid rgba(76,175,80,0.35); width:100%; box-sizing:border-box; }
-        .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+        .head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;flex-wrap:wrap}
         .title{font-size:1.05rem;font-weight:600}
+        .subtitle{font-size:.72rem;color:var(--secondary-text-color);margin-top:2px}
         .tog button{font:inherit;font-size:.75rem;padding:4px 8px;border-radius:8px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color);cursor:pointer}
         .tog button.on{background:var(--primary-color);color:var(--text-primary-color,#fff)}
         .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--secondary-text-color);margin:6px 0 10px}
@@ -289,7 +294,7 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         .tip{position:absolute;pointer-events:none;z-index:5;background:rgba(20,20,20,.92);color:#fff;border:1px solid #555;border-radius:6px;padding:6px 8px;font-size:11px;line-height:1.35;white-space:nowrap;display:none;max-width:320px}
       </style>
       <ha-card>
-        <div class="head"><div class="title" id="title">${this._t('energy','Energy')} (V.${CARD_VERSION})</div>
+        <div class="head"><div><div class="title" id="title">${this._title || this._t('energyCostTitle','Energy costs')} (V.${CARD_VERSION})</div><div class="subtitle" id="subtitle"></div></div>
           <div class="tog"><button id="bCost" class="on">€</button><button id="bKwh">kWh</button></div>
         </div>
         <div class="legend">
@@ -329,24 +334,27 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     const gasLegend = this.shadowRoot?.querySelector('#gasLegend');
     if (gasLegend) gasLegend.style.display = this._hasGas ? '' : 'none';
     const titleEl=this.shadowRoot?.querySelector('#title');
+    const subtitleEl=this.shadowRoot?.querySelector('#subtitle');
     if(titleEl){
-      const base=this._t('energy','Energy')+` (V.${CARD_VERSION})`;
+      titleEl.textContent = `${this._title || this._t('energyCostTitle','Energy costs')} (V.${CARD_VERSION})`;
+      let subtitle = '';
       if(noTomorrowPrices){
-        titleEl.textContent = base + ' — ' + this._t('noTomorrowPrices','Nog geen nieuwe day-ahead prijzen bekend');
+        subtitle = this._t('noTomorrowPrices','Nog geen nieuwe day-ahead prijzen bekend');
       } else {
         const relDate = this._priceUpdated ? new Date(this._priceUpdated) : null;
         let rel = '';
         if(relDate && !isNaN(relDate.getTime())){
-          // show the day being displayed; keep release time
           const dayDate = rows[0]?.t ? new Date(rows[0].t) : relDate;
           const shown = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), relDate.getHours(), relDate.getMinutes(), 0, 0);
           rel = this._fmtRelease(shown.toISOString());
         }
         const src = this._priceSource || 'Tibber';
-        titleEl.textContent = rel
-          ? `${src} ${this._t('pricesOf','prijzen van')} ${rel} (v${CARD_VERSION})`
-          : `${src} ${this._t('pricesWord','prijzen')} (v${CARD_VERSION})`;
+        subtitle = rel
+          ? `${src} ${this._t('pricesOf','prijzen van')} ${rel}`
+          : `${src} ${this._t('pricesWord','prijzen')}`;
       }
+      if(subtitleEl){ subtitleEl.textContent = subtitle; subtitleEl.style.display = subtitle ? '' : 'none'; }
+      titleEl.title = subtitle;
     }
     host.innerHTML = `<div class="day" id="daywrap" style="grid-column:1/-1"><svg class="chart" viewBox="0 0 1400 350" preserveAspectRatio="none"></svg><div class="tip" id="tip"></div></div>`;
     const svg=host.querySelector('svg.chart');

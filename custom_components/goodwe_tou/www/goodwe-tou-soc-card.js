@@ -10,7 +10,7 @@
  *   title: Batterij SOC                          # optional
  */
 
-const CARD_VERSION = "4.4.11";
+const CARD_VERSION = "4.4.12";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 
 const STYLES = `
@@ -38,14 +38,29 @@ class GoodweTouSocCard extends HTMLElement {
     this._hass = null;
     this._entity = SOC_DEFAULT;
     this._title = "";
+    this._langOverride = null;
     this._built = false;
   }
 
   setConfig(config) {
     this._entity = (config && config.soc_entity) || SOC_DEFAULT;
     this._title = (config && config.title) || "";
+    const base = String((config && config.language) || "").toLowerCase().replace("_", "-").split("-")[0];
+    this._langOverride = (base === "nl" || base === "en" || base === "de") ? base : null;
     this._built = false;
     if (this._hass) this._build();
+  }
+
+  _lang() {
+    if (this._langOverride) return this._langOverride;
+    return window.goodweTouLang ? window.goodweTouLang(this._hass) : "en";
+  }
+
+  _defaultTitle() {
+    const lang = this._lang();
+    if (lang === "nl") return "Batterij-SOC";
+    if (lang === "de") return "Batterie-SoC";
+    return "Battery SOC";
   }
 
   getCardSize() {
@@ -63,7 +78,7 @@ class GoodweTouSocCard extends HTMLElement {
   }
 
   _t(key, fallback) {
-    const lang = window.goodweTouLang ? window.goodweTouLang(this._hass) : "en";
+    const lang = this._lang();
     const dict = (window.GOODWE_TOU_I18N && (window.GOODWE_TOU_I18N[lang] || window.GOODWE_TOU_I18N.en)) || {};
     return dict[key] || fallback || key;
   }
@@ -109,7 +124,7 @@ class GoodweTouSocCard extends HTMLElement {
           </div>
         </div>
         <div class="scale"><span>0%</span><span>100%</span></div>
-        <div class="version"><span>${this._title} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="${this._t("rwStatus", "Read/write status")}"></button></div>
+        <div class="version"><span>${this._title || this._defaultTitle()} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="${this._t("rwStatus", "Read/write status")}"></button></div>
       </ha-card>
     `;
     this._built = true;

@@ -5,8 +5,8 @@ window.GOODWE_TOU_TEXTS = {
   // Planner / common
   planning: { original: "Planning met stroomprijzen", nl: "Planning met stroomprijzen", en: "Planning with electricity prices" },
   planning_heading_day_ahead: { original: "Planning met stroomprijzen", nl: "Planning met stroomprijzen", en: "Planning with electricity prices" },
-  main_card_title: { original: "Goodwe TOU: optimialiseer kosten van je huisverbruik en je Dynamisch stroomcontract", nl: "Goodwe TOU: optimialiseer kosten van je huisverbruik en je Dynamisch stroomcontract", en: "Goodwe TOU: optimise the cost of your home usage and your dynamic electricity contract" },
-  dashboard_title: { original: "GoodWe TOU (Day Ahead)", nl: "GoodWe TOU (tijd-van-gebruik) (Day Ahead)", en: "GoodWe TOU (Day Ahead)" },
+  main_card_title: { original: "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract", nl: "Goodwe TOU: optimaliseer kosten van je huisverbruik en je dynamisch stroomcontract", en: "GoodWe TOU: optimise the cost of your home usage and your dynamic electricity contract", de: "GoodWe TOU: Kosten für Hausverbrauch und dynamischen Stromvertrag optimieren" },
+  dashboard_title: { original: "GoodWe TOU", nl: "GoodWe TOU (tijd-van-gebruik)", en: "GoodWe TOU", de: "GoodWe TOU (Zeit-von-Nutzung)" },
   tab_planning: { original: "TOU Planning (Day Ahead)", nl: "TOU-planning (Day Ahead)", en: "TOU Planning (Day Ahead)" },
   tab_diagnostics: { original: "GoodWe TOU diagnostics (Day Ahead)", nl: "GoodWe TOU diagnostiek (Day Ahead)", en: "GoodWe TOU diagnostics (Day Ahead)" },
   tab_status: { original: "TOU Status (Day Ahead)", nl: "TOU-status (Day Ahead)", en: "TOU Status (Day Ahead)" },
@@ -417,6 +417,10 @@ window.goodweTouLang = function(hass) {
   for (const c of candidates) {
     const base = String(c || '').toLowerCase().replace('_', '-').split('-')[0];
     if (base === 'nl') return 'nl';
+  }
+  for (const c of candidates) {
+    const base = String(c || '').toLowerCase().replace('_', '-').split('-')[0];
+    if (base === 'de') return 'de';
   }
   return 'en';
 };
