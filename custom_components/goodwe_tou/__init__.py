@@ -765,6 +765,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         """Recalculate after HA has started and the needed inputs are loaded."""
         try:
             try:
+                await coordinator._capture_weather_forecast(
+                    dt.datetime.now(dt.UTC).astimezone()
+                )
+            except Exception:  # pragma: no cover - weather is best effort
+                _LOGGER.debug("Startup weather forecast refresh failed", exc_info=True)
+            try:
                 await coordinator.async_refresh_profile()
             except Exception:  # pragma: no cover - profile refresh is best effort
                 _LOGGER.debug("Startup profile refresh failed", exc_info=True)
