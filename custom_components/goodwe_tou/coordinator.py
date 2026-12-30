@@ -6104,9 +6104,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "plan.cell_limited_soc",
                     voltage=int(cell_v) if cell_v is not None else 0,
                     spread=int(cell_spread) if cell_spread is not None else 0,
+                    bms=self._float_state(DEFAULT_SOC_ENTITY, soc_now_raw),
                     soc=soc_now,
-                    raw=soc_now_raw,
-                    cap=cell_cap if cell_cap is not None else soc_now,
                 ),
             )
         for day_plan in [plan, plan.tomorrow, *plan.outlook.values()]:

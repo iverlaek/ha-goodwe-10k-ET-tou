@@ -115,9 +115,9 @@ CATALOG: dict[str, dict[str, str]] = {
             "en ontladen wordt geblokkeerd tot de celspanning herstelt."
         ),
         "plan.cell_limited_soc": (
-            "Zwakke cel / BMS-beveiliging: laagste cel {voltage} mV, spreiding "
-            "{spread} mV; planner rekent met {soc:.0f}% in plaats van {raw:.0f}% "
-            "(lage SOC, batterij bijna leeg)."
+            "Celbeveiliging: laagste cel {voltage} mV, spreiding {spread} mV; "
+            "BMS-SOC {bms:.0f}% maar planner rekent met lage SOC {soc:.0f}% "
+            "(batterij bijna leeg)."
         ),
         "plan.overview": "Geplande tijdvakken \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
@@ -487,9 +487,9 @@ CATALOG: dict[str, dict[str, str]] = {
             "is blocked until cell voltage recovers."
         ),
         "plan.cell_limited_soc": (
-            "Weak cell / BMS protection: lowest cell {voltage} mV, spread "
-            "{spread} mV; planner treats SOC as {soc:.0f}% instead of {raw:.0f}% "
-            "(low SOC, battery nearly empty)."
+            "Cell protection: lowest cell {voltage} mV, spread {spread} mV; "
+            "BMS SOC {bms:.0f}% but planner uses low SOC {soc:.0f}% "
+            "(battery nearly empty)."
         ),
         "plan.overview": "Window plan \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
@@ -906,7 +906,7 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.charge_worth_it': 'Laden spart voraussichtlich €{saving:.2f}: €{cost:.2f} statt €{baseline:.2f}, wenn die Batterie in Ruhe gelassen wird.',
         'plan.coming_period': 'im kommenden Zeitraum',
         'plan.critical_cell_charge': 'Notladen: niedrigste Zellspannung {voltage} mV liegt auf/unter dem Sicherheitsgrenzwert ({threshold} mV). Laden wird erzwungen und Entladen blockiert, bis sich die Zellspannung erholt.',
-        'plan.cell_limited_soc': 'Schwache Zelle / BMS-Schutz: niedrigste Zelle {voltage} mV, Spread {spread} mV; Planer rechnet mit {soc:.0f}% statt {raw:.0f}% (niedriger SOC, Batterie fast leer).',
+        'plan.cell_limited_soc': 'Zellschutz: niedrigste Zelle {voltage} mV, Spread {spread} mV; BMS-SOC {bms:.0f}%, aber Planer rechnet mit niedrigem SOC {soc:.0f}% (Batterie fast leer).',
         'plan.discharge_reason': 'Teuerste {minutes:.0f} Min. von {when} (Durchschnitt €{avg:.3f}/kWh). Mit {power:.0f} kW werden hier {kwh:.1f} kWh entladen; das bringt etwa €{revenue:.2f}.',
         'plan.export_cap_note': 'Entladen ist auf {cap:.1f} kWh pro Tag begrenzt (max. {hours:.1f} Stunden Einspeisung bei Volllast pro Tag), damit die Batterie nicht zu früh leerläuft; über {min_soc:.0f}% sind {avail:.1f} kWh verfügbar.',
         'plan.export_skipped': 'Einspeisung übersprungen: Die teuerste Stunde erreicht €{best:.3f}/kWh; die Differenz von €{actual:.3f}/kWh (Verkaufspreis − Einkauf €{buy:.3f}/kWh) liegt unter €{spread:.2f}/kWh.',
