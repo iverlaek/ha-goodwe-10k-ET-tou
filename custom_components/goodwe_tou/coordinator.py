@@ -6508,6 +6508,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 day_plan.soc_raw = soc_now_raw
                 day_plan.cell_soc_cap = cell_cap
                 day_plan.cell_soc_reason = cell_reason
+                day_plan.cell_balance_active = balance_applied
 
         if not plan.windows:
             plan.notes.insert(0, self._t("plan.self_consumption_mode"))
@@ -6566,6 +6567,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "soc_raw": getattr(plan, "soc_raw", None),
             "cell_soc_cap": getattr(plan, "cell_soc_cap", None),
             "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
+            "cell_balance_active": bool(getattr(plan, "cell_balance_active", False)),
             "min_cell_voltage_mv": self.data.get("min_cell_voltage"),
             "cell_spread_mv": self.data.get("cell_spread"),
             "bms_discharge_protection": self._bms_discharge_protection(),
@@ -6621,6 +6623,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "soc_raw": getattr(plan, "soc_raw", None),
             "cell_soc_cap": getattr(plan, "cell_soc_cap", None),
             "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
+            "cell_balance_active": bool(getattr(plan, "cell_balance_active", False)),
             "pricing": {
                 "supplier_name": str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or ""),
                 "gas_entity": self._gas_entity() or "",

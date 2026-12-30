@@ -245,6 +245,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "soc_raw": plan.get("soc_raw"),
             "cell_soc_cap": plan.get("cell_soc_cap"),
             "cell_soc_reason": plan.get("cell_soc_reason"),
+            "cell_balance_active": bool(plan.get("cell_balance_active")),
             "soc_entity": self.coordinator._configured_soc_entity(),
         }
 

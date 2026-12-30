@@ -480,3 +480,12 @@ def test_planner_card_shows_eco_message_for_an_empty_optimum() -> None:
     # An empty optimum can be applied: no "calcFirst" guard in _applyOptimized.
     apply_opt = text.split("_applyOptimized()")[1].split("_applyChecks(")[0]
     assert 'this._t("calcFirst")' not in apply_opt
+
+
+def test_planner_card_marks_and_caps_forced_balancing_charge() -> None:
+    """Balance windows show the forced label and respect battery capacity."""
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "Balancing needed, forced charging" in text
+    assert "attrs.cell_balance_active" in text
+    assert "remainingChargeKwh" in text
+    assert "battery capacity-capped for BMS balancing" in text

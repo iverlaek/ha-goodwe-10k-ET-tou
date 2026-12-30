@@ -129,6 +129,7 @@ class Plan:
     soc_raw: float | None = None
     cell_soc_cap: float | None = None
     cell_soc_reason: str | None = None
+    cell_balance_active: bool = False
 
     @property
     def summary(self) -> str:

@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.25)
+## Current status (v4.4.26)
 
-- Release: `v4.4.25` (manifest/tag aligned).
+- Release: `v4.4.26` (manifest/tag aligned).
+- Marked forced cell-balancing charge windows in the planner with “Balancing needed, forced charging” and capped their displayed charge energy/cost by the actual room left in the battery (no more >60 kWh estimates for a 30 kWh pack).
 - Added early BMS/cell warnings (`cel laag`, `CELL inbalans`, snelle celdaling, BMS-beveiliging/verlaagde ontlaadlimiet) with a visible planner badge, persistent notification and log entries (activity log + Home Assistant log). Fast cell sag is detected from recent lowest-cell voltage history.
 - When a cell warning/protection is active, the planner now waits for moderate prices (does not charge during the expensive peak), holds the battery on reserve, then charges continuously to 100% for a long block including extra BMS balancing time.
 - Made the watched SOC cell-health aware: the planner now honors the configured SOC entity again and derates its SOC when cell voltage/spread signals weak cells or when the BMS sets the discharge limit to 0 A (protection mode). It treats such a battery as nearly empty instead of trusting an optimistic BMS SOC, and no longer rewrites the configured minimum SOC.

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.25";
+const CARD_VERSION = "4.4.26";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -5026,6 +5026,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       const chargeKw = Number(attrs.charge_kw || 0) || maxCharge;
       const dischargeKw = Number(attrs.discharge_kw || 0) || maxCharge;
       const pct = seg.mode === "general" ? 0 : (Number(seg.pct) || 100);
+      const chargeMode = ["charge", "extra_charge", "protective_charge"].includes(seg.mode);
+      const balancingForced = !!attrs.cell_balance_active && chargeMode && pct >= 50;
       const dayStart = this._dayStart ? this._dayStart() : null;
       const nextDay = dayStart ? addDays(dayStart, 1) : null;
       const dayProfile = this._profileForDay(dayStart || (this._now || new Date()));
@@ -5033,6 +5035,31 @@ class GoodweTouPlannerCard extends HTMLElement {
       const impArr = dayProfile.import;
       const expArr = dayProfile.export;
       const slots = (this._priceSlots || []).filter((s) => dayStart && s.t >= dayStart && s.t < nextDay);
+      let remainingChargeKwh = null;
+      if (balancingForced) {
+        const cap = Math.max(1, Number(attrs.capacity_kwh) || 30);
+        const targetSoc = Number.isFinite(Number(attrs.target_soc)) ? Number(attrs.target_soc) : 100;
+        let startSoc = NaN;
+        const dayOffset = this._offsetForKey(this._plan);
+        if (dayOffset === 0) {
+          const socSt = this._state(this._socEntityId());
+          startSoc = Number(socSt && socSt.state);
+        } else if (dayOffset === 1) {
+          const exp = Number(this._expectedDayStart && this._expectedDayStart[1]);
+          if (Number.isFinite(exp)) startSoc = exp;
+        }
+        if (!Number.isFinite(startSoc)) {
+          const socSt = this._state(this._socEntityId());
+          startSoc = Number(socSt && socSt.state);
+        }
+        if (Number.isFinite(startSoc)) {
+          const rteState = this._state("number.goodwe_time_of_use_rte");
+          const rteValue = Number(rteState && rteState.state);
+          const rte = clamp((Number.isFinite(rteValue) ? rteValue : 95) / 100, 0.1, 1);
+          const roomKwh = Math.max(0, (targetSoc - startSoc) / 100 * cap);
+          remainingChargeKwh = roomKwh / rte;
+        }
+      }
       if (seg.enabled && durH > 0 && slots.length) {
         let totalKwh = 0, totalCost = 0, n = 0;
         const now = this._now || new Date();
@@ -5053,8 +5080,14 @@ class GoodweTouPlannerCard extends HTMLElement {
             const p = (seg.mode === "general" ? 0 : (Number(seg.pct) || 100) / 100);
             const netHouse = houseKwh - (dayStart ? this._pvKwhAtIndex(dayStart, idx) : 0);
             if (seg.mode === "discharge") net = netHouse - dischargeKw * p * 0.25;
-            else if (["charge","extra_charge","protective_charge"].includes(seg.mode)) net = netHouse + chargeKw * p * 0.25;
-            else net = netHouse;
+            else if (chargeMode) {
+              let batteryChargeKwh = chargeKw * p * 0.25;
+              if (remainingChargeKwh !== null) {
+                batteryChargeKwh = Math.min(batteryChargeKwh, Math.max(0, remainingChargeKwh));
+                remainingChargeKwh -= batteryChargeKwh;
+              }
+              net = netHouse + batteryChargeKwh;
+            } else net = netHouse;
           }
           totalKwh += net;
           const price = net < 0 ? (Number(s.exportPrice ?? s.price)) : Number(s.price);
@@ -5067,11 +5100,11 @@ class GoodweTouPlannerCard extends HTMLElement {
             text = `${exportKwh.toFixed(1)} kWh +€${(-totalCost).toFixed(2)}`;
             r.costEl.classList.add("gain");
             r.costEl.title = `Export ~${exportKwh.toFixed(1)} kWh, gain ~€${(-totalCost).toFixed(2)} (discharge ${dischargeKw}kW ${pct}% − house, per-slot prices)`;
-          } else if (["charge", "extra_charge", "protective_charge"].includes(seg.mode)) {
+          } else if (chargeMode) {
             const gridKwh = Math.max(0, totalKwh);
-            text = `${gridKwh.toFixed(1)} kWh €${totalCost.toFixed(2)}`;
+            text = `${gridKwh.toFixed(1)} kWh €${totalCost.toFixed(2)}${balancingForced ? " · Balancing needed, forced charging" : ""}`;
             r.costEl.classList.add("cost");
-            r.costEl.title = `Grid ~${gridKwh.toFixed(1)} kWh, cost ~€${totalCost.toFixed(2)} (charge ${chargeKw}kW ${pct}% + house, per-slot prices)`;
+            r.costEl.title = `Grid ~${gridKwh.toFixed(1)} kWh, cost ~€${totalCost.toFixed(2)} (charge ${chargeKw}kW ${pct}% + house, per-slot prices${balancingForced ? "; battery capacity-capped for BMS balancing" : ""})`;
           }
         }
       }
