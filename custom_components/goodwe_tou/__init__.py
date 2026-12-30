@@ -789,7 +789,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.async_create_task(_startup_replan())
     else:
         def _on_homeassistant_started(_event: object) -> None:
-            hass.async_create_task(_startup_replan())
+            hass.loop.call_soon_threadsafe(
+                lambda: hass.async_create_task(_startup_replan())
+            )
 
         entry.async_on_unload(
             hass.bus.async_listen_once(
