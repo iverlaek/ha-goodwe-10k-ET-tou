@@ -1241,8 +1241,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
             coord = coordinators[0]
             min_soc = int(call.data["min_soc"])
-            new_options = {**coord.entry.options, CONF_MIN_SOC: min_soc}
-            hass.config_entries.async_update_entry(coord.entry, options=new_options)
+            new_options = {**coord.config_entry.options, CONF_MIN_SOC: min_soc}
+            hass.config_entries.async_update_entry(coord.config_entry, options=new_options)
             coord._publish(coord.data)
 
         hass.services.async_register(
