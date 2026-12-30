@@ -119,6 +119,8 @@ class Plan:
     export_min_spread: float | None = None
     #: The plan for the following day, when the horizon spans two days.
     tomorrow: "Plan | None" = None
+    #: Per-day slices for forecast days beyond tomorrow (ISO date -> Plan).
+    outlook: dict[str, "Plan"] = field(default_factory=dict)
     #: 15-min slot schedule for rolling 4-window execution. Each entry is
     #: {"time": iso, "mode": "charge|discharge|off", "power": int}
     slot_schedule: list[dict[str, object]] = field(default_factory=list)
@@ -701,9 +703,7 @@ def _find_best_hold(
     """
     if not charge_idx:
         return None, None
-    charge_end = max(charge_idx) + 1
-    if charge_end >= len(future):
-        return None, None
+    charge_runs = _group_runs(sorted(set(charge_idx)))
     trace: list[float] = []
     _simulate_cost(
         future,
@@ -714,44 +714,73 @@ def _find_best_hold(
         trace_out=trace,
         **common,
     )
-    floor_idx: int | None = None
-    for index in range(charge_end, len(trace)):
-        if trace[index] <= 1e-9:
-            floor_idx = index
-            break
-    if floor_idx is None or floor_idx <= charge_end:
-        return None, None
-    # Only preserve energy if there is a later purchase it can displace at a
-    # meaningfully higher price than buying the house load during the hold.
-    peak_price = max((slot.price for slot in future[floor_idx:]), default=0.0)
-    if peak_price <= 0:
-        return None, None
     min_gain = 0.02  # €/kWh; ignore marginal/noise trades
-    cheap_limit = peak_price - min_gain
     max_hold_slots = max(4, int(round(6 * 60 / max(1, slot_minutes))))
     best_hold: tuple[int, int] | None = None
     best_cost = charge_cost
-    for start in range(charge_end, floor_idx):
-        if future[start].price > cheap_limit:
+    for run_pos, (_run_start, run_stop) in enumerate(charge_runs):
+        charge_end = run_stop + 1
+        segment_end = (
+            charge_runs[run_pos + 1][0]
+            if run_pos + 1 < len(charge_runs)
+            else len(future)
+        )
+        if charge_end >= segment_end:
             continue
-        stop_limit = min(floor_idx, start + max_hold_slots)
-        for stop in range(start, stop_limit):
-            if future[stop].price > cheap_limit:
+        floor_idx: int | None = None
+        for index in range(charge_end, segment_end):
+            if trace[index] <= 1e-9:
+                floor_idx = index
                 break
-            hold_idx = range(start, stop + 1)
-            cost = _simulate_cost(
-                future,
-                profile,
-                standby_kw,
-                slot_minutes,
-                charge_idx=charge_idx,
-                hold_idx=hold_idx,
-                hold_kw=0.0,
-                **common,
-            )
-            if cost < best_cost - 1e-9:
-                best_cost = cost
-                best_hold = (start, stop)
+        if floor_idx is None or floor_idx <= charge_end:
+            continue
+        # Only preserve energy if there is a later purchase it can displace at a
+        # meaningfully higher price than buying the house load during the hold.
+        peak_price = max(
+            (slot.price for slot in future[floor_idx:segment_end]), default=0.0
+        )
+        if peak_price <= 0:
+            continue
+        cheap_limit = peak_price - min_gain
+        start = charge_end
+        while start < floor_idx:
+            if future[start].price > cheap_limit:
+                start += 1
+                continue
+            run_end = start
+            while (
+                run_end + 1 < floor_idx
+                and future[run_end + 1].price <= cheap_limit
+            ):
+                run_end += 1
+            run_len = run_end - start + 1
+            if run_len <= max_hold_slots:
+                candidates = [(start, run_end)]
+            else:
+                last_start = run_end - max_hold_slots + 1
+                candidates = [
+                    (s, s + max_hold_slots - 1)
+                    for s in range(start, last_start + 1)
+                ]
+            for hold_start, hold_stop in candidates:
+                hold_stop = min(hold_stop, floor_idx - 1, segment_end - 1)
+                if hold_stop < hold_start:
+                    continue
+                hold_idx = range(hold_start, hold_stop + 1)
+                cost = _simulate_cost(
+                    future,
+                    profile,
+                    standby_kw,
+                    slot_minutes,
+                    charge_idx=charge_idx,
+                    hold_idx=hold_idx,
+                    hold_kw=0.0,
+                    **common,
+                )
+                if cost < best_cost - 1e-9:
+                    best_cost = cost
+                    best_hold = (hold_start, hold_stop)
+            start = run_end + 1
     if best_hold is None or best_cost >= charge_cost - 0.01:
         return None, None
     return best_hold, best_cost
@@ -774,13 +803,15 @@ def _choose_charge(
     hold_kw: float,
     pv_credit_kwh: float = 0.0,
     pv_profile: Mapping[dt.datetime, float] | None = None,
+    max_blocks: int = 1,
 ) -> _ChargeChoice:
-    """The cheapest of: leave the battery alone, charge N cheap slots, or hold.
+    """Choose charge blocks across the full horizon and the best hold window.
 
-    ``cost`` is the predicted cost of the winning option; ``baseline`` is the
-    cost of doing nothing, so the note can show the euro saving. The baseline is
-    always a candidate, so charging or holding is only chosen when it is
-    genuinely cheaper over the whole horizon.
+    One contiguous charge block is considered per calendar day (up to
+    ``max_blocks``), using the projected SOC at that day's cheapest slots. This
+    lets a two-day / 192-slot horizon recharge again on the next day instead of
+    spending the whole horizon on a single block. ``cost`` is the predicted cost
+    of the winning option and ``baseline`` is the cost of doing nothing.
     """
     slot_hours = slot_minutes / 60.0
     common = dict(
@@ -802,49 +833,71 @@ def _choose_charge(
     best_charge_cost: float | None = None
     best_hold_cost: float | None = None
     morning_peak = False
-    if usable_kwh - soc_kwh > 1e-9:
-        # Full-charge budget: project the battery energy at the start of the
-        # cheapest charging block, because house load between now and then
-        # drains the battery. Pick a consecutive block of cheapest slots long
-        # enough to refill the battery from that projected level.
+    if usable_kwh - soc_kwh > 1e-9 and max_blocks > 0:
+        # Full-charge budget per calendar day across the whole horizon. For each
+        # day, project the battery energy at the start of its cheapest charging
+        # block (including earlier charge blocks), because house load between
+        # now and then drains the battery. This covers all 192 quarter-hour slots
+        # of a two-day horizon and gives tomorrow its own recharge block.
         per_slot = max(1e-6, charge_kw * rte * slot_hours)
-        count = min(
-            len(future), max(1, math.ceil((usable_kwh - soc_kwh) / per_slot))
-        )
-        block = _lowest_price_block(indexed, count)
-        for _ in range(8):
-            if not block:
+        days = sorted({slot.time.date() for slot in future})
+        selected: set[int] = set()
+        blocks: list[list[int]] = []
+        for day in days:
+            if len(blocks) >= max_blocks:
                 break
-            start_index = int(block[0])
-            soc_before = _projected_soc_kwh(
+            day_items = [(index, slot) for index, slot in indexed if slot.time.date() == day]
+            if not day_items:
+                continue
+            trace: list[float] = []
+            _simulate_cost(
                 future,
                 profile,
                 standby_kw,
                 slot_minutes,
-                start_index=start_index,
-                soc_kwh=soc_kwh,
-                usable_kwh=usable_kwh,
-                discharge_kw=discharge_kw,
-                rte=rte,
-                pv_credit_kwh=pv_credit_kwh,
-                pv_profile=pv_profile,
+                charge_idx=selected,
+                trace_out=trace,
+                **common,
             )
-            needed = max(0.0, usable_kwh - soc_before)
-            new_count = (
-                min(len(future), math.ceil(needed / per_slot))
-                if needed > 1e-6
-                else 0
+            first_index = int(day_items[0][0])
+            soc_start = (
+                trace[first_index - 1]
+                if first_index > 0
+                else min(usable_kwh, soc_kwh)
             )
-            if new_count <= 0:
-                count = 0
-                block = []
-                break
-            if new_count == count:
-                break
-            count = new_count
-            block = _lowest_price_block(indexed, count)
-        if block:
-            chosen = frozenset(block)
+            count = min(
+                len(day_items),
+                max(1, math.ceil(max(0.0, usable_kwh - soc_start) / per_slot)),
+            )
+            block = _lowest_price_block(day_items, count)
+            for _ in range(8):
+                if not block:
+                    break
+                start_index = int(block[0])
+                soc_before = (
+                    trace[start_index - 1]
+                    if start_index > 0
+                    else min(usable_kwh, soc_kwh)
+                )
+                needed = max(0.0, usable_kwh - soc_before)
+                new_count = (
+                    min(len(day_items), math.ceil(needed / per_slot))
+                    if needed > 1e-6
+                    else 0
+                )
+                if new_count <= 0:
+                    count = 0
+                    block = []
+                    break
+                if new_count == count:
+                    break
+                count = new_count
+                block = _lowest_price_block(day_items, count)
+            if block:
+                blocks.append(block)
+                selected.update(block)
+        if selected:
+            chosen = sorted(selected)
             cost = _simulate_cost(
                 future,
                 profile,
@@ -855,14 +908,14 @@ def _choose_charge(
             )
             best_cost = cost
             best_charge_cost = cost
-            best_idx = sorted(block)
+            best_idx = chosen
             best_hold, best_hold_cost = _find_best_hold(
                 future,
                 profile,
                 standby_kw,
                 slot_minutes,
                 common=common,
-                charge_idx=sorted(block),
+                charge_idx=chosen,
                 charge_cost=cost,
             )
             if best_hold is not None and best_hold_cost is not None:
@@ -1013,8 +1066,8 @@ def build_plan(
         export_cap_kwh = discharge_power_kw * float(export_hours)
 
     budget = max(1, int(max_windows))
-    charge_windows = max(0, min(int(charge_windows), budget))
-    discharge_windows = max(0, min(int(discharge_windows), budget))
+    charge_windows = max(0, int(charge_windows))
+    discharge_windows = max(0, int(discharge_windows))
     per_day_discharge = export_cap_kwh is not None
 
     indexed = list(enumerate(future))
@@ -1080,6 +1133,7 @@ def build_plan(
             hold_kw=hold_kw if soc_above_min > 0 else 0.0,
             pv_credit_kwh=pv_credit_kwh,
             pv_profile=pv_profile,
+            max_blocks=len(horizon_days) if charge_windows > 0 else 0,
         )
         charge_idx = list(choice.charge)
         hold_run = choice.hold
@@ -1226,7 +1280,7 @@ def build_plan(
                 skipped_charge = True
 
     charge_runs = (
-        _merge_runs(_group_runs(charge_idx), charge_windows)
+        _merge_runs(_group_runs(charge_idx), charge_windows * len(horizon_days))
         if charge_idx and charge_windows
         else []
     )
@@ -1277,7 +1331,7 @@ def build_plan(
                 discharge_per_slot=discharge_per_slot,
                 total_energy_kwh=forced_discharge_kwh,
                 per_day_energy_kwh=export_cap_kwh,
-                max_runs=discharge_windows,
+                max_runs=discharge_windows * len(horizon_days),
             )
             if discharge_windows
             else []
@@ -1293,7 +1347,7 @@ def build_plan(
         )
         discharge_idx = _select_indices(candidates, count, cheapest=False)
         discharge_runs = (
-            _merge_runs(_group_runs(discharge_idx), discharge_windows)
+            _merge_runs(_group_runs(discharge_idx), discharge_windows * len(horizon_days))
             if discharge_idx and discharge_windows
             else []
         )

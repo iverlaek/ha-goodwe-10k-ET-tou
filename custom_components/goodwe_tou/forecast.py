@@ -68,6 +68,7 @@ def visible_slots(
     now: dt.datetime,
     *,
     max_days: int = 1,
+    hide_tomorrow: bool = True,
 ) -> list[dict[str, Any]]:
     """Normalise slots to ``{time, price}`` and hide future days until the afternoon.
 
@@ -92,7 +93,7 @@ def visible_slots(
             continue
         if moment.date() > horizon:
             continue
-        if moment.date() == tomorrow and now.hour < TOMORROW_HOUR:
+        if hide_tomorrow and moment.date() == tomorrow and now.hour < TOMORROW_HOUR:
             continue
         visible.append({"time": raw_time, "price": price})
     return visible

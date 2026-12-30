@@ -4499,7 +4499,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         records = (coordinator.data or {}).get("prices") if coordinator else None
         if not records:
             raise HomeAssistantError(self._t("error.tibber_not_fetched"))
-        records = visible_slots(records, dt.datetime.now(dt.UTC).astimezone())
+        records = visible_slots(
+            records,
+            dt.datetime.now(dt.UTC).astimezone(),
+            hide_tomorrow=False,
+        )
         slots = slots_from_prices(records)
         if not slots:
             raise HomeAssistantError(self._t("error.tibber_no_values"))
@@ -4515,6 +4519,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             records,
             dt.datetime.now(dt.UTC).astimezone(),
             max_days=PLANNER_HORIZON_DAYS,
+            hide_tomorrow=False,
         )
         slots = slots_from_prices(records)
         if not slots:
@@ -4638,7 +4643,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return default
 
     def _plan_cheapest_hours(
-        self, overrides: Mapping[str, Any] | None = None
+        self,
+        overrides: Mapping[str, Any] | None = None,
+        *,
+        force_rolling: bool = False,
     ) -> Plan:
         """Work out the cheapest charging / most expensive discharging hours.
 
@@ -4648,6 +4656,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ``calculate_cheapest_hours`` services are built on this.
         """
         overrides = overrides or {}
+        effective_mode = "auto" if force_rolling else self.planner_manual_mode
 
         def setting(key: str, default: Any) -> Any:
             if key in overrides and overrides[key] is not None:
@@ -4729,7 +4738,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         tomorrow_start = (now + dt.timedelta(days=1)).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
-        limit = horizon_end(now)
+        rolling_limit = (now + dt.timedelta(days=PLANNER_HORIZON_DAYS)).replace(
+            hour=23, minute=59, second=59, microsecond=999999
+        )
+        # The aggressive $$ mode keeps its original two-day horizon; the normal
+        # planner optimises the whole rolling 7-day x 96-slot opportunity list.
+        limit = (
+            horizon_end(now)
+            if effective_mode == "aggressive"
+            else rolling_limit
+        )
+        max_windows = max(8, (PLANNER_HORIZON_DAYS + 1) * 8)
 
         def build(window_slots, moment, current_soc, end):
             return build_plan(
@@ -4752,17 +4771,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 battery_cost_per_kwh=battery_cost_per_kwh,
                 charge_windows=charge_windows,
                 discharge_windows=discharge_windows,
+                max_windows=max_windows,
                 power_percent=window_power,
                 lang=self.language,
                 end=end,
             )
 
-        # One optimisation over the whole published horizon (now to tomorrow's
-        # midnight), split into the two columns the user can edit. Charging today
-        # is judged against tomorrow's prices too, and the 15-minute re-check
-        # keeps both columns on the minimum-cost line.
+        # One optimisation over the rolling published horizon (up to 7 x 96
+        # quarter-hour slots). Today and tomorrow are the writable/staged views;
+        # the forecast days are slices of this same plan.
         full = build(slots, now, soc, limit)
-        if self.planner_manual_mode == "aggressive":
+        if effective_mode == "aggressive":
             aggressive_min_soc = max(30.0, min_soc)
             try:
                 aggressive_full = build_aggressive_plan(
@@ -4825,9 +4844,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.debug("Aggressive planner failed; keeping A plan", exc_info=True)
                 full.notes.append(self._t("plan.aggressive_fallback"))
         pairs = list(zip(full.windows, full.reasons, strict=False))
+        today_bit = day_bit(now)
         tomorrow_bit = day_bit(tomorrow_start)
-        today_pairs = [pair for pair in pairs if not pair[0].mask & tomorrow_bit]
-        tomorrow_pairs = [pair for pair in pairs if pair[0].mask & tomorrow_bit]
+        today_pairs = [pair for pair in pairs if pair[0].mask & today_bit]
+        tomorrow_pairs = [
+            pair
+            for pair in pairs
+            if pair[0].mask & tomorrow_bit and not pair[0].mask & today_bit
+        ]
 
         def split(selected, notes):
             return Plan(
@@ -4847,6 +4871,28 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if tomorrow_pairs
             else Plan(lang=full.lang, notes=[self._t("plan.self_consumption_mode")])
         )
+        plan.outlook = {}
+        for offset in range(2, PLANNER_HORIZON_DAYS + 1):
+            day_date = now.date() + dt.timedelta(days=offset)
+            day_bit_mask = day_bit(
+                dt.datetime.combine(day_date, dt.time(0, 0), tzinfo=now.tzinfo)
+            )
+            day_pairs = [
+                pair
+                for pair in pairs
+                if pair[0].mask & day_bit_mask
+                and not pair[0].mask & today_bit
+                and not pair[0].mask & tomorrow_bit
+            ]
+            day_key = day_date.isoformat()
+            plan.outlook[day_key] = (
+                split(day_pairs, [self._t("plan.tomorrow_predicted_prices")])
+                if day_pairs
+                else Plan(
+                    lang=full.lang,
+                    notes=[self._t("plan.self_consumption_mode")],
+                )
+            )
         baseline = self._current_windows()
         if baseline:
             parts = [
@@ -5477,150 +5523,67 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_planner_outlook(
         self, overrides: Mapping[str, Any] | None = None
     ) -> dict[str, Any]:
-        """Planner-only charging hints for forecast days beyond tomorrow.
+        """Per-day views of the single rolling 7-day / 672-slot plan.
 
-        This reuses the optimizer's cost settings per future day, but is strictly
-        for the 7-day planner view. The returned windows are never written to the
-        inverter or staged for programming.
+        The optimizer runs once over today plus all available forecast days
+        (today + 6 = 7 x 96 slots). Days beyond tomorrow are only slices of that
+        same plan, never separately recomputed or written to the inverter.
         """
         overrides = overrides or {}
         try:
-            slots = self._price_slots_for(overrides)
+            plan = self._plan_cheapest_hours(overrides, force_rolling=True)
         except HomeAssistantError:
             return {"windows": [], "days": []}
         now = dt.datetime.now(dt.UTC).astimezone()
         today = now.date()
-        horizon_last = today + dt.timedelta(days=PLANNER_HORIZON_DAYS)
-        by_day: dict[dt.date, list[PriceSlot]] = {}
-        for slot in slots:
-            day = slot.time.date()
-            if today + dt.timedelta(days=2) <= day <= horizon_last:
-                by_day.setdefault(day, []).append(slot)
-        if not by_day:
+        outlook = plan.outlook or {}
+        if not outlook:
             return {"windows": [], "days": []}
 
-        def setting(key: str, default: Any) -> Any:
-            if key in overrides and overrides[key] is not None:
-                return overrides[key]
-            return self._option(key, default)
-
-        test_today, test_tomorrow = self._test_temp_overrides(overrides)
-        capacity_kwh = max(
-            0.0, float(setting(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH))
-        )
-        charge_kw, discharge_kw = self._power_settings(overrides)
-        standby_kw = self._standby_setting(overrides)
-        target_soc = 100.0
-        min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
-        max_soc = float(overrides.get("max_soc", target_soc) or target_soc)
-        rte = float(setting(CONF_RTE, DEFAULT_RTE))
-        battery_cost = float(
-            setting(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH)
-        )
-        export_hours = setting(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)
-        export_min_spread = float(
-            setting(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)
-        )
-        charge_windows = int(setting(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS))
-        discharge_windows = int(
-            setting(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)
-        )
-        window_power = max(
-            1, min(100, int(setting(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER)))
-        )
-        charge_kw = min(
-            charge_kw,
-            curve_value(self.charge_curve, window_power) * 100 / window_power,
-        )
-        discharge_kw = min(
-            discharge_kw,
-            curve_value(self.discharge_curve, window_power) * 100 / window_power,
-        )
-        load_profile = self._load_profile_sequence(test_today, test_tomorrow)
-        pv_profile = self._pv_forecast_slots(now, slot_minutes=15)
-
+        all_windows = []
+        for day_plan in [plan, plan.tomorrow, *outlook.values()]:
+            if day_plan is not None:
+                all_windows.extend(day_plan.windows)
+        sim_overrides = dict(overrides)
+        sim_overrides["windows"] = [
+            window_to_dict(window) for window in all_windows
+        ]
         try:
-            actual_points = await self.async_forecast_soc(overrides)
+            actual_points = await self.async_forecast_soc(sim_overrides)
         except Exception:
             actual_points = []
-        tomorrow_end = (
-            now + dt.timedelta(days=2)
-        ).replace(hour=0, minute=0, second=0, microsecond=0)
-        day_soc = self._float_state(DEFAULT_SOC_ENTITY, target_soc)
-        for moment, value in actual_points:
-            if moment <= tomorrow_end:
-                day_soc = float(value)
-            else:
-                break
+
+        def soc_at(moment: dt.datetime) -> float:
+            value = self._float_state(DEFAULT_SOC_ENTITY, 100.0)
+            for point_time, point_soc in actual_points:
+                if point_time <= moment:
+                    value = float(point_soc)
+                else:
+                    break
+            return value
 
         hint_windows: list[dict[str, Any]] = []
         days: list[dict[str, Any]] = []
         for offset in range(2, PLANNER_HORIZON_DAYS + 1):
             day = today + dt.timedelta(days=offset)
-            if day not in by_day:
-                break
+            day_key = day.isoformat()
+            day_plan = outlook.get(day_key)
+            if day_plan is None:
+                continue
             day_start = dt.datetime.combine(
                 day, dt.time(0, 0), tzinfo=now.tzinfo
             )
             day_end = day_start + dt.timedelta(days=1)
-            day_slots = [
-                slot for slot in by_day[day] if day_start <= slot.time < day_end
-            ]
-            if not day_slots:
-                break
-            plan = build_plan(
-                day_slots,
-                day_start,
-                soc=day_soc,
-                capacity_kwh=capacity_kwh,
-                charge_power_kw=charge_kw,
-                discharge_power_kw=discharge_kw,
-                target_soc=target_soc,
-                min_soc=min_soc,
-                pv_credit_kwh=0.0,
-                pv_profile=pv_profile,
-                standby_kw=standby_kw,
-                load_profile=load_profile,
-                export_hours=None if export_hours is None else float(export_hours),
-                export_min_spread=export_min_spread,
-                high_price_threshold=float(setting("high_price_threshold", 0.30)),
-                rte=rte,
-                battery_cost_per_kwh=battery_cost,
-                charge_windows=charge_windows,
-                discharge_windows=discharge_windows,
-                power_percent=window_power,
-                lang=self.language,
-                end=day_end,
-            )
-            points = forecast_soc(
-                plan.windows,
-                day_start,
-                day_end,
-                soc=day_soc,
-                capacity_kwh=capacity_kwh,
-                charge_power_kw=charge_kw,
-                discharge_power_kw=discharge_kw,
-                charge_curve=self.charge_curve,
-                discharge_curve=self.discharge_curve,
-                base_load_kw=standby_kw,
-                load_profile=load_profile,
-                pv_profile=pv_profile,
-                min_soc=min_soc,
-                max_soc=max_soc,
-                rte=rte,
-            )
-            end_soc = float(points[-1][1]) if points else day_soc
-            windows = [window_to_dict(window) for window in plan.windows]
+            windows = [window_to_dict(window) for window in day_plan.windows]
             hint_windows.extend(windows)
             days.append(
                 {
-                    "date": day.isoformat(),
+                    "date": day_key,
                     "windows": windows,
-                    "start_soc": round(day_soc, 1),
-                    "end_soc": round(end_soc, 1),
+                    "start_soc": round(soc_at(day_start), 1),
+                    "end_soc": round(soc_at(day_end), 1),
                 }
             )
-            day_soc = end_soc
         return {"windows": hint_windows, "days": days}
 
     async def async_set_cheapest_hours(

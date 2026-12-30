@@ -791,6 +791,45 @@ def test_no_trickle_charge_pause_before_the_peak():
     assert not any("vasthouden" in note for note in plan.notes)
 
 
+def test_rolling_seven_day_plan_charges_on_all_days():
+    """The rolling 7-day / 672-slot horizon gets a charge block per day."""
+    start = dt.datetime(2026, 12, 30, 0, 0)
+    prices = []
+    for day in range(7):
+        for index in range(96):
+            hour = (index * 15) // 60
+            if hour < 5:
+                price = 0.12
+            elif hour < 17:
+                price = 0.22
+            elif hour < 21:
+                price = 0.32
+            else:
+                price = 0.22
+            prices.append(price + day * 0.001)
+    plan = optimizer.build_plan(
+        _slots_from_prices(start, prices),
+        start,
+        soc=57,
+        capacity_kwh=30,
+        charge_power_kw=6,
+        discharge_power_kw=6,
+        target_soc=100,
+        min_soc=20,
+        standby_kw=0.0,
+        load_profile=_flat_profile(1.5),
+        rte=0.95,
+        battery_cost_per_kwh=0.05,
+        export_min_spread=0.0,
+        charge_windows=2,
+        discharge_windows=2,
+        max_windows=56,
+        end=start + dt.timedelta(days=7),
+    )
+    charge_days = {w.days for w in plan.windows if w.mode == "charge" and w.power > 2}
+    assert len(charge_days) == 7, "each day in the rolling week should recharge"
+
+
 def test_full_battery_hold_in_cheap_slot_protects_evening_peak():
     """Hold a full battery through a cheap period instead of self-consuming it."""
     start = dt.datetime(2026, 12, 30, 0, 0)

@@ -10,7 +10,7 @@
  *   title: Batterij SOC                          # optional
  */
 
-const CARD_VERSION = "4.2.7";
+const CARD_VERSION = "4.2.8";
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 
 const STYLES = `
