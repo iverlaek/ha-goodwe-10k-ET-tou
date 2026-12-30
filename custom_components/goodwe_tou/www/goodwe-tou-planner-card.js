@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.8";
+const CARD_VERSION = "4.4.9";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -65,6 +65,8 @@ const PAUSE_MAX_PCT = 2;
 // The fourth battery mode is no forced flow at all: the house uses its own
 // solar/battery power, i.e. self consumption (general mode on the inverter).
 const MODES = ["charge", "discharge", "pause", "general"];
+const LEGEND_STORAGE_KEY = "goodwe_tou_planner_legend_v1";
+const LEGEND_DEFAULT = { price: true, house: true, pv: true, gas: true, soc: true };
 
 // Everything the card says, per language. The Dutch table mirrors the original
 // card text exactly; the English table is the translation. A value may be a
@@ -814,6 +816,15 @@ const STYLES = `
   @media (prefers-color-scheme: dark) { .prices .plot .pv-summary { color: #ffcc66; background: rgba(0,0,0,.42); } }
   .prices .plot .gas-summary { position: absolute; top: 22px; left: 6px; z-index: 4; pointer-events: none; font-size: .66rem; font-weight: 600; color: var(--energy-gas-color, #8E021B); background: rgba(255,255,255,.76); border-radius: 5px; padding: 1px 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   @media (prefers-color-scheme: dark) { .prices .plot .gas-summary { color: #ff8a80; background: rgba(0,0,0,.45); } }
+  .graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; margin: 8px 0 10px; padding: 7px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--secondary-background-color); font-size: .74rem; color: var(--secondary-text-color); }
+  .graph-legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
+  .graph-legend input { margin: 0; accent-color: var(--primary-color); }
+  .graph-legend .lg-swatch { display: inline-block; flex: none; }
+  .graph-legend .lg-swatch.price { width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #42a5f5, #ef5350); }
+  .graph-legend .lg-swatch.house { width: 16px; height: 0; border-top: 2px solid #90a4ae; }
+  .graph-legend .lg-swatch.pv { width: 12px; height: 10px; border-radius: 2px; background: var(--energy-solar-color, #ff9800); opacity: .65; }
+  .graph-legend .lg-swatch.gas { width: 16px; height: 0; border-top: 3px solid var(--energy-gas-color, #8E021B); }
+  .graph-legend .lg-swatch.soc { width: 16px; height: 0; border-top: 2px solid #4fc3f7; }
   .ruler,
   .band,
   .wtrack { margin-left: 38px; margin-right: 38px; }
@@ -1004,6 +1015,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     this._priceSlots = [];
     this._pricesUsingTomorrowFallback = false;
+    this._seriesVisibility = { ...LEGEND_DEFAULT };
+    this._loadLegendState();
+    this._legendEventHandler = (event) => this._applyLegendState(event && event.detail);
+    window.addEventListener("goodwe-tou-planner-legend", this._legendEventHandler);
     this._pvForecastCache = null;
     this._priceGeom = null;
     this._priceHoverPos = null;
@@ -1373,6 +1388,76 @@ class GoodweTouPlannerCard extends HTMLElement {
       .join(", ");
   }
 
+  _loadLegendState() {
+    let stored = {};
+    try {
+      const raw = localStorage.getItem(LEGEND_STORAGE_KEY);
+      if (raw) stored = JSON.parse(raw) || {};
+    } catch (_) {
+      stored = {};
+    }
+    this._seriesVisibility = { ...LEGEND_DEFAULT };
+    for (const key of Object.keys(LEGEND_DEFAULT)) {
+      if (typeof stored[key] === "boolean") this._seriesVisibility[key] = stored[key];
+    }
+  }
+
+  _seriesVisible(key) {
+    return !this._seriesVisibility || this._seriesVisibility[key] !== false;
+  }
+
+  _legendHtml() {
+    const items = [
+      ["price", this._tf("legendPrice", "Price")],
+      ["house", this._tf("legendHouse", "House load")],
+      ["pv", this._tf("legendPv", "PV forecast")],
+      ["gas", this._tf("gasLabel", "Gas")],
+      ["soc", this._tf("legendSoc", "SOC")],
+    ];
+    return `<div class="graph-legend" id="graph_legend">${items
+      .map(
+        ([key, label]) =>
+          `<label><input type="checkbox" data-series="${key}" ${this._seriesVisible(key) ? "checked" : ""}> <span class="lg-swatch ${key}"></span>${escapeHtml(label)}</label>`
+      )
+      .join("")}</div>`;
+  }
+
+  _applyLegendState(detail) {
+    if (detail && typeof detail === "object") {
+      for (const key of Object.keys(LEGEND_DEFAULT)) {
+        if (typeof detail[key] === "boolean") this._seriesVisibility[key] = detail[key];
+      }
+    }
+    const root = this.shadowRoot;
+    if (root) {
+      root.querySelectorAll("#graph_legend input[data-series]").forEach((cb) => {
+        cb.checked = this._seriesVisible(cb.dataset.series);
+      });
+    }
+    this._refreshLegendPlots();
+  }
+
+  _setSeriesVisible(key, visible) {
+    this._seriesVisibility[key] = !!visible;
+    try {
+      localStorage.setItem(LEGEND_STORAGE_KEY, JSON.stringify(this._seriesVisibility));
+    } catch (_) {}
+    window.dispatchEvent(
+      new CustomEvent("goodwe-tou-planner-legend", {
+        detail: { [key]: !!visible },
+      })
+    );
+  }
+
+  _refreshLegendPlots() {
+    if (!this._built) return;
+    for (const key of this._planKeys()) {
+      const plan = this._plans[key];
+      if (!plan || !plan.plotEl) continue;
+      this._withPlan(key, () => this._renderPrices());
+    }
+  }
+
   _entity(domain, suffix) {
     return `${domain}.${this._prefix}_${suffix}`;
   }
@@ -1604,6 +1689,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderGasOverlay(plot, dayStart, visible) {
+    if (!this._seriesVisible("gas")) return;
     const gasDay = this._gasSeries?.days?.get(this._dateKey(dayStart));
     if (!gasDay) return;
     const kwh = Math.max(0, Number(gasDay.kwh || 0));
@@ -1646,7 +1732,10 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderPvOverlay(plot, dayStart, visible) {
-    if (!this._pvForecastMap() && !this._pvToday?.kwhBySlot) return;
+    const showHouse = this._seriesVisible("house");
+    const showPv = this._seriesVisible("pv");
+    if (!showHouse && !showPv) return;
+    if (!this._pvForecastMap() && !this._pvToday?.kwhBySlot && !showHouse) return;
     const rows = visible.map((slot) => ({
       slot,
       info: this._pvSlotInfo(slot, dayStart),
@@ -1678,7 +1767,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         const y = 100 - (houseKw / scaleKw) * 100;
         housePath += `${index ? " L" : "M"}${x.toFixed(3)} ${y.toFixed(2)} L${(x + width).toFixed(3)} ${y.toFixed(2)}`;
       });
-      if (housePath) {
+      if (housePath && showHouse) {
         const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
         line.setAttribute("d", housePath);
         line.setAttribute("fill", "none");
@@ -1688,7 +1777,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         line.setAttribute("opacity", "0.85");
         svg.appendChild(line);
       }
-      for (const { slot, info } of rows) {
+      if (showPv) for (const { slot, info } of rows) {
         if (!(info.pvKw > 0)) continue;
         const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
         const x = (minutes / DAY_MINUTES) * 100;
@@ -1710,6 +1799,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       }
       plot.appendChild(svg);
     }
+    if (!showPv) return;
     const summary = document.createElement("div");
     summary.className = "pv-summary";
     summary.textContent = `${this._t("pvSummary")} ${totalKwh.toFixed(1)} kWh · ${this._t("pvSaved")} €${totalSavings.toFixed(2)}`;
@@ -1833,6 +1923,7 @@ class GoodweTouPlannerCard extends HTMLElement {
             <ha-icon id="replan_warn" class="replan-warn" icon="mdi:alert-circle" role="img" style="display:none"></ha-icon>
           </div>
         </div>
+        ${this._legendHtml()}
         <div class="plans">
           ${this._planKeys()
             .map((key) => {
@@ -2043,6 +2134,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     root.querySelector("#copy-tomorrow-today")?.addEventListener("click", () =>
       this._copyTomorrowToToday()
     );
+    root.querySelectorAll("#graph_legend input[data-series]").forEach((cb) => {
+      cb.addEventListener("change", () =>
+        this._setSeriesVisible(cb.dataset.series, cb.checked)
+      );
+    });
 
     root.querySelector("#see_invoice")?.addEventListener("click", () => this._openInvoice());
     root.querySelector("#see_history")?.addEventListener("click", () => this._openHistory());
@@ -4161,6 +4257,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderSocOverlay(plot, dayStart, next) {
+    if (!this._seriesVisible("soc")) return;
     const now = this._now || new Date();
     const actual = (this._actualSocPoints || []).filter((p) => p.t >= dayStart && p.t < next);
     const forecast = (this._forecastSocPoints || []).filter((p) => p.t >= dayStart && p.t < next);
@@ -4334,7 +4431,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     );
     const fixedPriceRaw = Number(_planState?.attributes?.fixed_price);
     const colorThreshold = (Number.isFinite(fixedPriceRaw) ? fixedPriceRaw : 0.50); // EUR/kWh: below = blue/orange, above = orange/red
-    for (const slot of visible) {
+    if (this._seriesVisible("price")) for (const slot of visible) {
       const minutes = slot.t.getHours() * 60 + slot.t.getMinutes();
       const bar = document.createElement("div");
       bar.className = "pbar";

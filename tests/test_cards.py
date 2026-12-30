@@ -151,6 +151,18 @@ def test_planner_card_names_calculation_and_confirms_apply() -> None:
     assert '"✓ ✓ ✓"' in text
 
 
+def test_planner_legend_toggles_all_planning_panels() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'class="graph-legend"' in text
+    for series in ("price", "house", "pv", "gas", "soc"):
+        assert f'data-series="${{key}}"' in text
+        assert series in text
+    assert "_setSeriesVisible" in text
+    assert "_refreshLegendPlots" in text
+    assert "goodwe-tou-planner-legend" in text
+    assert "_seriesVisible(" in text
+
+
 def test_gas_split_is_rendered_on_three_cards() -> None:
     planner = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     energy = (_WWW / "goodwe-tou-energy-cost-card.js").read_text(encoding="utf-8")
