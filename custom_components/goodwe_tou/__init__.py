@@ -982,6 +982,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     "summary": tomorrow.summary if tomorrow else "",
                     "notes": list(tomorrow.notes) if tomorrow else [],
                 },
+                "soc_used": plan.soc_used,
+                "soc_raw": plan.soc_raw,
+                "cell_soc_cap": plan.cell_soc_cap,
+                "cell_soc_reason": plan.cell_soc_reason,
                 "profile": coordinator.planner_profile_payload(call.data),
             }
 

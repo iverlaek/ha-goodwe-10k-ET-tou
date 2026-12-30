@@ -124,6 +124,11 @@ class Plan:
     #: 15-min slot schedule for rolling 4-window execution. Each entry is
     #: {"time": iso, "mode": "charge|discharge|off", "power": int}
     slot_schedule: list[dict[str, object]] = field(default_factory=list)
+    #: Battery state used by the planner, including cell-health derating.
+    soc_used: float | None = None
+    soc_raw: float | None = None
+    cell_soc_cap: float | None = None
+    cell_soc_reason: str | None = None
 
     @property
     def summary(self) -> str:

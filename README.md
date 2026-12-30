@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.22)
+## Current status (v4.4.23)
 
-- Release: `v4.4.22` (manifest/tag aligned).
+- Release: `v4.4.23` (manifest/tag aligned).
+- Made the watched SOC cell-health aware: the planner now honors the configured SOC entity again and derates its SOC when cell voltage/spread signals weak cells or when the BMS sets the discharge limit to 0 A (protection mode). It treats such a battery as nearly empty instead of trusting an optimistic BMS SOC, and no longer rewrites the configured minimum SOC.
 - Moved today's battery cell info (temperature and min/max cell voltage) next to the planner legend, so today's and tomorrow's graphs start at the same height.
 - Fixed the `goodwe_tou.set_min_soc` service handler to use the coordinator's `config_entry` (the old attribute caused a 500 error), allowing the auto-adjusted minimum SOC to be restored.
 - Restored the predicted SOC line and SOC % axis on tomorrow's planner graph (today still has the actual+predicted line and battery status). Future d2–d6 panels remain free of battery info.

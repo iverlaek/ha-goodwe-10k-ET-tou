@@ -5709,6 +5709,60 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             bms_reserve = max(0.0, 100.0 - float(dod))
         return max(0.0, danger - bms_reserve)
 
+    def _configured_soc_entity(self) -> str:
+        """The SOC entity the user selected for watching/planning."""
+        return str(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY) or DEFAULT_SOC_ENTITY)
+
+    def _raw_watched_soc(self, default: float = 100.0) -> float:
+        configured = self._configured_soc_entity()
+        value = self._float_state(configured, None)
+        if value is None and configured != DEFAULT_SOC_ENTITY:
+            value = self._float_state(DEFAULT_SOC_ENTITY, None)
+        return default if value is None else float(value)
+
+    def _bms_discharge_protection(self) -> bool:
+        """True when the BMS reports that discharge is blocked (0 A limit)."""
+        limit = self._float_state("sensor.battery_discharge_limit", None)
+        return limit is not None and float(limit) <= 0.0
+
+    def _cell_soc_cap(self, min_soc: float) -> tuple[float | None, str | None]:
+        """Conservative SOC cap for weak-cell signs and BMS protection.
+
+        The BMS SOC can stay optimistic while one weak cell approaches the LFP
+        low-voltage knee. When cell voltage/spread signals weakness (or the BMS
+        has set the discharge limit to zero), planning must treat the battery as
+        nearly empty so it reserves/charges instead of counting phantom kWh.
+        """
+        if str(self._option(CONF_BATTERY_CHEMISTRY, DEFAULT_BATTERY_CHEMISTRY)) != BATTERY_CHEMISTRY_LFP:
+            return None, None
+        base = max(0.0, min(100.0, float(min_soc)))
+        cell_v = self.data.get("min_cell_voltage")
+        spread = self.data.get("cell_spread")
+        threshold = self._min_cell_voltage()
+        if self._bms_discharge_protection() or getattr(self, "_cell_guard_active", False):
+            return base, "protection"
+        if cell_v is not None and threshold > 0 and float(cell_v) <= threshold:
+            return base, "low_cell"
+        if cell_v is not None and float(cell_v) < 3300:
+            voltage = float(cell_v)
+            spread_v = float(spread) if spread is not None else 0.0
+            if voltage <= 3050 or spread_v >= 150:
+                return base, "weak_cells"
+            if voltage <= 3150 or spread_v >= 120:
+                return min(100.0, base + 10.0), "weak_cells"
+            if voltage <= 3200 or spread_v >= 100:
+                return min(100.0, base + 20.0), "weak_cells"
+        return None, None
+
+    def _watched_soc(self, min_soc: float, default: float = 100.0) -> tuple[float, float, float | None, str | None]:
+        """Return (soc used by planner, raw soc, cell cap, reason)."""
+        raw = self._raw_watched_soc(default)
+        soc = max(0.0, min(100.0, raw - self._soc_reserve_adjustment()))
+        cap, reason = self._cell_soc_cap(min_soc)
+        if cap is not None:
+            soc = min(soc, cap)
+        return soc, raw, cap, reason
+
     def _planning_soc(self, raw_soc: float | None) -> float | None:
         if raw_soc is None:
             return None
@@ -5745,8 +5799,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return overrides[key]
             return self._option(key, default)
 
-        # Always use the inverter SOC; derived "effective" SOC sensors can be wrong.
-        soc_entity = DEFAULT_SOC_ENTITY
+        soc_entity = self._configured_soc_entity()
         pv_entity = setting(CONF_PV_ENTITY, DEFAULT_PV_ENTITY)
         battery_count = int(float(setting(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT)))
         battery_capacity = float(setting(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH))
@@ -5762,21 +5815,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Full charge is the target for the planner calculation.
         target_soc = 100.0
         min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
-        # Protect against emptying on expensive hours when near-empty.
+        # Protect against emptying on expensive hours when near-empty.  Use the
+        # configured SOC entity (an effective/voltage-based SOC is less optimistic)
+        # and derate it further when cell voltages/spread or the BMS protection
+        # state say the pack is actually nearly empty.
         cell_v = self.data.get("min_cell_voltage")
         cell_spread = self.data.get("cell_spread")
         soc_now_raw = self._float_state(soc_entity, target_soc)
         soc_adjust = self._soc_reserve_adjustment()
         soc_now = max(0.0, min(100.0, soc_now_raw - soc_adjust))
-        # LFP BMS can report unusable remaining capacity near empty; when cell-protection
-        # is active, treat remaining usable battery as 0.
-        if str(self._option(CONF_BATTERY_CHEMISTRY, DEFAULT_BATTERY_CHEMISTRY)) == BATTERY_CHEMISTRY_LFP and getattr(self, '_cell_guard_active', False):
-            soc_now = min(soc_now, min_soc)
+        cell_cap, cell_reason = self._cell_soc_cap(min_soc)
+        if cell_cap is not None:
+            soc_now = min(soc_now, cell_cap)
         threshold_mv = self._min_cell_voltage()
         critical_cell = cell_v is not None and cell_v <= 3000
         low_cell = cell_v is not None and cell_v <= threshold_mv
-        if low_cell or (cell_spread is not None and cell_spread >= 150 and (cell_v or 9999) < 3300) or soc_now <= 5:
-            min_soc = max(min_soc, target_soc)  # hold reserve, no discharge below current target
         pv_factor = float(setting(CONF_PV_FACTOR, DEFAULT_PV_FACTOR))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
         battery_cost_per_kwh = float(
@@ -5802,7 +5855,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
         slots = self._price_slots_for(overrides)
-        soc = self._float_state(soc_entity, target_soc)
+        soc = soc_now
         pv_remaining = self._float_state(pv_entity, 0.0)
         # Conservative solar: only 50% of forecast is assumed to charge/offset load.
         pv_credit_kwh = max(0.0, pv_remaining * 0.5)
@@ -6044,6 +6097,25 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 plan.windows = plan.windows[: len(WINDOWS)]
 
+        if cell_reason:
+            plan.notes.insert(
+                0,
+                self._t(
+                    "plan.cell_limited_soc",
+                    voltage=int(cell_v) if cell_v is not None else 0,
+                    spread=int(cell_spread) if cell_spread is not None else 0,
+                    soc=soc_now,
+                    raw=soc_now_raw,
+                    cap=cell_cap if cell_cap is not None else soc_now,
+                ),
+            )
+        for day_plan in [plan, plan.tomorrow, *plan.outlook.values()]:
+            if day_plan is not None:
+                day_plan.soc_used = soc_now
+                day_plan.soc_raw = soc_now_raw
+                day_plan.cell_soc_cap = cell_cap
+                day_plan.cell_soc_reason = cell_reason
+
         if not plan.windows:
             plan.notes.insert(0, self._t("plan.self_consumption_mode"))
         return plan
@@ -6097,6 +6169,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rte": self._option(CONF_RTE, DEFAULT_RTE),
             "export_min_spread": self._option(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD),
             "load_profile_days": self._option(CONF_PROFILE_DAYS, DEFAULT_PROFILE_DAYS),
+            "soc_used": getattr(plan, "soc_used", None),
+            "soc_raw": getattr(plan, "soc_raw", None),
+            "cell_soc_cap": getattr(plan, "cell_soc_cap", None),
+            "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
+            "min_cell_voltage_mv": self.data.get("min_cell_voltage"),
+            "cell_spread_mv": self.data.get("cell_spread"),
+            "bms_discharge_protection": self._bms_discharge_protection(),
         }
         return {
             "time": now.isoformat(timespec="seconds"),
@@ -6145,6 +6224,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "capacity_kwh": float(self._option(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH) or 0),
             "min_soc": float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC) or 0),
             "target_soc": 100.0,
+            "soc_used": getattr(plan, "soc_used", None),
+            "soc_raw": getattr(plan, "soc_raw", None),
+            "cell_soc_cap": getattr(plan, "cell_soc_cap", None),
+            "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
             "pricing": {
                 "supplier_name": str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or ""),
                 "gas_entity": self._gas_entity() or "",
@@ -6530,8 +6613,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return overrides[key]
             return self._option(key, default)
 
-        # Always use the inverter SOC; derived "effective" SOC sensors can be wrong.
-        soc_entity = DEFAULT_SOC_ENTITY
+        soc_entity = self._configured_soc_entity()
         capacity_kwh = float(setting(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH))
         charge_kw, discharge_kw = self._power_settings(overrides)
         standby_kw = self._standby_setting(overrides)
@@ -6540,7 +6622,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         max_soc = float(overrides.get("max_soc", DEFAULT_TARGET_SOC))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
-        soc = self._float_state(soc_entity, target_soc)
+        soc_raw = self._float_state(soc_entity, target_soc)
+        soc = max(0.0, min(100.0, soc_raw - self._soc_reserve_adjustment()))
+        cell_cap, _ = self._cell_soc_cap(min_soc)
+        if cell_cap is not None:
+            soc = min(soc, cell_cap)
         raw_windows = overrides.get("windows")
         if isinstance(raw_windows, list) and raw_windows:
             windows = []
@@ -6640,7 +6726,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             actual_points = []
 
         def soc_at(moment: dt.datetime) -> float:
-            value = self._float_state(DEFAULT_SOC_ENTITY, 100.0)
+            value = self._watched_soc(max(20.0, float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))))[0]
             for point_time, point_soc in actual_points:
                 if point_time <= moment:
                     value = float(point_soc)
@@ -6990,25 +7076,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
     async def _async_adjust_danger_zone_from_voltage(self) -> None:
-        """If the configured low-cell threshold is reached, move SOC reserve."""
-        cell_v = self.data.get("min_cell_voltage")
-        threshold = self._min_cell_voltage()
-        if cell_v is None or threshold <= 0 or float(cell_v) > threshold:
-            return
-        # Prefer reported BMS SOC.
-        bms_soc = self._float_state("sensor.battery_state_of_charge", None)
-        if bms_soc is None:
-            bms_soc = self._float_state(self._option(CONF_SOC_ENTITY, DEFAULT_SOC_ENTITY), None)
-        if bms_soc is None:
-            return
-        new_min = int(max(0, min(100, round(float(bms_soc)))))
-        old_min = int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))
-        if new_min == old_min:
-            return
-        options = {**self.config_entry.options, CONF_MIN_SOC: new_min}
-        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
-        self._record("guard", reason=f"Min cell {cell_v}mV <= {threshold}mV: danger zone SOC adjusted {old_min}% -> {new_min}% (BMS SOC)")
-        self._publish(self.data)
+        """Keep the configured min SOC fixed; cell weakness is handled by the watched SOC.
+
+        Older builds rewrote ``min_soc`` to the optimistic BMS SOC when a cell
+        dipped, which left a huge fixed reserve (for example Safety 46%).  The
+        planner now derates its watched SOC instead, so the configured minimum
+        reserve stays under user control.
+        """
+        return None
 
     async def async_auto_replan(self, *, force: bool = False) -> Plan | None:
         """Re-check the plan and apply it when it is no longer optimal.

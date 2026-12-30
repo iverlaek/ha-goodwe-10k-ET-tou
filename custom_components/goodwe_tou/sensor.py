@@ -228,6 +228,11 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "capacity_kwh": capacity_kwh,
             "min_soc": float(opts.get("min_soc", 20) or 20),
             "target_soc": 100.0,
+            "soc_used": plan.get("soc_used"),
+            "soc_raw": plan.get("soc_raw"),
+            "cell_soc_cap": plan.get("cell_soc_cap"),
+            "cell_soc_reason": plan.get("cell_soc_reason"),
+            "soc_entity": self.coordinator._configured_soc_entity(),
         }
 
 

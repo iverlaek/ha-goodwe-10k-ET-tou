@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.21";
+const CARD_VERSION = "4.4.23";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1157,7 +1157,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._langOverride = this._config.language || null;
     this._title = this._config.title || null;
     this._priceEntity = this._config.price_entity || null;
-    this._socEntity = this._config.soc_entity || "sensor.battery_state_of_charge";
+    this._socEntity = this._config.soc_entity || null;
     this._solarEntity = this._config.solar_entity || "sensor.power_production_now";
     const spreadCt = Number(this._config.spread_ct);
     if (Number.isFinite(spreadCt) && spreadCt >= 0) {
@@ -1184,6 +1184,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._manualOnly = !!this._config.manual_only;
     this._built = false;
     if (this._hass) this._build();
+  }
+
+  _socEntityId() {
+    if (this._config && this._config.soc_entity) return this._config.soc_entity;
+    const planState = this._state ? this._state(this._entity("sensor", "plan")) : null;
+    const configured = planState && planState.attributes && planState.attributes.soc_entity;
+    if (configured) return configured;
+    return this._socEntity || "sensor.goodwe_effective_soc";
   }
 
   _hassSignatures(hass) {
@@ -1227,7 +1235,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     }`;
     const heavy = heavyIds.filter(Boolean).map(sigOf).join(";") + "|" + planExtra;
     const liveIds = [
-      this._socEntity,
+      this._socEntityId(),
       "sensor.battery_state_of_charge",
       "sensor.battery_power",
       "sensor.meter_active_power_total",
@@ -3205,7 +3213,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const planState = this._state(this._entity("sensor", "plan"));
       const cfgMinSoc = Number(planState?.attributes?.min_soc);
       const minSoc = Number.isFinite(cfgMinSoc) ? cfgMinSoc : 20;
-      const data = { soc_entity: this._socEntity, min_soc: minSoc, max_soc: 100 };
+      const data = { soc_entity: this._socEntityId(), min_soc: minSoc, max_soc: 100 };
       Object.assign(data, this._testParams());
       let wins = [];
       try {
@@ -3283,7 +3291,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         profileUpdated = !sameProfile;
       }
       try {
-        const socEntity = this._socEntity || "sensor.battery_state_of_charge";
+        const socEntity = this._socEntityId();
         const startToday = new Date(now);
         startToday.setHours(0, 0, 0, 0);
         const hist = await this._hass.callWS({
@@ -3335,7 +3343,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       const planState = this._state(this._entity("sensor", "plan"));
       const cfgMinSoc = Number(planState?.attributes?.min_soc);
       const minSoc = Number.isFinite(cfgMinSoc) ? cfgMinSoc : 20;
-      const data = { soc_entity: this._socEntity, min_soc: minSoc, max_soc: 100 };
+      const data = { soc_entity: this._socEntityId(), min_soc: minSoc, max_soc: 100 };
       Object.assign(data, this._testParams());
       let wins = [];
       try {
@@ -3541,7 +3549,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const batteryCostState = this._state ? this._state("number.goodwe_time_of_use_battery_cost") : null;
     const batteryCostValue = Number(batteryCostState && batteryCostState.state);
     const batteryCostPerKwh = (Number.isFinite(batteryCostValue) ? batteryCostValue : 5) / 100;
-    const socState = this._state ? this._state(this._socEntity || "sensor.battery_state_of_charge") : null;
+    const socState = this._state ? this._state(this._socEntityId()) : null;
     const liveSoc = Number(socState && socState.state);
     const forecastStartSoc = Number(
       this._expectedDayStart && this._expectedDayStart[dayDiff]
@@ -4029,7 +4037,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _renderSoc() {
-    const state = this._state(this._socEntity);
+    const state = this._state(this._socEntityId());
     const value = state ? Number(state.state) : NaN;
     const current = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
     const expectedStart = this._expectedDayStart || {};

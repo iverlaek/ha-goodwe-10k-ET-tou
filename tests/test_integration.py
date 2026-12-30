@@ -746,7 +746,9 @@ async def test_planner_uses_separate_soc_entity(
             DOMAIN, "calculate_cheapest_hours", {}, blocking=True, return_response=True
         )
 
-    assert any("Batterij 35%" in note for note in response["notes"]), response["notes"]
+    assert response["soc_used"] == 35.0
+    assert response["soc_raw"] == 35.0
+    assert response["cell_soc_reason"] is None
     assert not any("Batterij 80%" in note for note in response["notes"])
 
 
