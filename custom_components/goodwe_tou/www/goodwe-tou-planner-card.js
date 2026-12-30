@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.3.11";
+const CARD_VERSION = "4.4.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1260,6 +1260,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._loadExpectedSoc();
     this._loadP1Today();
     this._loadPvToday();
+    void this._loadGasSeries();
 
     const priceState = this._priceEntity ? this._state(this._priceEntity) : undefined;
     const priceSig = priceState ? priceState.last_updated : null;
@@ -1619,7 +1620,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         rect.setAttribute("y", (100 - height).toFixed(2));
         rect.setAttribute("width", width.toFixed(3));
         rect.setAttribute("height", Math.max(0.5, height).toFixed(2));
-        rect.setAttribute("fill", "#ffb300");
+        rect.setAttribute("fill", "var(--energy-solar-color, #ff9800)");
         rect.setAttribute("opacity", "0.36");
         svg.appendChild(rect);
       }
@@ -2728,6 +2729,26 @@ class GoodweTouPlannerCard extends HTMLElement {
     return result && result.response !== undefined ? result.response : result;
   }
 
+  async _loadGasSeries() {
+    const at = Date.now();
+    if (this._gasSeries?.at && at - this._gasSeries.at < 5 * 60 * 1000) return;
+    this._gasSeries = { at, days: new Map(), hasGas: false };
+    try {
+      const base = this._now || new Date();
+      const start = this._dateKey(base);
+      const end = this._dateKey(addDays(base, 1));
+      const res = await this._callServiceWithResponse("goodwe_tou", "get_gas_series", { start, end });
+      for (const day of (res?.days || [])) {
+        if (day?.day) this._gasSeries.days.set(day.day, day);
+      }
+      this._gasSeries.hasGas = !!res?.has_gas;
+      this._renderCostChips();
+      this._renderDayCost();
+    } catch (_) {
+      // Gas is optional; electricity planning keeps working without it.
+    }
+  }
+
   async _loadP1Today() {
     const at = Date.now();
     if (this._p1Today?.at && at - this._p1Today.at < 5 * 60 * 1000) return;
@@ -3403,8 +3424,18 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     const x = pastCost - pastExport;
     const y = futureCost - futureExport;
+    const gasDay = this._gasSeries?.days?.get(this._dateKey(dayStart));
+    const gasCost = gasDay ? Number(gasDay.cost || 0) : 0;
+    const gasKwh = gasDay ? Number(gasDay.kwh || 0) : 0;
+    const gasM3 = gasDay ? Number(gasDay.m3 || 0) : 0;
+    const hasGas = Number(this._gasSeries?.hasGas) && (gasM3 > 0.005 || gasCost > 0);
     return {
       cost: x + y,
+      electricityCost: x + y,
+      gasCost,
+      gasKwh,
+      gasM3,
+      hasGas,
       used: x,
       expected: y,
       hasPrices: slots.length > 0,
@@ -3621,11 +3652,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     const useNext = new Date().toISOString().slice(0,10) >= String(pr.switchoverDate || "9999-12-31");
     const activeFixed = useNext ? pr.nextYear : pr;
     const monthlyFixed = (Number(activeFixed.networkMonthly) || 0) + (Number(activeFixed.supplierMonthly) || 0);
-    const totalWithFixed = (Number(today.cost) || 0) + monthlyFixed;
+    const todayGas = today.hasGas ? Number(today.gasCost || 0) : 0;
+    const totalWithFixed = (Number(today.cost) || 0) + todayGas + monthlyFixed;
     const todayEl = root.querySelector("#daycost_val");
     const todayChip = root.querySelector("#daycost_chip");
     if (todayEl) todayEl.textContent = today.hasPrices
-      ? `${this._t('today') || 'Today'}: €${today.cost.toFixed(2)} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${monthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${totalWithFixed.toFixed(2)}`
+      ? `${this._t('today') || 'Today'}: €${today.cost.toFixed(2)}${today.hasGas ? ` + ${this._t('gasLabel') || 'Gas'} €${todayGas.toFixed(2)}` : ''} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${monthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${totalWithFixed.toFixed(2)}${today.hasGas ? ` · ${today.gasKwh.toFixed(1)} kWh (${today.gasM3.toFixed(2)} m³)` : ''}`
       : `${this._t('today') || 'Today'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
     if (todayChip) todayChip.title = this._t('todayCostTitle') || "Today = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = today electricity + monthly fixed.";
 
@@ -3633,11 +3665,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     const tomUseNext = addDays(todayStart,1).toISOString().slice(0,10) >= String(pr.switchoverDate || "9999-12-31");
     const tomFixedCfg = tomUseNext ? pr.nextYear : pr;
     const tomMonthlyFixed = (Number(tomFixedCfg.networkMonthly) || 0) + (Number(tomFixedCfg.supplierMonthly) || 0);
-    const tomTotal = (Number(tomorrow.cost) || 0) + tomMonthlyFixed;
+    const tomGas = tomorrow.hasGas ? Number(tomorrow.gasCost || 0) : 0;
+    const tomTotal = (Number(tomorrow.cost) || 0) + tomGas + tomMonthlyFixed;
     const tomEl = root.querySelector("#tomorrow_cost_val");
     const tomChip = root.querySelector("#tomorrow_cost_chip");
     if (tomEl) tomEl.textContent = tomorrow.hasPrices
-      ? `${this._t('tomorrow') || 'Tomorrow'}: €${tomorrow.cost.toFixed(2)} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${tomMonthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${tomTotal.toFixed(2)}`
+      ? `${this._t('tomorrow') || 'Tomorrow'}: €${tomorrow.cost.toFixed(2)}${tomorrow.hasGas ? ` + ${this._t('gasLabel') || 'Gas'} €${tomGas.toFixed(2)}` : ''} | ${this._t('monthlyFixed') || 'Monthly fixed'}: €${tomMonthlyFixed.toFixed(2)} | ${this._t('total') || 'Total'}: €${tomTotal.toFixed(2)}${tomorrow.hasGas ? ` · ${tomorrow.gasKwh.toFixed(1)} kWh (${tomorrow.gasM3.toFixed(2)} m³)` : ''}`
       : `${this._t('tomorrow') || 'Tomorrow'}: ${this._t('waitingPrices') || 'Waiting for prices'}`;
     if (tomChip) tomChip.title = this._t('tomorrowCostTitle') || "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.";
   }
@@ -3958,7 +3991,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     const summary = this._dayCostSummary(dayStart);
     if (!summary.hasPrices) { el.textContent = ""; return; }
     const label = this._offsetForKey(this._plan) > 0 ? (this._t("predictedCost") || "Predicted cost") : (this._t("estimatedCost") || "Estimated cost");
-    el.textContent = `${label}: €${summary.cost.toFixed(2)}`;
+    if (summary.hasGas) {
+      const gasLabel = this._t("gasLabel") || "Gas";
+      el.textContent = `${label}: €${summary.cost.toFixed(2)} + ${gasLabel} €${summary.gasCost.toFixed(2)} = €${(summary.cost + summary.gasCost).toFixed(2)} · ${summary.gasKwh.toFixed(1)} kWh (${summary.gasM3.toFixed(2)} m³)`;
+    } else {
+      el.textContent = `${label}: €${summary.cost.toFixed(2)}`;
+    }
   }
 
   _renderAxis() {

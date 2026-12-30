@@ -351,6 +351,16 @@ DEFAULT_PROFILE_ENABLED: Final = True
 DEFAULT_PROFILE_DAYS: Final = 0
 #: The house-consumption sensor the load profile is built from.
 DEFAULT_PROFILE_LOAD_ENTITY: Final = "sensor.house_consumption"
+#: Gas meter and tariff used for the whole-house energy-cost overview. Gas is
+#: converted to kWh with the caloric value (~9.8 kWh/m3) and included in the
+#: costs when the meter shows actual consumption.
+CONF_GAS_ENTITY: Final = "gas_entity"
+CONF_GAS_PRICE_PER_M3: Final = "gas_price_per_m3"
+CONF_GAS_CALORIFIC_KWH_PER_M3: Final = "gas_calorific_kwh_per_m3"
+DEFAULT_GAS_ENTITY: Final = "sensor.gas_meter_gas"
+DEFAULT_GAS_PRICE_PER_M3: Final = 0.65
+DEFAULT_GAS_CALORIFIC_KWH_PER_M3: Final = 9.8
+DEFAULT_HEATING_BASE_TEMP_C: Final = 18.0
 #: The signed grid-power sensor the import/export profiles are built from. The
 #: GoodWe meter reports a negative value while drawing from the grid.
 DEFAULT_PROFILE_GRID_ENTITY: Final = "sensor.meter_active_power_total"

@@ -130,6 +130,12 @@ from .const import (
     DEFAULT_EXPORT_HOURS,
     DEFAULT_EXPORT_LIMIT,
     DEFAULT_EXPORT_MIN_SPREAD,
+    CONF_GAS_ENTITY,
+    CONF_GAS_PRICE_PER_M3,
+    CONF_GAS_CALORIFIC_KWH_PER_M3,
+    DEFAULT_GAS_ENTITY,
+    DEFAULT_GAS_PRICE_PER_M3,
+    DEFAULT_GAS_CALORIFIC_KWH_PER_M3,
     DEFAULT_FIXED_PRICE,
     DEFAULT_HIGH_PRICE_THRESHOLD,
     DEFAULT_GRID_LIMIT_KW,
@@ -474,6 +480,9 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_EXPORT_HOURS, default=d(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
             vol.Optional(CONF_EXPORT_MIN_SPREAD, default=d(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
             vol.Optional(CONF_EXPORT_LIMIT, default=d(CONF_EXPORT_LIMIT, DEFAULT_EXPORT_LIMIT)): vol.All(int, vol.Range(min=0, max=50000)),
+            vol.Optional(CONF_GAS_ENTITY, default=d(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY)): str,
+            vol.Optional(CONF_GAS_PRICE_PER_M3, default=d(CONF_GAS_PRICE_PER_M3, DEFAULT_GAS_PRICE_PER_M3)): vol.All(vol.Coerce(float), vol.Range(min=0, max=5)),
+            vol.Optional(CONF_GAS_CALORIFIC_KWH_PER_M3, default=d(CONF_GAS_CALORIFIC_KWH_PER_M3, DEFAULT_GAS_CALORIFIC_KWH_PER_M3)): vol.All(vol.Coerce(float), vol.Range(min=1, max=15)),
         })
         return self.async_show_form(step_id="prices", data_schema=schema)
 

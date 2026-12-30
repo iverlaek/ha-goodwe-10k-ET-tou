@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.3.11";
+const CARD_VERSION = "4.4.0";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -13,13 +13,13 @@ const REFRESH_MS = 5 * 60_000;
 
 const LANGS = {
   nl: { title:"Dynamische energiekosten", today:"Vandaag", selectedPeriod:"Geselecteerde periode", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"kosten laden…", noData:"geen gegevens",
-    detail:"{use} in · {imp} uit · dynamisch: zelfde in/uit prijs", fixedCosts:"Vaste kosten", netCost:"Netto",
+    detail:"{use} in · {imp} uit · dynamisch: zelfde in/uit prijs", fixedCosts:"Vaste kosten", netCost:"Netto", gas:"Gas",
     graphTitle:"Cumulatieve dynamische energiekosten per dag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Maand", periodYear:"Jaar", periodNow:"Nu" },
   en: { title:"Dynamic energy costs", today:"Today", selectedPeriod:"Selected period", dynamicActual:"Net dynamic", importCost:"Import", exportValue:"Export", loading:"loading cost…", noData:"no data",
-    detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net",
+    detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net", gas:"Gas",
     graphTitle:"Cumulative dynamic energy costs per day", graphDynamic:"Net dynamic", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Month", periodYear:"Year", periodNow:"Now" },
   de: { title:"Dynamische Energiekosten", today:"Heute", selectedPeriod:"Ausgewählter Zeitraum", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"Kosten werden geladen…", noData:"keine Daten",
-    detail:"{use} bezogen · {imp} eingespeist · dynamisch: gleicher Import-/Exportpreis", fixedCosts:"Fixkosten", netCost:"Netto",
+    detail:"{use} bezogen · {imp} eingespeist · dynamisch: gleicher Import-/Exportpreis", fixedCosts:"Fixkosten", netCost:"Netto", gas:"Gas",
     graphTitle:"Kumulative dynamische Energiekosten pro Tag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Woche", periodMonth:"Monat", periodYear:"Jahr", periodNow:"Jetzt" },
 };
 
@@ -171,10 +171,11 @@ class GoodweTouSavingsCard extends HTMLElement {
             <div class="chart-tip" style="display:none;position:absolute;pointer-events:none;background:var(--card-background-color,#fff);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.2);white-space:nowrap;z-index:5"></div>
           </div>
           <div class="legend" id="cost-legend">
-            <label><input type="checkbox" data-series="import_cost" checked> <span class="dot" style="background:#ef5350"></span><span class="lg-imp"></span></label>
+            <label><input type="checkbox" data-series="import_cost" checked> <span class="dot" style="background:var(--energy-grid-consumption-color,#488fc2)"></span><span class="lg-imp"></span></label>
             <label><input type="checkbox" data-series="fixed" checked> <span class="dot" style="background:#ffb74d"></span><span class="lg-fixed"></span></label>
-            <label><input type="checkbox" data-series="export_value" checked> <span class="dot" style="background:#66bb6a"></span><span class="lg-exp"></span></label>
-            <label><input type="checkbox" data-series="net" checked> <span class="dot" style="background:#1e88e5"></span><span class="lg-net"></span></label>
+            <label><input type="checkbox" data-series="export_value" checked> <span class="dot" style="background:var(--energy-grid-return-color,#8353d1)"></span><span class="lg-exp"></span></label>
+            <label id="gasLegend" style="display:none"><input type="checkbox" data-series="gas" checked> <span class="dot" style="background:var(--energy-gas-color,#8E021B)"></span><span class="lg-gas"></span></label>
+            <label><input type="checkbox" data-series="net" checked> <span class="dot" style="background:var(--primary-color,#03a9f4)"></span><span class="lg-net"></span></label>
           </div>
         </div>
       </ha-card>`;
@@ -189,6 +190,7 @@ class GoodweTouSavingsCard extends HTMLElement {
     root.querySelector('.lg-imp').textContent=this._t('importCost');
     root.querySelector('.lg-fixed').textContent=this._t('fixedCosts');
     root.querySelector('.lg-exp').textContent=this._t('exportValue');
+    root.querySelector('.lg-gas').textContent=this._t('gas')||'Gas';
     root.querySelector('.lg-net').textContent=this._t('netCost');
     const labels={week:this._t('periodWeek'),month:this._t('periodMonth'),year:this._t('periodYear'),now:this._t('periodNow')};
     root.querySelectorAll('[data-period]').forEach(btn=>{ btn.textContent=labels[btn.dataset.period]||btn.dataset.period; btn.addEventListener('click',()=>{ if(btn.dataset.period==='now'){ this._period='week'; this._refDate=new Date(); } else { this._period=btn.dataset.period; } root.querySelectorAll('[data-period]').forEach(b=>b.classList.toggle('active', (btn.dataset.period==='now' ? b.dataset.period==='week' : b.dataset.period===this._period))); this._syncRangeInputs(); this._refresh(true); }); });
@@ -230,17 +232,22 @@ class GoodweTouSavingsCard extends HTMLElement {
       ]);
       const toSummary = (r) => {
         if (!r || !r.series) return null;
-        let importCost=0, earned=0, actual=0, imported=0, exported=0;
+        let importCost=0, earned=0, actual=0, imported=0, exported=0, gasCost=0, gasKwh=0, gasM3=0;
         const daily = r.series.map(d => {
           importCost += Number(d.import_cost||0);
           earned += Number(d.export_value||0);
           actual += Number(d.net||0);
           imported += Number(d.import_kwh||0);
           exported += Number(d.export_kwh||0);
-          return {...d, actual: Number(d.net||0), actualImport: Number(d.import_cost||0), actualExport: -Number(d.export_value||0)};
+          gasCost += Number(d.gas_cost||0);
+          gasKwh += Number(d.gas_kwh||0);
+          gasM3 += Number(d.gas_m3||0);
+          return {...d, actual: Number(d.net||0), actualImport: Number(d.import_cost||0), actualExport: -Number(d.export_value||0), gasCost: Number(d.gas_cost||0), gasKwh: Number(d.gas_kwh||0), gasM3: Number(d.gas_m3||0)};
         });
-        let ca=0,cai=0,cae=0; for(const d of daily){ ca+=d.actual; cai+=d.actualImport; cae+=d.actualExport; d.cumActual=+ca.toFixed(4); d.cumActualImport=+cai.toFixed(4); d.cumActualExport=+cae.toFixed(4); }
-        return {importCost, earned, actual, imported, exported, daily};
+        let ca=0,cai=0,cae=0,cg=0; for(const d of daily){ ca+=d.actual; cai+=d.actualImport; cae+=d.actualExport; cg+=d.gasCost; d.cumActual=+ca.toFixed(4); d.cumActualImport=+cai.toFixed(4); d.cumActualExport=+cae.toFixed(4); d.cumGas=+cg.toFixed(4); }
+        const gas = r.gas || {};
+        const hasGas = (gasM3 > 0.005) || (Number(gas.total_m3||0) > 0.005);
+        return {importCost, earned, actual, imported, exported, gasCost, gasKwh, gasM3, hasGas, gas, daily};
       };
       this._today = toSummary(todayRes);
       this._periodData = toSummary(rangeRes);
@@ -260,7 +267,11 @@ class GoodweTouSavingsCard extends HTMLElement {
       cells[2].textContent=this._euro(-data.earned);
     }
     const d=this._periodData||this._today;
-    root.querySelector('.detail').textContent = d ? this._t('detail', this._kwh(d.imported), this._kwh(d.exported), `€ ${EXPORT_FEE.toFixed(4)}`) : '';
+    let detail = d ? this._t('detail', this._kwh(d.imported), this._kwh(d.exported), `€ ${EXPORT_FEE.toFixed(4)}`) : '';
+    if (d && d.hasGas) {
+      detail += ` · ${this._t('gas')||'Gas'}: ${Number(d.gasKwh||0).toFixed(1)} kWh (${Number(d.gasM3||0).toFixed(1)} m³), ${this._euro(d.gasCost)}`;
+    }
+    root.querySelector('.detail').textContent = detail;
     this._renderGraph();
   }
 
@@ -268,16 +279,21 @@ class GoodweTouSavingsCard extends HTMLElement {
     const svg=this.shadowRoot?.querySelector('.cost-chart'); if(!svg) return;
     const data=this._daily||[]; if(!data.length){ const nd=this._t('noData'); svg.innerHTML=`<text x="300" y="110" text-anchor="middle" fill="var(--secondary-text-color)" font-size="12">${nd}</text>`; return; }
     const W=600,H=220,padL=45,padR=10,padT=10,padB=28;
-    const enabled=new Set(); this.shadowRoot.querySelectorAll('#cost-legend input[data-series]').forEach(cb=>{ if(cb.checked) enabled.add(cb.dataset.series); });
+    const hasGas = !!((this._periodData&&this._periodData.hasGas)||(this._today&&this._today.hasGas));
+    const gasLegend = this.shadowRoot?.querySelector('#gasLegend');
+    if (gasLegend) gasLegend.style.display = hasGas ? '' : 'none';
+    const enabled=new Set(); this.shadowRoot.querySelectorAll('#cost-legend input[data-series]').forEach(cb=>{ if(cb.checked && (cb.dataset.series!=='gas' || hasGas)) enabled.add(cb.dataset.series); });
     // stacked bars: import_cost + fixed on positive side, export_value on negative side
-    const showImp=enabled.has('import_cost'), showFix=enabled.has('fixed'), showExp=enabled.has('export_value'), showNet=enabled.has('net');
+    const showImp=enabled.has('import_cost'), showFix=enabled.has('fixed'), showExp=enabled.has('export_value'), showNet=enabled.has('net'), showGas=hasGas && enabled.has('gas');
     let maxY=0, minY=0;
     for(const d of data){
       const pos=(showImp?Number(d.import_cost||0):0)+(showFix?Number(d.fixed||0):0);
       const neg= showExp ? -Number(d.export_value||0) : 0;
       const net=Number(d.actual||0);
+      const gas= showGas ? Number(d.gasCost||0) : 0;
       if(pos>maxY) maxY=pos; if(neg<minY) minY=neg;
       if(showNet){ if(net>maxY) maxY=net; if(net<minY) minY=net; }
+      if(showGas){ if(gas>maxY) maxY=gas; if(gas<minY) minY=gas; }
     }
     if(maxY===0 && minY===0) maxY=1;
     const rangeY=Math.max(1, maxY-minY);
@@ -293,23 +309,30 @@ class GoodweTouSavingsCard extends HTMLElement {
     for(let i=0;i<n;i++){
       const d=data[i]; const xc=xCenter(i); const left=xc-barW/2;
       let posBase=0;
-      if(showImp){ const v=Number(d.import_cost||0); const y0=y(posBase), y1=y(posBase+v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="#ef5350" opacity="0.9"><title>${d.day} import €${v.toFixed(2)}</title></rect>`; posBase+=v; }
+      if(showImp){ const v=Number(d.import_cost||0); const y0=y(posBase), y1=y(posBase+v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="var(--energy-grid-consumption-color,#488fc2)" opacity="0.9"><title>${d.day} import €${v.toFixed(2)}</title></rect>`; posBase+=v; }
       if(showFix){ const v=Number(d.fixed||0); const y0=y(posBase), y1=y(posBase+v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="#ffb74d" opacity="0.9"><title>${d.day} fixed €${v.toFixed(2)}</title></rect>`; posBase+=v; }
-      if(showExp){ const v=-Number(d.export_value||0); const y0=y(0), y1=y(v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="#66bb6a" opacity="0.9"><title>${d.day} export €${(-v).toFixed(2)}</title></rect>`; }
+      if(showExp){ const v=-Number(d.export_value||0); const y0=y(0), y1=y(v); bars+=`<rect x="${left}" y="${Math.min(y0,y1)}" width="${barW}" height="${Math.abs(y0-y1)}" fill="var(--energy-grid-return-color,#8353d1)" opacity="0.9"><title>${d.day} export €${(-v).toFixed(2)}</title></rect>`; }
+    }
+    // gas cost red line (only when gas was actually consumed)
+    let gasPath='';
+    if(showGas && n>0){
+      const pts=data.map((d,i)=>`${xCenter(i).toFixed(1)},${y(Number(d.gasCost||0)).toFixed(1)}`).join(' ');
+      gasPath = `<polyline fill="none" stroke="var(--energy-gas-color,#8E021B)" stroke-width="2.2" points="${pts}" />`;
     }
     // net line overlay
     let netPath='';
-    if(showNet && n>0){ netPath = `<polyline fill="none" stroke="#1e88e5" stroke-width="2" points="${data.map((d,i)=>`${xCenter(i).toFixed(1)},${y(Number(d.actual||0)).toFixed(1)}`).join(' ')}" />`; }
+    if(showNet && n>0){ netPath = `<polyline fill="none" stroke="var(--primary-color,#03a9f4)" stroke-width="2" points="${data.map((d,i)=>`${xCenter(i).toFixed(1)},${y(Number(d.actual||0)).toFixed(1)}`).join(' ')}" />`; }
 
     let labels=''; for(let i=0;i<n;i+=Math.max(1,Math.ceil(n/8))){ const d=data[i].day; let lbl=d; if(d.includes(' ')) lbl=d.slice(11,16); else if(d.length===10) lbl=d.slice(5); else if(d.length===7) lbl=d.slice(2); labels+=`<text x="${xCenter(i).toFixed(1)}" y="${H-6}" text-anchor="middle" fill="var(--secondary-text-color)" font-size="10">${lbl}</text>`; }
     // invisible hit areas
     let hits=''; for(let i=0;i<n;i++){ const xc=xCenter(i); hits+=`<rect class="hit" data-i="${i}" x="${(xc-band/2).toFixed(1)}" y="${padT}" width="${band.toFixed(1)}" height="${(H-padT-padB).toFixed(1)}" fill="transparent"></rect>`; }
-    svg.innerHTML = grid + bars + netPath + labels + hits;
+    svg.innerHTML = grid + bars + gasPath + netPath + labels + hits;
     const tip = this.shadowRoot.querySelector('.chart-tip');
     const showTip = (ev, idx) => {
       const d=data[idx]; if(!d||!tip) return;
       const imp=Number(d.import_cost||0), fix=Number(d.fixed||0), exp=Number(d.export_value||0), net=Number(d.actual||0);
-      tip.innerHTML = `<b>${d.day}</b><br>Import: €${imp.toFixed(2)}<br>${this._t('fixedCosts')}: €${fix.toFixed(2)}<br>Export: €${exp.toFixed(2)}<br>${this._t('netCost')}: €${net.toFixed(2)}`;
+      const gasLine = hasGas ? `<br>${this._t('gas')||'Gas'}: €${Number(d.gasCost||0).toFixed(2)} (${Number(d.gasKwh||0).toFixed(1)} kWh / ${Number(d.gasM3||0).toFixed(2)} m³)` : '';
+      tip.innerHTML = `<b>${d.day}</b><br>Import: €${imp.toFixed(2)}<br>${this._t('fixedCosts')}: €${fix.toFixed(2)}<br>Export: €${exp.toFixed(2)}${gasLine}<br>${this._t('netCost')}: €${net.toFixed(2)}`;
       tip.style.display='block';
       const r = svg.getBoundingClientRect();
       const x = (ev.clientX - r.left); const y = (ev.clientY - r.top);

@@ -122,6 +122,9 @@ from .const import (
     CONF_PROFILE_LOAD_ENTITY,
     CONF_PROFILE_TEMP_ENTITY,
     CONF_PROFILE_TEMP_FALLBACK,
+    CONF_GAS_ENTITY,
+    CONF_GAS_PRICE_PER_M3,
+    CONF_GAS_CALORIFIC_KWH_PER_M3,
     CONF_RTE,
     CONF_SCAN_INTERVAL,
     CONF_SOLCAST_ENTITY,
@@ -208,6 +211,10 @@ from .const import (
     DEFAULT_PROFILE_LOAD_ENTITY,
     DEFAULT_PROFILE_TEMP_ENTITY,
     DEFAULT_PROFILE_TEMP_FALLBACK,
+    DEFAULT_GAS_ENTITY,
+    DEFAULT_GAS_PRICE_PER_M3,
+    DEFAULT_GAS_CALORIFIC_KWH_PER_M3,
+    DEFAULT_HEATING_BASE_TEMP_C,
     DEFAULT_RTE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SOC_ENTITY,
@@ -2817,6 +2824,248 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         inv["csv"] = month_csv if month_csv in csv_names else (csv_names[-1] if csv_names else None)
         inv["csv_files"] = csv_names
         return inv
+    def _gas_entity(self) -> str | None:
+        """Gas meter entity: configured one, or the first gas sensor available."""
+        configured = str(self._option(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY) or "").strip()
+        if configured and self._state(configured) is not None:
+            return configured
+        for state in self.hass.states.async_all("sensor"):
+            attrs = state.attributes or {}
+            if str(attrs.get("device_class") or "").lower() != "gas":
+                continue
+            unit = str(attrs.get("unit_of_measurement") or "").lower()
+            if unit in ("m³", "m3", "ft³", "ft3", "cft"):
+                return state.entity_id
+        return None
+
+    def _gas_price_per_m3(self) -> float:
+        return max(
+            0.0,
+            float(self._option(CONF_GAS_PRICE_PER_M3, DEFAULT_GAS_PRICE_PER_M3) or 0),
+        )
+
+    def _gas_calorific_kwh_per_m3(self) -> float:
+        value = float(
+            self._option(
+                CONF_GAS_CALORIFIC_KWH_PER_M3,
+                DEFAULT_GAS_CALORIFIC_KWH_PER_M3,
+            )
+            or DEFAULT_GAS_CALORIFIC_KWH_PER_M3
+        )
+        return max(1.0, value)
+
+    @staticmethod
+    def _stat_row_moment(raw: Any) -> dt.datetime | None:
+        if raw is None:
+            return None
+        if isinstance(raw, dt.datetime):
+            moment = raw if raw.tzinfo else raw.replace(tzinfo=dt.UTC)
+            return moment.astimezone()
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if value > 1_000_000_000_000:
+            value /= 1000.0
+        return dt.datetime.fromtimestamp(value, dt.UTC).astimezone()
+
+    def _gas_unit_factor(self, entity: str | None = None) -> float:
+        entity = entity or self._gas_entity()
+        state = self._state(entity) if entity else None
+        unit = str(
+            ((getattr(state, "attributes", None) or {}) if state else {}).get(
+                "unit_of_measurement"
+            )
+            or ""
+        ).strip().lower()
+        if "ft" in unit or unit == "cft":
+            return 0.0283168466
+        return 1.0
+
+    def _gas_daily_usage(
+        self, start_d: dt.date, end_d: dt.date
+    ) -> dict[str, float]:
+        """Actual gas use per local day in m³ from recorder statistics."""
+        entity = self._gas_entity()
+        if not entity or end_d < start_d:
+            return {}
+        try:
+            from homeassistant.components.recorder import statistics as recorder_stats
+        except Exception:  # pragma: no cover
+            return {}
+        tz = dt.datetime.now().astimezone().tzinfo
+        start = dt.datetime.combine(start_d, dt.time.min, tzinfo=tz)
+        end = dt.datetime.combine(end_d + dt.timedelta(days=1), dt.time.min, tzinfo=tz)
+        try:
+            result = recorder_stats.statistics_during_period(
+                self.hass,
+                start,
+                end,
+                statistic_ids={entity},
+                period="day",
+                units=None,
+                types={"change"},
+            )
+        except Exception:
+            return {}
+        factor = self._gas_unit_factor(entity)
+        usage: dict[str, float] = {}
+        for row in result.get(entity) or []:
+            moment = self._stat_row_moment(row.get("start"))
+            change = row.get("change")
+            if moment is None or change is None:
+                continue
+            key = moment.date().isoformat()
+            usage[key] = usage.get(key, 0.0) + max(0.0, float(change)) * factor
+        return usage
+
+    def _gas_heating_model(self) -> dict[str, Any]:
+        """Learn the gas heating response from historic use vs temperature."""
+        base_temp = float(DEFAULT_HEATING_BASE_TEMP_C)
+        entity = self._gas_entity()
+        if not entity:
+            return {
+                "available": False,
+                "base_temp_c": base_temp,
+                "base_m3": 0.0,
+                "slope_m3_per_degree": 0.0,
+                "samples": 0,
+            }
+        today = dt.datetime.now(dt.UTC).astimezone().date()
+        usage = self._gas_daily_usage(today - dt.timedelta(days=365), today)
+        profile = self._profile or {}
+        day_temps = (
+            profile.get("day_temps")
+            if isinstance(profile.get("day_temps"), Mapping)
+            else {}
+        )
+        pairs: list[tuple[float, float]] = []
+        for day_key, gas_m3 in usage.items():
+            temp = day_temps.get(day_key)
+            if temp is None:
+                continue
+            try:
+                pairs.append((float(temp), max(0.0, float(gas_m3))))
+            except (TypeError, ValueError):
+                continue
+        if len(pairs) < 8:
+            return {
+                "available": False,
+                "base_temp_c": base_temp,
+                "base_m3": 0.0,
+                "slope_m3_per_degree": 0.0,
+                "samples": len(pairs),
+            }
+        xs = [max(0.0, base_temp - temp) for temp, _ in pairs]
+        ys = [gas for _, gas in pairs]
+        mean_x = sum(xs) / len(xs)
+        mean_y = sum(ys) / len(ys)
+        sxx = sum((x - mean_x) ** 2 for x in xs)
+        sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+        slope = max(0.0, sxy / sxx) if sxx > 1e-9 else 0.0
+        intercept = mean_y - slope * mean_x
+        return {
+            "available": True,
+            "base_temp_c": base_temp,
+            "base_m3": round(intercept, 4),
+            "slope_m3_per_degree": round(slope, 4),
+            "samples": len(pairs),
+        }
+
+    def _gas_forecast_m3(
+        self, temp_c: float | None, model: Mapping[str, Any]
+    ) -> float:
+        if temp_c is None or not model:
+            return 0.0
+        base_temp = float(model.get("base_temp_c") or DEFAULT_HEATING_BASE_TEMP_C)
+        return max(
+            0.0,
+            float(model.get("base_m3") or 0.0)
+            + max(0.0, float(model.get("slope_m3_per_degree") or 0.0))
+            * max(0.0, base_temp - float(temp_c)),
+        )
+
+    def _gas_series_days(
+        self,
+        start_d: dt.date,
+        end_d: dt.date,
+        prefer_actual_today: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Daily gas m³/kWh/cost: actual for passed days, forecast for future days."""
+        entity = self._gas_entity()
+        if not entity or end_d < start_d:
+            return []
+        today = dt.datetime.now(dt.UTC).astimezone().date()
+        actual_usage = self._gas_daily_usage(
+            min(start_d, today), min(end_d, today)
+        ) if start_d <= today else {}
+        model = self._gas_heating_model()
+        temps = self._profile_day_temps()
+        default_temp = self._profile_default_temp()
+        price = self._gas_price_per_m3()
+        calorific = self._gas_calorific_kwh_per_m3()
+        days: list[dict[str, Any]] = []
+        count = (end_d - start_d).days + 1
+        for offset in range(count):
+            day = start_d + dt.timedelta(days=offset)
+            key = day.isoformat()
+            actual = actual_usage.get(key)
+            temp = temps.get(key)
+            if temp is None:
+                temp = default_temp
+            forecast_m3 = self._gas_forecast_m3(
+                None if temp is None else float(temp), model
+            )
+            use_actual = actual is not None and (
+                day < today or (prefer_actual_today and day == today)
+            )
+            m3 = float(actual) if use_actual else forecast_m3
+            days.append(
+                {
+                    "day": key,
+                    "m3": round(m3, 4),
+                    "kwh": round(m3 * calorific, 3),
+                    "cost": round(m3 * price, 4),
+                    "actual_m3": None if actual is None else round(float(actual), 4),
+                    "forecast_m3": round(forecast_m3, 4),
+                    "temperature": None if temp is None else round(float(temp), 2),
+                    "estimated": not use_actual,
+                }
+            )
+        return days
+
+    async def async_get_gas_series(
+        self, start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """Daily gas energy series with temperature-driven forecast."""
+        today = dt.datetime.now(dt.UTC).astimezone().date()
+        try:
+            end_d = dt.date.fromisoformat(end) if end else today
+            start_d = dt.date.fromisoformat(start) if start else end_d
+        except ValueError:
+            return {"error": "invalid_date", "has_gas": False, "days": []}
+        if end_d < start_d:
+            start_d, end_d = end_d, start_d
+        days = await self.hass.async_add_executor_job(
+            self._gas_series_days, start_d, end_d, False
+        )
+        total_m3 = sum(float(d.get("m3") or 0) for d in days)
+        calorific = self._gas_calorific_kwh_per_m3()
+        price = self._gas_price_per_m3()
+        total_kwh = total_m3 * calorific
+        total_cost = total_m3 * price
+        return {
+            "entity": self._gas_entity() or "",
+            "has_gas": total_m3 > 0.005,
+            "calorific_kwh_per_m3": calorific,
+            "price_per_m3": price,
+            "base_temp_c": DEFAULT_HEATING_BASE_TEMP_C,
+            "total_m3": round(total_m3, 3),
+            "total_kwh": round(total_kwh, 2),
+            "total_cost": round(total_cost, 2),
+            "days": days,
+        }
+
     async def async_get_cost_series(self, start: str | None = None, end: str | None = None) -> dict[str, Any]:
         """Daily cost series using the same calculation/rates as the invoice."""
         from pathlib import Path
@@ -2838,7 +3087,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tax = float(self._option(CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_NEXT_YEAR_PER_KWH) or tax)
             inkoop = float(self._option(CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH, DEFAULT_IMPORT_FEE_NEXT_YEAR_PER_KWH) or inkoop)
             sell = float(self._option(CONF_SELL_FEE_NEXT_YEAR_PER_KWH, DEFAULT_SELL_FEE_NEXT_YEAR_PER_KWH) or sell)
-        return compute_cost_series(
+        result = compute_cost_series(
             rows, start_d, end_d,
             vat_percent=vat_percent if vat_percent else 21.0,
             inkoop_per_kwh=inkoop if inkoop else 0.0205,
@@ -2848,6 +3097,50 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vaste_levering_per_month=float(self._option(CONF_VASTE_LEVERING_PER_MONTH_EUR, DEFAULT_VASTE_LEVERING_PER_MONTH_EUR) or 4.95),
             vermindering_eb_per_day=float(self._option(CONF_VERMINDERING_EB_PER_DAY_EUR, DEFAULT_VERMINDERING_EB_PER_DAY_EUR) or -1.4242),
         )
+        # Add gas per day (actual for passed days; forecast only if no actual).
+        gas_days = await self.hass.async_add_executor_job(
+            self._gas_series_days, start_d, end_d, True
+        )
+        gas_by_day = {row["day"]: row for row in gas_days}
+        vat = 1 + (vat_percent if vat_percent else 21.0) / 100.0
+        gas_price = self._gas_price_per_m3()
+        gas_cal = self._gas_calorific_kwh_per_m3()
+        series = result.get("series") or []
+        cum = 0.0
+        cum_el = 0.0
+        cum_gas = 0.0
+        total_gas_m3 = 0.0
+        for row in series:
+            gas = gas_by_day.get(row.get("day")) or {}
+            m3 = float(gas.get("m3") or 0.0)
+            gas_kwh = m3 * gas_cal
+            gas_cost_excl = m3 * gas_price / vat
+            row["electricity_net"] = row["net"]
+            row["gas_m3"] = round(m3, 3)
+            row["gas_kwh"] = round(gas_kwh, 2)
+            row["gas_cost"] = round(gas_cost_excl, 4)
+            row["gas_cost_incl_vat"] = round(m3 * gas_price, 4)
+            row["net"] = round(row["electricity_net"] + gas_cost_excl, 4)
+            cum += row["net"]
+            cum_el += row["electricity_net"]
+            cum_gas += gas_cost_excl
+            total_gas_m3 += m3
+            row["cumActual"] = round(cum, 4)
+            row["cumActualElectricity"] = round(cum_el, 4)
+            row["cumActualGas"] = round(cum_gas, 4)
+        result["subtotal_excl_btw"] = round(cum, 2)
+        result["total_incl_btw"] = round(cum * vat, 2)
+        result["gas"] = {
+            "entity": self._gas_entity() or "",
+            "has_gas": total_gas_m3 > 0.005,
+            "calorific_kwh_per_m3": gas_cal,
+            "price_per_m3": gas_price,
+            "total_m3": round(total_gas_m3, 3),
+            "total_kwh": round(total_gas_m3 * gas_cal, 2),
+            "total_cost": round(total_gas_m3 * gas_price, 2),
+            "total_cost_excl_vat": round(cum_gas, 2),
+        }
+        return result
 
     def profile_summary(self) -> dict[str, Any]:
         """The measured profile plus its totals, for the sensor and the card."""
@@ -5248,6 +5541,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "target_soc": 100.0,
             "pricing": {
                 "supplier_name": str(self._option(CONF_SUPPLIER_NAME, DEFAULT_SUPPLIER_NAME) or ""),
+                "gas_entity": self._gas_entity() or "",
+                "gas_price_per_m3": self._gas_price_per_m3(),
+                "gas_calorific_kwh_per_m3": self._gas_calorific_kwh_per_m3(),
+                "heating_base_temp_c": DEFAULT_HEATING_BASE_TEMP_C,
                 "import_fee_per_kwh": float(self._option(CONF_IMPORT_FEE_PER_KWH, DEFAULT_IMPORT_FEE_PER_KWH) or 0),
                 "export_fee_per_kwh": float(self._option(CONF_EXPORT_FEE_PER_KWH, DEFAULT_EXPORT_FEE_PER_KWH) or 0),
                 "sell_fee_per_kwh": float(self._option(CONF_SELL_FEE_PER_KWH, DEFAULT_SELL_FEE_PER_KWH) or 0),

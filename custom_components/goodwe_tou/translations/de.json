@@ -101,7 +101,10 @@
           "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "gas_entity": "Gasverbrauchssensor (m³)",
+          "gas_price_per_m3": "Gaspreis (€/m³)",
+          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planungsziel für den Batterie-SOC in Prozent. Der Planer darf bis zu diesem Wert laden; unabhängig von der Mindestreserve des Wechselrichters. Vorgeschlagener Wert: 80 %.",
@@ -152,7 +155,10 @@
           "profile_grid_entity": "Netzleistungssensor für den Import-/Exportteil des gemessenen Profils. Einen vorhandenen Leistungssensor dieser Instanz wählen; das Vorzeichen kann mit profile_grid_invert umgekehrt werden. Vorgeschlagener Wert: sensor.meter_active_power_total.",
           "profile_grid_invert": "Vorzeichen der Netzleistung bei der Profilberechnung umkehren. Einschalten, wenn der Netzsensor positive Werte für Import meldet; ausschalten für Zähler, die beim Import negativ melden. Vorgeschlagener Wert: aus (false).",
           "profile_temp_entity": "Außentemperatursensor zur Gruppierung der Verbrauchshistorie nach Temperatur. Er muss in dieser Instanz existieren und Recorder-Historie für die beste Zuordnung haben. Vorgeschlagener Wert: sensor.bresser_7in1_33868_temperature.",
-          "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert: weather.forecast_home."
+          "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert: weather.forecast_home.",
+          "gas_entity": "Gaszähler in m³ für die Gesamtkosten. Leer oder ungültig erkennt automatisch einen Gaszähler; ohne Gasverbrauch wird Gas ausgeblendet.",
+          "gas_price_per_m3": "Gaspreis pro m³ (all-in). Wird zur Berechnung der Gaskosten neben den Stromkosten verwendet.",
+          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8)."
         }
       },
       "taxes": {
@@ -441,7 +447,10 @@
           "profile_grid_invert": "Netz-Sensor umkehren (+Import/-Export)",
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
-          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)"
+          "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
+          "gas_entity": "Gasverbrauchssensor (m³)",
+          "gas_price_per_m3": "Gaspreis (€/m³)",
+          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Ziel-SOC (%)",
@@ -475,7 +484,10 @@
           "profile_grid_entity": "Netzleistungssensor für den Import-/Exportteil des gemessenen Profils. Einen vorhandenen Leistungssensor dieser Instanz wählen; das Vorzeichen kann mit profile_grid_invert umgekehrt werden. Vorgeschlagener Wert: sensor.meter_active_power_total.",
           "profile_grid_invert": "Vorzeichen der Netzleistung bei der Profilberechnung umkehren. Einschalten, wenn der Netzsensor positive Werte für Import meldet; ausschalten für Zähler, die beim Import negativ melden. Vorgeschlagener Wert: aus (false).",
           "profile_temp_entity": "Außentemperatursensor zur Gruppierung der Verbrauchshistorie nach Temperatur. Er muss in dieser Instanz existieren und Recorder-Historie für die beste Zuordnung haben. Vorgeschlagener Wert: sensor.bresser_7in1_33868_temperature.",
-          "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert: weather.forecast_home."
+          "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert: weather.forecast_home.",
+          "gas_entity": "Gaszähler in m³ für die Gesamtkosten. Leer oder ungültig erkennt automatisch einen Gaszähler; ohne Gasverbrauch wird Gas ausgeblendet.",
+          "gas_price_per_m3": "Gaspreis pro m³ (all-in). Wird zur Berechnung der Gaskosten neben den Stromkosten verwendet.",
+          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8)."
         }
       },
       "prices": {
@@ -530,7 +542,10 @@
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
-          "battery_cost": "Batterieverschleißkosten (€/kWh)"
+          "battery_cost": "Batterieverschleißkosten (€/kWh)",
+          "gas_entity": "Gasverbrauchssensor (m³)",
+          "gas_price_per_m3": "Gaspreis (€/m³)",
+          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Ziel-SOC (%)",
@@ -549,7 +564,10 @@
           "recheck_minutes": "Neuprüfintervall (Minuten)",
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
           "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
-          "battery_cost": "Batterieverschleißkosten in €/kWh Durchsatz. Werden vom Optimierer und aggressiven $$-Modus genutzt, um Laden/Entladen zu vermeiden, wenn der Preisabstand den Verschleiß nicht deckt. Vorgeschlagener Wert: 0,05 €/kWh."
+          "battery_cost": "Batterieverschleißkosten in €/kWh Durchsatz. Werden vom Optimierer und aggressiven $$-Modus genutzt, um Laden/Entladen zu vermeiden, wenn der Preisabstand den Verschleiß nicht deckt. Vorgeschlagener Wert: 0,05 €/kWh.",
+          "gas_entity": "Gaszähler in m³ für die Gesamtkosten. Leer oder ungültig erkennt automatisch einen Gaszähler; ohne Gasverbrauch wird Gas ausgeblendet.",
+          "gas_price_per_m3": "Gaspreis pro m³ (all-in). Wird zur Berechnung der Gaskosten neben den Stromkosten verwendet.",
+          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8)."
         }
       }
     }

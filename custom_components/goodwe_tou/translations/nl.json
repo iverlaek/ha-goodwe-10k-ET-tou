@@ -101,7 +101,10 @@
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
-          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
+          "gas_entity": "Gasverbruikssensor (m³)",
+          "gas_price_per_m3": "Gasprijs (€/m³)",
+          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC in procent. De planner mag tot dit niveau laden; dit staat los van de minimumreserve van de omvormer. Bijvoorbeeld dit: 80%.",
@@ -152,7 +155,10 @@
           "profile_grid_entity": "Netvermogensensor voor het import-/exportdeel van het gemeten profiel. Kies een bestaande vermogenssensor op deze instance; het teken kan worden omgekeerd met profile_grid_invert. Bijvoorbeeld dit: sensor.meter_active_power_total.",
           "profile_grid_invert": "Keer het teken van het netvermogen om bij het berekenen van het profiel. Inschakelen wanneer de netsensor positieve waarden voor inkoop rapporteert; uit laten voor meters die negatief rapporteren bij inkoop. Bijvoorbeeld dit: uit (false).",
           "profile_temp_entity": "Buitentemperatuursensor om verbruikshistorie op temperatuur te groeperen. Deze moet op deze instance bestaan en recorderhistorie hebben voor de beste match. Bijvoorbeeld dit: sensor.bresser_7in1_33868_temperature.",
-          "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Bijvoorbeeld dit: weather.forecast_home."
+          "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Bijvoorbeeld dit: weather.forecast_home.",
+          "gas_entity": "Gas-meter in m³ voor de totale energiekosten. Laat leeg of ongeldig om automatisch een gasmeter te vinden; zonder gasverbruik wordt gas niet getoond.",
+          "gas_price_per_m3": "Gasprijs per m³ (all-in). Wordt gebruikt om gaskosten te berekenen naast de elektriciteitskosten.",
+          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8)."
         }
       },
       "taxes": {
@@ -441,7 +447,10 @@
           "profile_grid_invert": "Keer het netteken om (positief = inkoop)",
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
-          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking"
+          "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
+          "gas_entity": "Gasverbruikssensor (m³)",
+          "gas_price_per_m3": "Gasprijs (€/m³)",
+          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
@@ -475,7 +484,10 @@
           "profile_grid_entity": "Netvermogensensor voor het import-/exportdeel van het gemeten profiel. Kies een bestaande vermogenssensor op deze instance; het teken kan worden omgekeerd met profile_grid_invert. Bijvoorbeeld dit: sensor.meter_active_power_total.",
           "profile_grid_invert": "Keer het teken van het netvermogen om bij het berekenen van het profiel. Inschakelen wanneer de netsensor positieve waarden voor inkoop rapporteert; uit laten voor meters die negatief rapporteren bij inkoop. Bijvoorbeeld dit: uit (false).",
           "profile_temp_entity": "Buitentemperatuursensor om verbruikshistorie op temperatuur te groeperen. Deze moet op deze instance bestaan en recorderhistorie hebben voor de beste match. Bijvoorbeeld dit: sensor.bresser_7in1_33868_temperature.",
-          "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Bijvoorbeeld dit: weather.forecast_home."
+          "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Bijvoorbeeld dit: weather.forecast_home.",
+          "gas_entity": "Gas-meter in m³ voor de totale energiekosten. Laat leeg of ongeldig om automatisch een gasmeter te vinden; zonder gasverbruik wordt gas niet getoond.",
+          "gas_price_per_m3": "Gasprijs per m³ (all-in). Wordt gebruikt om gaskosten te berekenen naast de elektriciteitskosten.",
+          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8)."
         }
       },
       "prices": {
@@ -530,7 +542,10 @@
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
           "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
-          "battery_cost": "Batterijslijtagekost (€/kWh)"
+          "battery_cost": "Batterijslijtagekost (€/kWh)",
+          "gas_entity": "Gasverbruikssensor (m³)",
+          "gas_price_per_m3": "Gasprijs (€/m³)",
+          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
@@ -549,7 +564,10 @@
           "recheck_minutes": "Hoe vaak de planner prijzen/prognose opnieuw controleert en het plan mag bijsturen.",
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
           "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
-          "battery_cost": "Batterijslijtagekost in €/kWh doorvoer. Wordt door de optimizer en agressieve $$-modus gebruikt om laden/ontladen te vermijden wanneer het prijsverschil de slijtage niet dekt. Bijvoorbeeld dit: €0,05/kWh."
+          "battery_cost": "Batterijslijtagekost in €/kWh doorvoer. Wordt door de optimizer en agressieve $$-modus gebruikt om laden/ontladen te vermijden wanneer het prijsverschil de slijtage niet dekt. Bijvoorbeeld dit: €0,05/kWh.",
+          "gas_entity": "Gas-meter in m³ voor de totale energiekosten. Laat leeg of ongeldig om automatisch een gasmeter te vinden; zonder gasverbruik wordt gas niet getoond.",
+          "gas_price_per_m3": "Gasprijs per m³ (all-in). Wordt gebruikt om gaskosten te berekenen naast de elektriciteitskosten.",
+          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8)."
         }
       }
     }

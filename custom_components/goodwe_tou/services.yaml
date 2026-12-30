@@ -706,3 +706,20 @@ get_prerequisites:
   name: Get prerequisites
   description: Check required integrations/entities for GoodWe TOU.
   fields: {}
+
+get_gas_series:
+  name: Get gas series
+  description: Return daily gas usage converted to kWh and cost, including the temperature-driven forecast.
+  fields:
+    start:
+      name: Start date
+      description: First day (YYYY-MM-DD).
+      required: false
+      selector:
+        text:
+    end:
+      name: End date
+      description: Last day (YYYY-MM-DD).
+      required: false
+      selector:
+        text:

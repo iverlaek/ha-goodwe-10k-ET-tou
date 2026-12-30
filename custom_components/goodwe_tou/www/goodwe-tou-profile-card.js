@@ -24,7 +24,7 @@
  *   language: en                                # optional, overrides the language
  */
 
-const CARD_VERSION = "4.3.11";
+const CARD_VERSION = "4.4.0";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Everything the card says, per language. A value may be a function when it
@@ -164,10 +164,10 @@ const STYLES = `
   svg { width: 100%; height: auto; display: block; cursor: crosshair; }
   .gridline { stroke: var(--divider-color); stroke-width: 1; }
   .axislabel { fill: var(--secondary-text-color); font-size: 10px; }
-  .loadfill { fill: rgba(33, 150, 243, .14); }
-  .loadline { fill: none; stroke: #2196f3; stroke-width: 2; }
-  .importline { fill: none; stroke: #e53935; stroke-width: 2; }
-  .exportline { fill: none; stroke: #43a047; stroke-width: 2; }
+  .loadfill { fill: var(--primary-color, #488fc2); fill-opacity: .14; }
+  .loadline { fill: none; stroke: var(--primary-color, #488fc2); stroke-width: 2; }
+  .importline { fill: none; stroke: var(--energy-grid-consumption-color, #488fc2); stroke-width: 2; }
+  .exportline { fill: none; stroke: var(--energy-grid-return-color, #8353d1); stroke-width: 2; }
   .crosshair { stroke: var(--primary-text-color); stroke-width: 1; opacity: .5; }
   .hoverdot { stroke: var(--card-background-color, #fff); stroke-width: 1.5; }
   .tooltip {
@@ -330,9 +330,9 @@ class GoodweTouProfileCard extends HTMLElement {
         </div>
         <div class="panels" id="panels"></div>
         <div class="legend">
-          <span class="item"><span class="swatch" style="background:#2196f3"></span>${this._t("load")}</span>
-          <span class="item"><span class="swatch" style="background:#e53935"></span>${this._t("import")}</span>
-          <span class="item"><span class="swatch" style="background:#43a047"></span>${this._t("export")}</span>
+          <span class="item"><span class="swatch" style="background:var(--primary-color,#488fc2)"></span>${this._t("load")}</span>
+          <span class="item"><span class="swatch" style="background:var(--energy-grid-consumption-color,#488fc2)"></span>${this._t("import")}</span>
+          <span class="item"><span class="swatch" style="background:var(--energy-grid-return-color,#8353d1)"></span>${this._t("export")}</span>
         </div>
         <div class="chartwrap" id="chartwrap"></div>
         <div class="note" id="note"></div>
@@ -687,9 +687,9 @@ class GoodweTouProfileCard extends HTMLElement {
         })
       );
       for (const [value, color] of [
-        [loadV, "#2196f3"],
-        [importV, "#e53935"],
-        [exportV, "#43a047"],
+        [loadV, "var(--primary-color,#488fc2)"],
+        [importV, "var(--energy-grid-consumption-color,#488fc2)"],
+        [exportV, "var(--energy-grid-return-color,#8353d1)"],
       ]) {
         group.appendChild(
           svgEl("circle", { cx: px, cy: yOf(value), r: 3.5, fill: color, class: "hoverdot" })

@@ -1,14 +1,23 @@
 /* goodwe-tou-energy-cost-card – Energy-dashboard style bars, but in €.
- * Sources/colors (HA Energy): grid=#488fc2, solar=#ffce45, battery=#58c189, export=#a280d9
+ * Values use the same HA Energy/overview theme colors:
+ * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
+ * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.3.11";
+const CARD_VERSION = "4.4.0";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];
 const BATT_OUT = ['sensor.total_battery_discharge'];
 const BATT_IN = ['sensor.total_battery_charge'];
 const PRICE = 'sensor.goodwe_time_of_use_stroomprijzen';
-const COLORS = { grid:'#488fc2', solar:'#ffce45', battery:'#58c189', battCharge:'#4aa87a', export:'#a280d9' };
+const COLORS = {
+  grid: 'var(--energy-grid-consumption-color, #488fc2)',
+  solar: 'var(--energy-solar-color, #ff9800)',
+  battery: 'var(--energy-battery-out-color, #4db6ac)',
+  battCharge: 'var(--energy-battery-in-color, #f06292)',
+  export: 'var(--energy-grid-return-color, #8353d1)',
+  gas: 'var(--energy-gas-color, #8E021B)',
+};
 
 const pad=n=>String(n).padStart(2,'0');
 const dk=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -83,6 +92,45 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       const imK=sumByKey(imp), exK=sumByKey(exp), pvK=sumByKey(pv), batK=sumByKey(bat), batInK=sumByKey(batIn);
       const has = (k)=> (imK.has(k)||exK.has(k)||pvK.has(k)||batK.has(k)||batInK.has(k));
 
+      // Gas: optional, converted m3 → kWh with the caloric value and added to
+      // the cost totals; hidden completely when there is no gas consumption.
+      const planStateForGas = Object.values(this._hass?.states || {}).find((st) => st.entity_id?.startsWith('sensor.') && st.entity_id?.endsWith('_plan') && st.attributes?.fixed_price !== undefined);
+      const gasPricing = (planStateForGas?.attributes?.pricing) || {};
+      let gasEntity = gasPricing.gas_entity || this._config?.gas_entity || '';
+      if (!gasEntity || !this._hass.states[gasEntity]) {
+        gasEntity = Object.values(this._hass?.states || {}).find((st) => st.entity_id?.startsWith('sensor.') && st.attributes?.device_class === 'gas')?.entity_id || '';
+      }
+      const gasCal = Number(gasPricing.gas_calorific_kwh_per_m3 ?? this._config?.gas_calorific_kwh_per_m3 ?? 9.8) || 9.8;
+      const gasPrice = Number(gasPricing.gas_price_per_m3 ?? this._config?.gas_price_per_m3 ?? 0.65) || 0;
+      this._gasCal = gasCal;
+      this._gasPrice = gasPrice;
+      let gasDays = new Map();
+      let gasHourM3 = new Map();
+      if (gasEntity) {
+        try {
+          const fmtDay = (d) => dk(d);
+          const sday = new Date(startHour.getFullYear(), startHour.getMonth(), startHour.getDate());
+          const eday = new Date(endHour.getFullYear(), endHour.getMonth(), endHour.getDate());
+          const gresp = await this._hass.callWS({type:'call_service', domain:'goodwe_tou', service:'get_gas_series', service_data:{start:fmtDay(sday), end:fmtDay(eday)}, return_response:true});
+          const gpayload = gresp?.response || gresp || {};
+          for (const d of (gpayload.days || [])) gasDays.set(d.day, d);
+          const gstats = await this._stats([gasEntity], startHour, end, 'hour');
+          const addGasStat = (res, factor=1) => {
+            for (const [id, arr] of Object.entries(res || {})) {
+              const u = String(this._hass?.states?.[id]?.attributes?.unit_of_measurement || '').toLowerCase();
+              const f = (u.includes('ft') || u === 'cft') ? 0.0283168466 : 1;
+              for (const row of (arr || [])) {
+                const t = new Date(row.start); const v = finite(row.change);
+                if (Number.isNaN(t.getTime()) || v == null) continue;
+                const k = dk(t) + '|' + t.getHours();
+                gasHourM3.set(k, (gasHourM3.get(k) || 0) + Math.max(0, v) * f * factor);
+              }
+            }
+          };
+          addGasStat(gstats);
+        } catch (e) { gasDays = new Map(); gasHourM3 = new Map(); }
+      }
+
       const pm=priceMap(this._hass.states[PRICE]);
       const fallback=finite(this._hass.states[PRICE]?.state) ?? 0;
       const pRows=Array.isArray(this._hass.states[PRICE]?.attributes?.prices)?this._hass.states[PRICE].attributes.prices:[];
@@ -122,36 +170,49 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         const todayDate = new Date(now.getFullYear(),now.getMonth(),now.getDate());
         const diffDays = Math.round((dayDate-todayDate)/86400000);
         const pvKwhEst = diffDays<=0 ? (pvTodayH[h]||0) : (pvTomH[h]||0);
+        const gasDay = gasDays.get(dayKey) || null;
+        const dayGasEstimate = Number(gasDay?.estimated ? (gasDay?.forecast_m3 ?? gasDay?.m3 ?? 0) : (gasDay?.forecast_m3 ?? gasDay?.m3 ?? 0)) || 0;
         if(actual && !isFuture){
           const grid=imK.get(k)||0; const exportKwh=exK.get(k)||0; const pvKwh=pvK.get(k)||0; const batt=batK.get(k)||0; const battIn=batInK.get(k)||0;
           const solarHome=Math.max(0, pvKwh - exportKwh);
           const expP = (exportPrice!=null ? exportPrice : 0);
-          rows.push({t,h, grid, solarHome, batt, battIn, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:batt*battWear, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:batt, battInKwh:battIn, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:false, loadKwh});
+          const gasM3 = gasHourM3.get(k) || 0;
+          rows.push({t,h, grid, solarHome, batt, battIn, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:batt*battWear, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:batt, battInKwh:battIn, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:false, loadKwh, gasM3, gasKwh:gasM3*gasCal, gasCost:gasM3*gasPrice, gasEstimated:false});
         } else {
           const pvKwh=pvKwhEst;
           const solarHome=Math.min(pvKwh, loadKwh);
           const grid=Math.max(0, loadKwh - solarHome);
           const exportKwh=Math.max(0, pvKwh - solarHome);
           const expP = (exportPrice!=null ? exportPrice : 0);
-          rows.push({t,h, grid, solarHome, batt:0, battIn:0, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:0, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:0, battInKwh:0, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:true, loadKwh});
+          const gasM3 = dayGasEstimate / 24;
+          rows.push({t,h, grid, solarHome, batt:0, battIn:0, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:0, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:0, battInKwh:0, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:true, loadKwh, gasM3, gasKwh:gasM3*gasCal, gasCost:gasM3*gasPrice, gasEstimated:true});
         }
       }
       // cumulative per day
-      let cumNet=0, cumFixed=0, cumNetKwh=0, cumLoadKwh=0, lastDay='';
+      let cumNet=0, cumFixed=0, cumNetKwh=0, cumLoadKwh=0, cumGas=0, cumGasKwh=0, lastDay='';
+      let totalGasM3 = 0;
       for(const r of rows){
         const day=dk(r.t);
-        if(day!==lastDay){ cumNet=0; cumFixed=0; cumNetKwh=0; cumLoadKwh=0; lastDay=day; }
-        const net = (r.gridCost||0) - (r.exportValue||0);
-        const netKwh = (r.gridKwh||0) - (r.exportKwh2||0);
+        if(day!==lastDay){ cumNet=0; cumFixed=0; cumNetKwh=0; cumLoadKwh=0; cumGas=0; cumGasKwh=0; lastDay=day; }
+        const net = (r.gridCost||0) - (r.exportValue||0) + (r.gasCost||0);
+        const netKwh = (r.gridKwh||0) - (r.exportKwh2||0) + (r.gasKwh||0);
         r.cumNet = cumNet;
         r.cumFixed = cumFixed;
         r.cumNetKwh = cumNetKwh;
         r.cumLoadKwh = cumLoadKwh;
+        r.cumGas = cumGas;
+        r.cumGasKwh = cumGasKwh;
         cumNet += net;
         cumFixed += (r.loadKwh||0) * fixed;
         cumNetKwh += netKwh;
         cumLoadKwh += (r.loadKwh||0);
+        cumGas += (r.gasCost||0);
+        cumGasKwh += (r.gasKwh||0);
+        totalGasM3 += (r.gasM3||0);
       }
+      this._hasGas = totalGasM3 > 0.005;
+      this._gasTotalM3 = totalGasM3;
+      this._hasGasOnly = this._hasGas;
       this._fixedPrice=fixed;
       // detect missing tomorrow prices / release info
       const tomorrow = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
@@ -228,9 +289,10 @@ class GoodweTouEnergyCostCard extends HTMLElement {
           <span><span class="dot" style="background:${COLORS.grid}"></span>${this._t('gridImport','Grid import')}</span>
           <span><span class="dot" style="background:${COLORS.battCharge}"></span>${this._t('batteryCharge','Battery charge')}</span>
           <span><span class="dot" style="background:${COLORS.solar}"></span>${this._t('solarSelfUse','Solar self-use')}</span>
-          <span><span class="dot" style="background:rgba(255,214,0,0.45);border:1px solid rgba(255,214,0,0.9)"></span>${this._t('solarYieldTotal','Solar yield total (overlay)')}</span>
+          <span><span class="dot" style="background:${COLORS.solar};opacity:.45;border:1px solid ${COLORS.solar}"></span>${this._t('solarYieldTotal','Solar yield total (overlay)')}</span>
           <span><span class="dot" style="background:${COLORS.battery}"></span>${this._t('batteryDischarge','Battery discharge')}</span>
           <span><span class="dot" style="background:${COLORS.export}"></span>${this._t('exportBelow','Export')}</span>
+          <span id="gasLegend" style="display:none"><span class="dot" style="background:${COLORS.gas}"></span>${this._t('gasLabel','Gas')}</span>
           <span><span class="dot" style="background:#ffffff"></span>${this._t('cumNetDay','Cum. net cost+revenue/day')}</span>
           <span><span class="dot" style="background:#9b59b6"></span>${this._t('cumFixedDay','Cum. load×fixed price/day')}</span>
           <span><span class="dot" style="background:#4caf50"></span>BMS SOC (${this._t('actual','Actual').toLowerCase()})</span>
@@ -256,7 +318,9 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     const cost=this._mode==='cost';
     const dayMode = this._config?.day;
     const noTomorrowPrices = dayMode==='tomorrow' && this._tomorrowPricesKnown === false;
-    const C = noTomorrowPrices ? {grid:'#9a9a9a',solar:'#bdbdbd',battery:'#a8a8a8',battCharge:'#b0b0b0',export:'#8e8e8e'} : COLORS;
+    const C = noTomorrowPrices ? {grid:'#9a9a9a',solar:'#bdbdbd',battery:'#a8a8a8',battCharge:'#b0b0b0',export:'#8e8e8e',gas:COLORS.gas} : COLORS;
+    const gasLegend = this.shadowRoot?.querySelector('#gasLegend');
+    if (gasLegend) gasLegend.style.display = this._hasGas ? '' : 'none';
     const titleEl=this.shadowRoot?.querySelector('#title');
     if(titleEl){
       const base=this._t('energy','Energy')+` (V.${CARD_VERSION})`;
@@ -355,13 +419,12 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       }
       const last=pvPts[pvPts.length-1];
       d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)} L ${last.x.toFixed(1)} ${y0.toFixed(1)} Z`;
-      const pvFill = noTomorrowPrices ? "rgba(180,180,180,0.18)" : "rgba(255,214,0,0.22)";
-      const pvStroke = noTomorrowPrices ? "rgba(180,180,180,0.75)" : "rgba(255,214,0,0.85)";
-      out+=`<path d="${d}" fill="${pvFill}" stroke="${pvStroke}" stroke-width="1.5"/>`;
+      const pvColor = noTomorrowPrices ? '#b4b4b4' : C.solar;
+      out+=`<path d="${d}" fill="${pvColor}" fill-opacity="${noTomorrowPrices ? '0.18' : '0.22'}" stroke="${noTomorrowPrices ? '#b4b4b4' : C.solar}" stroke-opacity="${noTomorrowPrices ? '0.75' : '0.85'}" stroke-width="1.5"/>`;
     }
     // cumulative lines (per day, reset at midnight) on right-side scale
-    let cumMax = Math.max(0.1, ...rows.map(r=>Math.max(r.cumNet||0, r.cumFixed||0)));
-    let cumMin = Math.min(0, ...rows.map(r=>Math.min(r.cumNet||0, r.cumFixed||0)));
+    let cumMax = Math.max(0.1, ...rows.map(r=>Math.max(r.cumNet||0, r.cumFixed||0, cost ? (r.cumGas||0) : (r.cumGasKwh||0))));
+    let cumMin = Math.min(0, ...rows.map(r=>Math.min(r.cumNet||0, r.cumFixed||0, cost ? (r.cumGas||0) : (r.cumGasKwh||0))));
     if(_ss){ const prev=_ss[_dayKey]||{}; _ss[_dayKey] = {...prev, cumMax, cumMin}; let cMax=0.1,cMin=0; for(const v of Object.values(_ss)){ if(v&&v.cumMax>cMax) cMax=v.cumMax; if(v&&typeof v.cumMin==='number'&&v.cumMin<cMin) cMin=v.cumMin; } cumMax=cMax; cumMin=cMin; }
     const cumSpan = (cumMax-cumMin) || 1;
     const yCum = v => (pT+plotH) - ((v - cumMin)/cumSpan)*plotH;
@@ -382,13 +445,19 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       rows.forEach((r,i)=>{ if(i>0 && dk(r.t)!==dk(rows[i-1].t)) flush(); const x=pL+i*band+band*0.5; seg.push({x,y:yCum(r.cumNet||0)}); }); flush();
     })();
     drawCum('cumFixed','#9b59b6','5 3','fixed');
+    if (this._hasGas) drawCum(cost ? 'cumGas' : 'cumGasKwh', C.gas, '', 'gas');
     // right axis
     out+=`<text x="${W-4}" y="${H-pB-4}" text-anchor="end" fill="#ffffff" font-size="9">€${cumMin.toFixed(2)}</text>`;
     const lastDayKey = dk(rows[rows.length-1].t);
-    let finalNetEur=0, finalNetKwh=0;
-    for(const r of rows){ if(dk(r.t)!==lastDayKey) continue; finalNetEur += (r.gridCost||0)-(r.exportValue||0); finalNetKwh += (r.gridKwh||0)-(r.exportKwh2||0); }
-    const totalLabel = cost ? `Net €${finalNetEur.toFixed(2)}` : `Net ${finalNetKwh.toFixed(2)} kWh`;
-    out+=`<text x="${W-8}" y="${pT+22}" text-anchor="end" fill="#ffffff" font-size="24" font-weight="700">${totalLabel}</text>`;
+    let finalNetEur=0, finalNetKwh=0, finalElecKwh=0, finalGasKwh=0, finalGasM3=0;
+    for(const r of rows){ if(dk(r.t)!==lastDayKey) continue; finalNetEur += (r.gridCost||0)-(r.exportValue||0)+(r.gasCost||0); finalElecKwh += (r.gridKwh||0)-(r.exportKwh2||0); finalGasKwh += (r.gasKwh||0); finalGasM3 += (r.gasM3||0); }
+    finalNetKwh = finalElecKwh + finalGasKwh;
+    const totalLabel = cost
+      ? `Net €${finalNetEur.toFixed(2)}`
+      : (this._hasGas
+        ? `${finalElecKwh.toFixed(1)} + ${finalGasKwh.toFixed(1)} kWh (${finalGasM3.toFixed(1)} m³) = ${finalNetKwh.toFixed(1)} kWh`
+        : `Net ${finalNetKwh.toFixed(2)} kWh`);
+    out+=`<text x="${W-8}" y="${pT+22}" text-anchor="end" fill="#ffffff" font-size="${this._hasGas && !cost ? '15' : '24'}" font-weight="700">${totalLabel}</text>`;
 
 
     // SOC overlay (0-100%)
@@ -457,6 +526,20 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       const battWear = Number(r.battWear ?? this._battWear ?? 0);
       const calc = (kwh, p=price)=> `${Number(kwh||0).toFixed(2)} kWh × €${Number(p).toFixed(3)} = €${(Number(kwh||0)*Number(p)).toFixed(3)}`;
       const energyTotal = (Number(r.solarKwh||0) + Number(r.battKwh||0) + Number(r.gridKwh||0));
+      const gasKwh = Number(r.gasKwh||0); const gasM3 = Number(r.gasM3||0); const gasCost = Number(r.gasCost||0);
+      const gasPrice = Number(this._gasPrice||0);
+      const gasText = (this._hasGas && gasM3 > 0)
+        ? `<br>${gasKwh.toFixed(2)} kWh (${gasM3.toFixed(3)} m³) : ${t('gasLabel','Gas')}`
+        : '';
+      const energyTotalLine = this._hasGas
+        ? `<br><b>${energyTotal.toFixed(2)} kWh + ${gasKwh.toFixed(2)} kWh (${gasM3.toFixed(3)} m³) = ${(energyTotal+gasKwh).toFixed(2)} kWh : ${t('total','Total')}</b>`
+        : `<br><b>${energyTotal.toFixed(2)} kWh : ${t('total','Total')}</b>`;
+      const gasCostLine = (this._hasGas && gasM3 > 0)
+        ? `<br>${gasM3.toFixed(3)} m³ × €${gasPrice.toFixed(3)}/m³ = €${gasCost.toFixed(2)} : ${t('gasLabel','Gas')}`
+        : '';
+      const costTotalLine = this._hasGas
+        ? `<br><b>€${Number(r.gridCost||0).toFixed(2)} - €${Number(r.exportValue||0).toFixed(2)} + €${gasCost.toFixed(2)} = €${(Number(r.gridCost||0)-Number(r.exportValue||0)+gasCost).toFixed(2)} : ${t('total','Total')}</b>`
+        : `<br><b>€${Number(r.gridCost||0).toFixed(2)} - €${Number(r.exportValue||0).toFixed(2)} = €${(Number(r.gridCost||0)-Number(r.exportValue||0)).toFixed(2)} : ${t('total','Total')}</b>`;
       tip.innerHTML = `<b>${this._fmtDateTime(r.t,{weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}${r.estimated?' ('+t('estimatedShort','est')+')':''}</b>`
         + `<br><br><b>${t('energy','Energy')}</b>`
         + `<br>${(r.loadKwh||0).toFixed(2)} kWh : ${t('loadLabel','House load')}`
@@ -466,14 +549,16 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         + `<br>${(r.gridKwh||0).toFixed(2)} kWh : ${t('gridLabel','Grid import')}`
         + `<br>${(r.exportKwh2||0).toFixed(2)} kWh : ${t('exportLabel','Export')}`
         + `<br>${(r.pvTotalKwh||0).toFixed(2)} kWh : ${t('pvYield','PV yield')}`
-        + `<br><b>${energyTotal.toFixed(2)} kWh : ${t('total','Total')}</b>`
+        + gasText
+        + energyTotalLine
         + `<br><br><b>${t('pricesWord','Prices')}</b>`
         + `<br>€${price.toFixed(3)}/kWh : ${t('priceLabel','Price')}`
         + `<br>${calc(r.solarKwh)} : ${t('selfUse','Solar self-use')}`
         + `<br>${calc(r.battKwh||0, battWear)} : ${t('battDischargeLabel','Battery discharge')} (${t('batteryWearCost','battery wear')})`
         + `<br>${calc(r.gridKwh||0)} : ${t('gridLabel','Grid import')}`
         + `<br>${calc(r.exportKwh2||0)} : ${t('exportLabel','Export')}`
-        + `<br><b>€${Number(r.gridCost||0).toFixed(2)} - €${Number(r.exportValue||0).toFixed(2)} = €${(Number(r.gridCost||0)-Number(r.exportValue||0)).toFixed(2)} : ${t('total','Total')}</b>`
+        + gasCostLine
+        + costTotalLine
         + `<br><br><b>SOC</b>`
         + `<br>${socR==null?'—':socR.toFixed(1)+'%'} : SOC BMS`
         + `<br>${socA==null?'—':socA.toFixed(1)+'%'} : ${t('adjustedShort','Adjusted')}`
@@ -511,7 +596,14 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     const sum=(rr,k,costK)=>rr.reduce((a,r)=>a+((cost?r[costK]:r[k])||0),0);
     const gridCost=sum(past,'gridKwh','gridCost'), exportRev=sum(past,'exportKwh2','exportValue');
     const t = (k,fb)=>this._t(k,fb);
-    this.shadowRoot.getElementById('note').textContent = `${t('actualLegend','Actual')}: ${t('gridLabel','Grid')} €${gridCost.toFixed(2)} - ${t('exportLabel','Export')} €${exportRev.toFixed(2)} = ${t('net','Net')} €${(gridCost-exportRev).toFixed(2)} | ${t('battDischargeLabel','Batt out')} ${sum(past,'battKwh','battKwh').toFixed(2)} kWh, ${t('battChargeLabel','Batt in')} ${sum(past,'battInKwh','battInKwh').toFixed(2)} kWh | ${t('estimate','Est.')} ${t('net','net')} €${(sum(future,'gridKwh','gridCost')-sum(future,'exportKwh2','exportValue')).toFixed(2)} | ${this._fmtDateTime(rows[0].t,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} → ${this._fmtDateTime(rows[rows.length-1].t,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`;
+    const gasPast = sum(past,'gasKwh','gasCost');
+    const gasFuture = sum(future,'gasKwh','gasCost');
+    const gasKwhPast = sum(past,'gasKwh','gasKwh');
+    const gasM3Past = sum(past,'gasM3','gasM3');
+    const gasNote = this._hasGas && gasPast + gasFuture > 0
+      ? ` | ${t('gasLabel','Gas')} €${gasPast.toFixed(2)} (${gasKwhPast.toFixed(1)} kWh / ${gasM3Past.toFixed(1)} m³)${gasFuture > 0 ? `, ${t('estimate','est.')} €${gasFuture.toFixed(2)}` : ''}`
+      : '';
+    this.shadowRoot.getElementById('note').textContent = `${t('actualLegend','Actual')}: ${t('gridLabel','Grid')} €${gridCost.toFixed(2)} - ${t('exportLabel','Export')} €${exportRev.toFixed(2)}${this._hasGas ? ` + ${t('gasLabel','Gas')} €${gasPast.toFixed(2)}` : ''} = ${t('net','Net')} €${(gridCost-exportRev+gasPast).toFixed(2)}${gasNote} | ${t('battDischargeLabel','Batt out')} ${sum(past,'battKwh','battKwh').toFixed(2)} kWh, ${t('battChargeLabel','Batt in')} ${sum(past,'battInKwh','battInKwh').toFixed(2)} kWh | ${t('estimate','Est.')} ${t('net','net')} €${(sum(future,'gridKwh','gridCost')-sum(future,'exportKwh2','exportValue')+gasFuture).toFixed(2)} | ${this._fmtDateTime(rows[0].t,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} → ${this._fmtDateTime(rows[rows.length-1].t,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`;
   }
 }
 if(!customElements.get('goodwe-tou-energy-cost-card')) customElements.define('goodwe-tou-energy-cost-card', GoodweTouEnergyCostCard);

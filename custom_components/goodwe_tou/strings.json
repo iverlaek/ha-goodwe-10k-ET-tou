@@ -101,7 +101,10 @@
           "profile_grid_invert": "Invert the grid sign (positive = import)",
           "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
           "profile_temp_fallback": "Fallback outdoor temperature sensor",
-          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison",
+          "gas_entity": "Gas consumption sensor (m³)",
+          "gas_price_per_m3": "Gas price (€/m³)",
+          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge in percent. The planner may charge up to this level; it is separate from the inverter minimum reserve. Suggested value: 80%.",
@@ -152,7 +155,10 @@
           "profile_grid_entity": "Grid power sensor used for the import/export part of the measured profile. Pick an existing power sensor on this instance; its sign can be corrected with profile_grid_invert. Suggested value: sensor.meter_active_power_total.",
           "profile_grid_invert": "Invert the grid power sign when computing the profile. Enable when the grid sensor reports positive values for import; leave off for meters that report negative values on import. Suggested value: off (false).",
           "profile_temp_entity": "Outdoor temperature sensor used to bin consumption history by temperature. It must exist on this instance and have recorder history for best matching. Suggested value: sensor.bresser_7in1_33868_temperature.",
-          "profile_temp_fallback": "Fallback outdoor temperature source (sensor or weather entity) used when the main temperature sensor has no history. Suggested value: weather.forecast_home."
+          "profile_temp_fallback": "Fallback outdoor temperature source (sensor or weather entity) used when the main temperature sensor has no history. Suggested value: weather.forecast_home.",
+          "gas_entity": "Gas meter in m³ for total energy costs. Empty or invalid falls back to automatically detecting a gas meter; gas is hidden when there is no gas usage.",
+          "gas_price_per_m3": "Gas price per m³ (all-in). Used to calculate gas costs alongside electricity costs.",
+          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8)."
         }
       },
       "taxes": {
@@ -441,7 +447,10 @@
           "profile_grid_invert": "Invert the grid sign (positive = import)",
           "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
           "profile_temp_fallback": "Fallback outdoor temperature sensor",
-          "fixed_price_kwh": "Fixed price (€/kWh) for comparison"
+          "fixed_price_kwh": "Fixed price (€/kWh) for comparison",
+          "gas_entity": "Gas consumption sensor (m³)",
+          "gas_price_per_m3": "Gas price (€/m³)",
+          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
@@ -475,7 +484,10 @@
           "profile_grid_entity": "Grid power sensor used for the import/export part of the measured profile. Pick an existing power sensor on this instance; its sign can be corrected with profile_grid_invert. Suggested value: sensor.meter_active_power_total.",
           "profile_grid_invert": "Invert the grid power sign when computing the profile. Enable when the grid sensor reports positive values for import; leave off for meters that report negative values on import. Suggested value: off (false).",
           "profile_temp_entity": "Outdoor temperature sensor used to bin consumption history by temperature. It must exist on this instance and have recorder history for best matching. Suggested value: sensor.bresser_7in1_33868_temperature.",
-          "profile_temp_fallback": "Fallback outdoor temperature source (sensor or weather entity) used when the main temperature sensor has no history. Suggested value: weather.forecast_home."
+          "profile_temp_fallback": "Fallback outdoor temperature source (sensor or weather entity) used when the main temperature sensor has no history. Suggested value: weather.forecast_home.",
+          "gas_entity": "Gas meter in m³ for total energy costs. Empty or invalid falls back to automatically detecting a gas meter; gas is hidden when there is no gas usage.",
+          "gas_price_per_m3": "Gas price per m³ (all-in). Used to calculate gas costs alongside electricity costs.",
+          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8)."
         }
       },
       "prices": {
@@ -530,7 +542,10 @@
           "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
           "profile_temp_fallback": "Fallback outdoor temperature sensor",
           "fixed_price_kwh": "Fixed price (€/kWh) for comparison",
-          "battery_cost": "Battery wear cost (€/kWh)"
+          "battery_cost": "Battery wear cost (€/kWh)",
+          "gas_entity": "Gas consumption sensor (m³)",
+          "gas_price_per_m3": "Gas price (€/m³)",
+          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
@@ -549,7 +564,10 @@
           "recheck_minutes": "How often the planner rechecks prices/forecast and may update the plan.",
           "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
           "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates.",
-          "battery_cost": "Battery wear/degradation cost in €/kWh throughput. Used by the optimizer and aggressive $$ mode to avoid charging/discharging when the price spread does not cover battery wear. Suggested value: 0.05 €/kWh."
+          "battery_cost": "Battery wear/degradation cost in €/kWh throughput. Used by the optimizer and aggressive $$ mode to avoid charging/discharging when the price spread does not cover battery wear. Suggested value: 0.05 €/kWh.",
+          "gas_entity": "Gas meter in m³ for total energy costs. Empty or invalid falls back to automatically detecting a gas meter; gas is hidden when there is no gas usage.",
+          "gas_price_per_m3": "Gas price per m³ (all-in). Used to calculate gas costs alongside electricity costs.",
+          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8)."
         }
       }
     }

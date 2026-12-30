@@ -110,6 +110,7 @@ SERVICE_PLANNER_OUTLOOK = "planner_outlook"
 SERVICE_GET_ACTIVITY = "get_activity"
 SERVICE_GET_INVOICE = "get_invoice"
 SERVICE_GET_COST_SERIES = "get_cost_series"
+SERVICE_GET_GAS_SERIES = "get_gas_series"
 SERVICE_GET_PLAN_HISTORY = "get_plan_history"
 SERVICE_GET_PREREQUISITES = "get_prerequisites"
 SERVICE_SET_MIN_SOC = "set_min_soc"
@@ -340,6 +341,13 @@ SERVICE_CLEANUP_LOG_FILES_SCHEMA = vol.Schema(
 )
 
 SERVICE_GET_COST_SERIES_SCHEMA = vol.Schema(
+    {
+        vol.Optional("start"): cv.string,
+        vol.Optional("end"): cv.string,
+    }
+)
+
+SERVICE_GET_GAS_SERIES_SCHEMA = vol.Schema(
     {
         vol.Optional("start"): cv.string,
         vol.Optional("end"): cv.string,
@@ -1173,6 +1181,22 @@ def _async_register_services(hass: HomeAssistant) -> None:
             SERVICE_GET_COST_SERIES,
             _handle_get_cost_series,
             schema=SERVICE_GET_COST_SERIES_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_GAS_SERIES):
+
+        async def _handle_get_gas_series(call: ServiceCall) -> dict[str, Any]:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                raise HomeAssistantError(translate(resolve_language(hass.config.language), "error.no_entry"))
+            return await coordinators[0].async_get_gas_series(call.data.get("start"), call.data.get("end"))
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_GAS_SERIES,
+            _handle_get_gas_series,
+            schema=SERVICE_GET_GAS_SERIES_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
 
