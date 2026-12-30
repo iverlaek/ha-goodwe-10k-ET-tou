@@ -42,6 +42,18 @@ def test_base_use_is_never_negative():
     assert gas_model.forecast_m3(5.0, model) >= 0.0
 
 
+def test_pre_heating_period_is_ignored_when_recent_window_is_full():
+    today = dt.date(2026, 12, 30)
+    recent = _recent_cold_samples(today, count=20)
+    earlier = [
+        (today - dt.timedelta(days=35 + i), 8.0, 0.1) for i in range(10)
+    ]
+
+    assert gas_model.fit_heating_model(recent, today) == gas_model.fit_heating_model(
+        earlier + recent, today
+    )
+
+
 def test_today_is_excluded_from_training():
     today = dt.date(2026, 12, 30)
     samples = _recent_cold_samples(today)

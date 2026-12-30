@@ -14,7 +14,8 @@ from typing import Any
 
 DEFAULT_BASE_TEMP_C = 18.0
 MIN_SAMPLES = 8
-RECENCY_HALF_LIFE_DAYS = 30.0
+MODEL_WINDOW_DAYS = 30.0
+RECENCY_HALF_LIFE_DAYS = 14.0
 MIN_SAMPLE_WEIGHT = 0.05
 
 
@@ -24,17 +25,22 @@ def fit_heating_model(
     *,
     base_temp_c: float = DEFAULT_BASE_TEMP_C,
     min_samples: int = MIN_SAMPLES,
+    max_age_days: float = MODEL_WINDOW_DAYS,
     half_life_days: float = RECENCY_HALF_LIFE_DAYS,
 ) -> dict[str, Any]:
     """Fit ``max(0, base_m3) + slope * max(0, base_temp - temp)``.
 
     ``samples`` are ``(day, mean_outdoor_temp_c, gas_m3)`` tuples. Today and
     future days are ignored because their gas total is incomplete or unknown.
-    Both coefficients are constrained to be non-negative.
+    The last ``max_age_days`` are preferred so an earlier season (for example
+    hot water only before the heating was switched on) does not dilute the
+    current heating response. Both coefficients are constrained to be
+    non-negative.
     """
     base_temp = float(base_temp_c)
     half_life = max(1.0, float(half_life_days))
-    points: list[tuple[float, float, float]] = []
+    minimum = max(1, int(min_samples))
+    candidates: list[tuple[int, float, float]] = []
     for day, temp, gas_m3 in samples:
         if day >= today:
             continue
@@ -44,10 +50,16 @@ def fit_heating_model(
         except (TypeError, ValueError):
             continue
         age = max(0, (today - day).days)
-        weight = max(MIN_SAMPLE_WEIGHT, 0.5 ** (age / half_life))
-        points.append((max(0.0, base_temp - temp_f), gas_f, weight))
+        candidates.append((age, max(0.0, base_temp - temp_f), gas_f))
 
-    if len(points) < max(1, int(min_samples)):
+    recent = [p for p in candidates if p[0] <= max_age_days]
+    selected = recent if len(recent) >= minimum else candidates
+    points: list[tuple[float, float, float]] = [
+        (x, gas_f, max(MIN_SAMPLE_WEIGHT, 0.5 ** (age / half_life)))
+        for age, x, gas_f in selected
+    ]
+
+    if len(points) < minimum:
         return {
             "available": False,
             "base_temp_c": base_temp,

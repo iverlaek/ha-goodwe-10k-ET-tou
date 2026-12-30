@@ -1607,9 +1607,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _profile_day_temps(self) -> dict[str, float]:
         """Forecast mean outdoor temperature per day for profile selection."""
-        temps = dict(self._forecast_day_temps)
         now = dt.datetime.now(dt.UTC).astimezone()
         today = now.date()
+        # Drop stale keys from forecasts captured on earlier days; historical
+        # days use the recorded profile temperatures instead.
+        temps = {
+            key: float(value)
+            for key, value in self._forecast_day_temps.items()
+            if key >= today.isoformat()
+        }
         today_key = today.isoformat()
         if today_key not in temps:
             current = self._profile_default_temp()
@@ -2989,7 +2995,146 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             usage[key] = usage.get(key, 0.0) + max(0.0, float(change)) * factor
         return usage
 
-    def _gas_heating_model(self) -> dict[str, Any]:
+    def _recent_day_temps(
+        self, start_d: dt.date, end_d: dt.date
+    ) -> dict[str, float]:
+        """Daily mean temperatures from a recent outdoor temperature sensor."""
+        if end_d < start_d:
+            return {}
+        try:
+            from homeassistant.components.recorder import statistics as recorder_stats
+        except Exception:  # pragma: no cover
+            return {}
+        tz = dt.datetime.now().astimezone().tzinfo
+        start = dt.datetime.combine(start_d, dt.time.min, tzinfo=tz)
+        end = dt.datetime.combine(
+            end_d + dt.timedelta(days=1), dt.time.min, tzinfo=tz
+        )
+        weather_now = self._profile_default_temp()
+        skip_words = (
+            "inverter",
+            "battery",
+            "radiator",
+            "dewpoint",
+            "module",
+            "internal",
+            "cpu",
+            "gpu",
+            "disk",
+            "vloer",
+            "aanvoer",
+            "afvoer",
+            "goodwe_",
+            "mosquitto_broker",
+        )
+        outdoor_hints = (
+            "buiten",
+            "outside",
+            "outdoor",
+            "bresser",
+            "7in1",
+            "weather",
+            "meteo",
+            "ambient",
+        )
+        candidates: list[tuple[int, float, str, bool, str]] = []
+        for state in self.hass.states.async_all("sensor"):
+            attrs = state.attributes or {}
+            if attrs.get("device_class") != "temperature":
+                continue
+            unit = str(attrs.get("unit_of_measurement") or "").strip().lower()
+            if unit not in ("°c", "°f", "c"):
+                continue
+            label = (
+                f"{state.entity_id} {attrs.get('friendly_name') or ''}"
+            ).lower()
+            if any(word in label for word in skip_words):
+                continue
+            try:
+                current = float(state.state)
+            except (TypeError, ValueError):
+                current = None
+            if (
+                current is not None
+                and weather_now is not None
+                and abs(current - float(weather_now)) > 6.0
+            ):
+                continue
+            distance = (
+                abs(current - float(weather_now))
+                if current is not None and weather_now is not None
+                else 99.0
+            )
+            outdoor = any(word in label for word in outdoor_hints)
+            candidates.append(
+                (0 if outdoor else 1, distance, state.entity_id, outdoor, unit)
+            )
+        candidates.sort()
+        cutoff = end_d - dt.timedelta(days=9)
+        best: dict[str, float] | None = None
+        best_score: tuple[int, int, float] | None = None
+        for _, distance, entity_id, outdoor, unit in candidates[:5]:
+            try:
+                result = recorder_stats.statistics_during_period(
+                    self.hass,
+                    start,
+                    end,
+                    statistic_ids={entity_id},
+                    period="day",
+                    units=None,
+                    types={"mean"},
+                )
+            except Exception:
+                continue
+            daily: dict[str, float] = {}
+            for row in result.get(entity_id) or []:
+                moment = self._stat_row_moment(row.get("start"))
+                value = row.get("mean")
+                if moment is None or value is None:
+                    continue
+                day = moment.date()
+                if day < start_d or day > end_d:
+                    continue
+                try:
+                    temp = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if unit == "°f":
+                    temp = (temp - 32.0) * 5.0 / 9.0
+                if -30.0 <= temp <= 55.0:
+                    daily[day.isoformat()] = round(temp, 2)
+            recent_count = sum(
+                1
+                for key in daily
+                if dt.date.fromisoformat(key) >= cutoff
+            )
+            if recent_count < 2:
+                continue
+            score = (0 if outdoor else 1, -recent_count, distance)
+            if best_score is None or score < best_score:
+                best_score = score
+                best = daily
+        return best or {}
+
+    def _gas_history_day_temps(
+        self, start_d: dt.date, end_d: dt.date
+    ) -> dict[str, float]:
+        """Merge recorded profile temperatures with recent local sensor days."""
+        profile = self._profile or {}
+        raw = profile.get("day_temps")
+        temps: dict[str, float] = {}
+        if isinstance(raw, Mapping):
+            for key, value in raw.items():
+                try:
+                    temps[str(key)] = float(value)
+                except (TypeError, ValueError):
+                    continue
+        temps.update(self._recent_day_temps(start_d, end_d))
+        return temps
+
+    def _gas_heating_model(
+        self, day_temps: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Learn the gas heating response from historic use vs temperature."""
         base_temp = float(DEFAULT_HEATING_BASE_TEMP_C)
         entity = self._gas_entity()
@@ -3008,12 +3153,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             today - dt.timedelta(days=365),
             today - dt.timedelta(days=1),
         )
-        profile = self._profile or {}
-        day_temps = (
-            profile.get("day_temps")
-            if isinstance(profile.get("day_temps"), Mapping)
-            else {}
-        )
+        if day_temps is None:
+            day_temps = self._gas_history_day_temps(
+                today - dt.timedelta(days=60),
+                today - dt.timedelta(days=1),
+            )
         samples: list[tuple[dt.date, float, float]] = []
         for day_key, gas_m3 in usage.items():
             temp = day_temps.get(day_key)
@@ -3045,8 +3189,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         actual_usage = self._gas_daily_usage(
             min(start_d, today), min(end_d, today)
         ) if start_d <= today else {}
-        model = self._gas_heating_model()
-        temps = self._profile_day_temps()
+        history_temps = self._gas_history_day_temps(
+            today - dt.timedelta(days=60),
+            today - dt.timedelta(days=1),
+        )
+        model = self._gas_heating_model(history_temps)
+        temps = dict(history_temps)
+        temps.update(self._profile_day_temps())
         default_temp = self._profile_default_temp()
         price = self._gas_price_per_m3()
         calorific = self._gas_calorific_kwh_per_m3()
