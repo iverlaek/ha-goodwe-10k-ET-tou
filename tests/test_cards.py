@@ -194,7 +194,9 @@ def test_today_soc_bar_and_battery_voltage_indicators() -> None:
     assert "battery_min_cell_voltage" in text
     assert "battery_max_cell_voltage" in text
     assert "estimatedSoc" in text
-    assert "lowDangerV" in text and "highDangerV" in text
+    assert "const lowDangerV = 3.00" in text
+    assert "const lowWarnV = 3.10" in text
+    assert "highDangerV" in text
     assert "tempCold" in text and "tempHot" in text
     assert "minT < 10" in text
     assert "maxT >= 45" in text

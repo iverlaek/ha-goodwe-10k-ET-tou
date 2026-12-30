@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.17";
+const CARD_VERSION = "4.4.18";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -4075,10 +4075,12 @@ class GoodweTouPlannerCard extends HTMLElement {
     const maxT = num("sensor.battery_max_cell_temperature");
     const minV = num("sensor.battery_min_cell_voltage");
     const maxV = num("sensor.battery_max_cell_voltage");
-    const lowSensor = this._state("sensor.goodwe_time_of_use_laagste_celspanning");
-    const thresholdMv = Number(lowSensor && lowSensor.attributes && lowSensor.attributes.threshold);
-    const lowDangerV = (Number.isFinite(thresholdMv) && thresholdMv > 0) ? thresholdMv / 1000 : 3.15;
-    const lowWarnV = lowDangerV + 0.05;
+    // LFP display thresholds: the absolute low danger is 3.00 V. The 3.15 V
+    // automation guard is intentionally not used for the indicator, because a
+    // cell can momentarily dip there under load while 8+ kWh remains above the
+    // minimum SOC.
+    const lowDangerV = 3.00;
+    const lowWarnV = 3.10;
     const highWarnV = 3.55;   // LFP near-full warning
     const highDangerV = 3.65; // LFP max charge voltage
     const chemState = this._state("select.goodwe_time_of_use_battery_chemistry");
@@ -4121,7 +4123,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         vEl.title = [
           `Min cell voltage: ${minV == null ? "—" : minV.toFixed(3) + " V"}`,
           `Max cell voltage: ${maxV == null ? "—" : maxV.toFixed(3) + " V"}`,
-          `LFP low danger: ≤ ${lowDangerV.toFixed(3)} V (warn ≤ ${lowWarnV.toFixed(3)} V)`,
+          `LFP low danger: ≤ ${lowDangerV.toFixed(2)} V (warn ≤ ${lowWarnV.toFixed(2)} V)`,
           `LFP high warn: ≥ ${highWarnV.toFixed(2)} V · danger: ≥ ${highDangerV.toFixed(2)} V`,
         ].join("\n");
       }
