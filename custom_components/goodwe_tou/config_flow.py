@@ -445,7 +445,7 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_DISCHARGE_KW, default=d(CONF_DISCHARGE_KW, DEFAULT_DISCHARGE_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
             vol.Optional(CONF_STANDBY_KW, default=d(CONF_STANDBY_KW, DEFAULT_STANDBY_KW)): vol.All(vol.Coerce(float), vol.Range(min=0, max=50)),
             vol.Optional(CONF_RTE, default=d(CONF_RTE, DEFAULT_RTE)): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1)),
-            vol.Optional(CONF_MIN_CELL_VOLTAGE, default=round((d(CONF_MIN_CELL_VOLTAGE, 3.15) if float(d(CONF_MIN_CELL_VOLTAGE, 3.15)) <= 10 else float(d(CONF_MIN_CELL_VOLTAGE, 3150))/1000), 3)): vol.All(vol.Coerce(float), vol.Range(min=2.5, max=3.6)),
+            vol.Optional(CONF_MIN_CELL_VOLTAGE, default=round((d(CONF_MIN_CELL_VOLTAGE, 3.0) if float(d(CONF_MIN_CELL_VOLTAGE, 3.0)) <= 10 else float(d(CONF_MIN_CELL_VOLTAGE, 3000))/1000), 3)): vol.All(vol.Coerce(float), vol.Range(min=2.5, max=3.6)),
         })
         return self.async_show_form(step_id="battery", data_schema=schema)
 

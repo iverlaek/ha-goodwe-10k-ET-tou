@@ -5342,13 +5342,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _min_cell_voltage(self) -> int:
         """The cell voltage (mV) below which the automation must stop."""
         value = float(self._option(CONF_MIN_CELL_VOLTAGE, DEFAULT_MIN_CELL_VOLTAGE))
-        # Accept volts (e.g. 3.15) or mV (e.g. 3150)
+        # Accept volts (e.g. 3.0) or mV (e.g. 3000)
         if value <= 10:
             value = value * 1000
         value = int(value)
-        # Upgrade old default (3020mV) to safer 3150mV danger-zone threshold.
-        if value <= 3020:
-            value = 3150
+        # Migrate the old 3150mV default to the validated LFP floor of 3000mV.
+        if 3140 <= value <= 3160:
+            value = 3000
         return max(0, value)
 
     @property
@@ -6990,9 +6990,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
     async def _async_adjust_danger_zone_from_voltage(self) -> None:
-        """If 3.15V danger reached, move danger-zone SOC to current BMS SOC."""
+        """If the configured low-cell threshold is reached, move SOC reserve."""
         cell_v = self.data.get("min_cell_voltage")
-        if cell_v is None or float(cell_v) > 3150:
+        threshold = self._min_cell_voltage()
+        if cell_v is None or threshold <= 0 or float(cell_v) > threshold:
             return
         # Prefer reported BMS SOC.
         bms_soc = self._float_state("sensor.battery_state_of_charge", None)
@@ -7006,7 +7007,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         options = {**self.config_entry.options, CONF_MIN_SOC: new_min}
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
-        self._record("guard", reason=f"Min cell {cell_v}mV <= 3150mV: danger zone SOC adjusted {old_min}% -> {new_min}% (BMS SOC)")
+        self._record("guard", reason=f"Min cell {cell_v}mV <= {threshold}mV: danger zone SOC adjusted {old_min}% -> {new_min}% (BMS SOC)")
         self._publish(self.data)
 
     async def async_auto_replan(self, *, force: bool = False) -> Plan | None:

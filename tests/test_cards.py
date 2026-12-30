@@ -202,7 +202,8 @@ def test_today_soc_bar_and_battery_voltage_indicators() -> None:
     assert "maxT >= 45" in text
     assert 'id="soc-${key}"' not in text
     assert 'id="bvolt-${key}"' not in text
-    assert 'if (this._offsetForKey(this._plan) === 0) {' in text
+    assert "if (this._offsetForKey(this._plan) <= 1) {" in text
+    assert 'forecastOnly ? "" : `<div class="yaxis right" id="yaxis-soc-${key}"></div>`' in text
 
 
 def test_predicted_prices_are_grey_and_official_days_are_colored() -> None:

@@ -25,9 +25,11 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.19)
+## Current status (v4.4.20)
 
-- Release: `v4.4.19` (manifest/tag aligned).
+- Release: `v4.4.20` (manifest/tag aligned).
+- Restored the predicted SOC line and SOC % axis on tomorrow's planner graph (today still has the actual+predicted line and battery status). Future d2–d6 panels remain free of battery info.
+- Fixed the early low-cell guard/auto danger-zone: the default LFP low-cell threshold is now 3000 mV (old stored 3150 mV is migrated), so a momentary 3.14 V dip while 8+ kWh remains above minimum SOC no longer changes min_soc or disables automatic recalculation.
 - Removed the second “adjusted SOC” line from today's planner graph; only the actual/predicted SOC line (and its safety guides) remain.
 - Validated planner battery colour thresholds against history (Nov–Dec 2026): min cell voltage 2.997–3.263 V, max cell voltage 3.159–3.488 V, min temperature 5–15 °C, max temperature 15–30 °C. The low-voltage indicator now uses LFP display thresholds **warn ≤ 3.10 V / danger ≤ 3.00 V** instead of the 3.15 V automation guard, avoiding an early warning while 8+ kWh remains above minimum SOC. High thresholds remain 3.55/3.65 V; temperature cold <10 °C and hot ≥45 °C.
 - Battery information is shown only on today's planner graph; future-day panels no longer show battery temperature, cell voltage, estimated SOC text, SOC axis or SOC overlay. Today's SOC popup now includes current SOC, estimated SOC, stored kWh and usable kWh above the minimum SOC.

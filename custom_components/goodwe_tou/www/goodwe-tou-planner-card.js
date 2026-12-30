@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.19";
+const CARD_VERSION = "4.4.20";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1957,10 +1957,11 @@ class GoodweTouPlannerCard extends HTMLElement {
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
-            <div class="prices${key === "today" ? " has-socbar" : " no-soc-axis"}" id="prices-${key}">
+            <div class="prices${key === "today" ? " has-socbar" : (forecastOnly ? " no-soc-axis" : "")}" id="prices-${key}">
               <div class="yaxis" id="yaxis-${key}"></div>
               <div class="plot" id="priceplot-${key}"></div>
-              ${key === "today" ? `<div class="yaxis right" id="yaxis-soc-${key}"></div><div class="soc-side" id="soc-bar-today" tabindex="0" role="button" aria-label="SOC"><div class="vbar"><div class="vtail"></div><div class="vmark"></div></div><div class="soc-popup"></div></div>` : ""}
+              ${forecastOnly ? "" : `<div class="yaxis right" id="yaxis-soc-${key}"></div>`}
+              ${key === "today" ? `<div class="soc-side" id="soc-bar-today" tabindex="0" role="button" aria-label="SOC"><div class="vbar"><div class="vtail"></div><div class="vmark"></div></div><div class="soc-popup"></div></div>` : ""}
               <div class="tooltip" id="ptip-${key}"></div>
             </div>
             ${forecastOnly ? "" : `<div class="band" id="band-${key}"></div>
@@ -4405,8 +4406,10 @@ class GoodweTouPlannerCard extends HTMLElement {
       text.textContent = label;
       svg.appendChild(text);
     };
-    addHLine(bmsReserve, "#ff9800", "3 2", `BMS ${bmsReserve}%`);
-    addHLine(danger, "#f44336", "2 2", `Safety ${danger}%`);
+    if (this._offsetForKey(this._plan) === 0) {
+      addHLine(bmsReserve, "#ff9800", "3 2", `BMS ${bmsReserve}%`);
+      addHLine(danger, "#f44336", "2 2", `Safety ${danger}%`);
+    }
 
     // Actual SOC (solid)
     const actualPts = actual.filter((p) => p.t <= now);
@@ -4564,8 +4567,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     // Gas usage (m³ converted to kWh) as a red line on the same energy scale.
     this._renderGasOverlay(plot, dayStart, visible);
 
-    // SOC overlay: battery information is only shown on today's graph.
-    if (this._offsetForKey(this._plan) === 0) {
+    // SOC overlay: today (actual+predicted) and tomorrow (predicted) only.
+    if (this._offsetForKey(this._plan) <= 1) {
       this._renderSocOverlay(plot, dayStart, next);
     }
 
