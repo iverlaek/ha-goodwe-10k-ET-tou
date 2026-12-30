@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.2.6";
+const CARD_VERSION = "4.2.7";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -775,9 +775,8 @@ const STYLES = `
   .programmed-info { margin-top: 4px; font-size: .82rem; color: var(--secondary-text-color); display: none; align-items: center; gap: 6px; }
   .programmed-info.show { display: inline-flex; }
   .programmed-info .info { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; border:1px solid var(--secondary-text-color); font-size:.72rem; font-weight:700; line-height:1; }
-  .inverter-queue { margin-top: 6px; font-size: .78rem; color: var(--secondary-text-color); line-height: 1.4; }
-  .inverter-queue .iq-title { font-weight: 600; color: var(--primary-text-color); margin-bottom: 2px; }
-  .inverter-queue .iq-row { font-variant-numeric: tabular-nums; }
+  .inverter-queue { margin-top: 6px; font-size: .78rem; color: var(--secondary-text-color); line-height: 1.4; white-space: pre-line; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
+  .inverter-queue::first-line { font-weight: 600; color: var(--primary-text-color); }
   .economics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
   .economics label { flex: 1 1 30%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .economics label input { flex: 1 1 auto; min-width: 44px; width: 56px; padding: 6px 4px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); font: inherit; text-align: right; }
@@ -1658,6 +1657,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._removeInverterEl = root.querySelector("#removeInverter");
     this._reasonsEl = root.querySelector("#reasons");
     this._errorEl = root.querySelector("#error");
+    root.addEventListener("copy", (event) => this._handleCopy(event), true);
 
     for (const key of this._planKeys()) {
       this._plan = key;
@@ -4947,22 +4947,60 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._renderInverterQueue();
   }
 
+  _selectedText() {
+    const root = this.shadowRoot;
+    let sel = null;
+    if (root && typeof root.getSelection === "function") {
+      sel = root.getSelection();
+    }
+    if (!sel && typeof window !== "undefined" && typeof window.getSelection === "function") {
+      sel = window.getSelection();
+    }
+    return sel && typeof sel.toString === "function" ? sel.toString() : "";
+  }
+
+  _selectionStartsInQueue(queue) {
+    const root = this.shadowRoot;
+    let sel = null;
+    if (root && typeof root.getSelection === "function") {
+      sel = root.getSelection();
+    }
+    if (!sel && typeof window !== "undefined" && typeof window.getSelection === "function") {
+      sel = window.getSelection();
+    }
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
+    const range = sel.getRangeAt(0);
+    const node = range && range.commonAncestorContainer;
+    const el = node && (node.nodeType === 1 ? node : node.parentNode);
+    return !!(el && (el === queue || queue.contains(el)));
+  }
+
+  _handleCopy(event) {
+    const root = this.shadowRoot;
+    const queue = root && root.querySelector("#inverterQueue");
+    if (!queue) return;
+    const path = event && typeof event.composedPath === "function" ? event.composedPath() : [];
+    if (!path.includes(queue) && !this._selectionStartsInQueue(queue)) return;
+    const text = this._selectedText().replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "");
+    if (!text) return;
+    event.preventDefault();
+    if (event.clipboardData) event.clipboardData.setData("text/plain", text);
+  }
+
   _renderInverterQueue() {
     const el = this.shadowRoot && this.shadowRoot.querySelector("#inverterQueue");
     if (!el) return;
     const plan = this._state(this._entity("sensor", "plan"));
     const rolling = (plan && plan.attributes && plan.attributes.rolling_windows) || [];
-    const rows = rolling
-      .slice(0, 3)
-      .map((w, i) => {
-        const p = Number(w.power) || 0;
-        const mode = p < 0 ? "charge" : p > 0 ? "discharge" : "off";
-        const label = mode === "charge" ? "Charge" : mode === "discharge" ? "Discharge" : "Off";
-        const t = `${fmtHM(parseHM(w.start))}–${fmtHM(parseHM(w.stop))}`;
-        return `<div class="iq-row">${i + 1}. ${t} ${label}${p ? ` ${Math.abs(p)}%` : ""} (${escapeHtml(w.days || "all")})</div>`;
-      })
-      .join("");
-    el.innerHTML = `<div class="iq-title">${escapeHtml(this._t("inverterQueueTitle"))}</div>${rows || `<div class="iq-row">${escapeHtml(this._t("inverterQueueEmpty"))}</div>`}`;
+    const rows = rolling.slice(0, 3).map((w, i) => {
+      const p = Number(w.power) || 0;
+      const mode = p < 0 ? "charge" : p > 0 ? "discharge" : "off";
+      const label = mode === "charge" ? "Charge" : mode === "discharge" ? "Discharge" : "Off";
+      const t = `${fmtHM(parseHM(w.start))}–${fmtHM(parseHM(w.stop))}`;
+      return `${i + 1}. ${t} ${label}${p ? ` ${Math.abs(p)}%` : ""} (${w.days || "all"})`;
+    });
+    const lines = [this._t("inverterQueueTitle"), ...(rows.length ? rows : [this._t("inverterQueueEmpty")])];
+    el.textContent = lines.join("\n");
   }
 
   // -- editing -----------------------------------------------------------

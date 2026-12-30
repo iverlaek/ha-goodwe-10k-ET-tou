@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.2.6)
+## Current status (v4.2.7)
 
-- Release: `v4.2.6` (manifest/tag aligned).
+- Release: `v4.2.7` (manifest/tag aligned).
+- Planner's “To inverter” block is now a single plain-text block, and copying it writes only the selected lines as plain text without surrounding card HTML.
 - Added aggressive `$$` planner mode, integration-owned monthly P1 CSV files in `/config/goodwe_tou`, and refreshed UI/translations.
 - Configure forms now show descriptive help with a suggested value below every field.
 - Tariff profile YAML files are loaded from private `/config/goodwe_tou_tariffs/` (the legacy `/config/www/goodwe_tou_tariffs/` path remains a fallback). The Jeroen.nl token can be entered directly in a masked field; the legacy `/config/.jeroen_token` path is still accepted as a fallback.
