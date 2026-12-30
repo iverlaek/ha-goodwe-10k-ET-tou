@@ -104,7 +104,11 @@
           "fixed_price_kwh": "Fixed price (€/kWh) for comparison",
           "gas_entity": "Gas consumption sensor (m³)",
           "gas_price_per_m3": "Gas price (€/m³)",
-          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)",
+          "water_entity": "Water meter (m³)",
+          "comfort_temp_c": "Comfort temperature (°C)",
+          "heating_temp_offset_c": "Heating threshold below comfort (°C)",
+          "heating_min_days": "Minimum cold period (days)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge in percent. The planner may charge up to this level; it is separate from the inverter minimum reserve. Suggested value: 80%.",
@@ -158,7 +162,11 @@
           "profile_temp_fallback": "Fallback outdoor temperature source (sensor or weather entity) used when the main temperature sensor has no history. Suggested value: weather.forecast_home.",
           "gas_entity": "Gas meter in m³ for total energy costs. Empty or invalid falls back to automatically detecting a gas meter; gas is hidden when there is no gas usage.",
           "gas_price_per_m3": "Gas price per m³ (all-in). Used to calculate gas costs alongside electricity costs.",
-          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8)."
+          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8).",
+          "water_entity": "Water meter in m³ used to split gas into hot water and heating. Empty or invalid automatically detects a water meter; without water data hot-water gas use is estimated.",
+          "comfort_temp_c": "Indoor comfort temperature. The outdoor heating threshold is normally 5 °C below this comfort level.",
+          "heating_temp_offset_c": "Degrees below the comfort temperature at which outdoor weather counts as heating weather. Default 5 °C (15.5 °C at 20.5 °C comfort).",
+          "heating_min_days": "Number of consecutive days the outdoor temperature must stay below the heating threshold before a month counts as a heating month. Default 5 days."
         }
       },
       "taxes": {
@@ -450,7 +458,11 @@
           "fixed_price_kwh": "Fixed price (€/kWh) for comparison",
           "gas_entity": "Gas consumption sensor (m³)",
           "gas_price_per_m3": "Gas price (€/m³)",
-          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)",
+          "water_entity": "Water meter (m³)",
+          "comfort_temp_c": "Comfort temperature (°C)",
+          "heating_temp_offset_c": "Heating threshold below comfort (°C)",
+          "heating_min_days": "Minimum cold period (days)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
@@ -487,7 +499,11 @@
           "profile_temp_fallback": "Fallback outdoor temperature source (sensor or weather entity) used when the main temperature sensor has no history. Suggested value: weather.forecast_home.",
           "gas_entity": "Gas meter in m³ for total energy costs. Empty or invalid falls back to automatically detecting a gas meter; gas is hidden when there is no gas usage.",
           "gas_price_per_m3": "Gas price per m³ (all-in). Used to calculate gas costs alongside electricity costs.",
-          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8)."
+          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8).",
+          "water_entity": "Water meter in m³ used to split gas into hot water and heating. Empty or invalid automatically detects a water meter; without water data hot-water gas use is estimated.",
+          "comfort_temp_c": "Indoor comfort temperature. The outdoor heating threshold is normally 5 °C below this comfort level.",
+          "heating_temp_offset_c": "Degrees below the comfort temperature at which outdoor weather counts as heating weather. Default 5 °C (15.5 °C at 20.5 °C comfort).",
+          "heating_min_days": "Number of consecutive days the outdoor temperature must stay below the heating threshold before a month counts as a heating month. Default 5 days."
         }
       },
       "prices": {
@@ -545,7 +561,11 @@
           "battery_cost": "Battery wear cost (€/kWh)",
           "gas_entity": "Gas consumption sensor (m³)",
           "gas_price_per_m3": "Gas price (€/m³)",
-          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Gas caloric value (kWh/m³)",
+          "water_entity": "Water meter (m³)",
+          "comfort_temp_c": "Comfort temperature (°C)",
+          "heating_temp_offset_c": "Heating threshold below comfort (°C)",
+          "heating_min_days": "Minimum cold period (days)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge (%). The planner may charge up to this level when cheap energy is available. 80% is usually a good balance between lower cost, lower battery wear, and enough evening buffer. 100% gives maximum buffer but can force extra charging in less-cheap slots. This is not the inverter DoD/minimum reserve.",
@@ -567,7 +587,11 @@
           "battery_cost": "Battery wear/degradation cost in €/kWh throughput. Used by the optimizer and aggressive $$ mode to avoid charging/discharging when the price spread does not cover battery wear. Suggested value: 0.05 €/kWh.",
           "gas_entity": "Gas meter in m³ for total energy costs. Empty or invalid falls back to automatically detecting a gas meter; gas is hidden when there is no gas usage.",
           "gas_price_per_m3": "Gas price per m³ (all-in). Used to calculate gas costs alongside electricity costs.",
-          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8)."
+          "gas_calorific_kwh_per_m3": "Energetic caloric value to convert m³ gas to kWh (default about 9.8).",
+          "water_entity": "Water meter in m³ used to split gas into hot water and heating. Empty or invalid automatically detects a water meter; without water data hot-water gas use is estimated.",
+          "comfort_temp_c": "Indoor comfort temperature. The outdoor heating threshold is normally 5 °C below this comfort level.",
+          "heating_temp_offset_c": "Degrees below the comfort temperature at which outdoor weather counts as heating weather. Default 5 °C (15.5 °C at 20.5 °C comfort).",
+          "heating_min_days": "Number of consecutive days the outdoor temperature must stay below the heating threshold before a month counts as a heating month. Default 5 days."
         }
       }
     }

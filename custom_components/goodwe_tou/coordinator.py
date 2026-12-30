@@ -125,6 +125,10 @@ from .const import (
     CONF_GAS_ENTITY,
     CONF_GAS_PRICE_PER_M3,
     CONF_GAS_CALORIFIC_KWH_PER_M3,
+    CONF_WATER_ENTITY,
+    CONF_COMFORT_TEMP_C,
+    CONF_HEATING_TEMP_OFFSET_C,
+    CONF_HEATING_MIN_DAYS,
     CONF_RTE,
     CONF_SCAN_INTERVAL,
     CONF_SOLCAST_ENTITY,
@@ -214,6 +218,10 @@ from .const import (
     DEFAULT_GAS_ENTITY,
     DEFAULT_GAS_PRICE_PER_M3,
     DEFAULT_GAS_CALORIFIC_KWH_PER_M3,
+    DEFAULT_WATER_ENTITY,
+    DEFAULT_COMFORT_TEMP_C,
+    DEFAULT_HEATING_TEMP_OFFSET_C,
+    DEFAULT_HEATING_MIN_DAYS,
     DEFAULT_HEATING_BASE_TEMP_C,
     DEFAULT_RTE,
     DEFAULT_SCAN_INTERVAL,
@@ -248,7 +256,10 @@ from .forecast import (
 )
 from .gas_model import (
     fit_heating_model,
+    fit_water_model,
     forecast_m3 as gas_forecast_m3,
+    heating_months,
+    predict_hotwater_m3,
     resolve_day_m3,
 )
 from .goodwe_udp import (
@@ -2790,6 +2801,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         note_entity(CONF_PROFILE_TEMP_ENTITY, DEFAULT_PROFILE_TEMP_ENTITY, purpose="profile temperature")
         note_entity(CONF_PROFILE_TEMP_FALLBACK, DEFAULT_PROFILE_TEMP_FALLBACK, purpose="profile temperature fallback")
         note_entity(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY, purpose="gas", warn_default=False)
+        note_entity(CONF_WATER_ENTITY, DEFAULT_WATER_ENTITY, purpose="water", warn_default=False)
         note_entity(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY, purpose="Solcast", warn_default=False)
         try:
             import json as _json
@@ -2913,6 +2925,106 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if unit in ("m³", "m3", "ft³", "ft3", "cft"):
                 return state.entity_id
         return None
+
+    def _water_entity(self) -> str | None:
+        """Water meter entity: configured one, or a water total sensor."""
+        configured = str(
+            self._option(CONF_WATER_ENTITY, DEFAULT_WATER_ENTITY) or ""
+        ).strip()
+        if configured and self._state(configured) is not None:
+            return configured
+        for state in self.hass.states.async_all("sensor"):
+            attrs = state.attributes or {}
+            if str(attrs.get("device_class") or "").lower() != "water":
+                continue
+            unit = str(attrs.get("unit_of_measurement") or "").strip().lower()
+            if unit in (
+                "m³",
+                "m3",
+                "l",
+                "liter",
+                "litre",
+                "ft³",
+                "ft3",
+                "cft",
+            ):
+                return state.entity_id
+        return None
+
+    def _water_unit_factor(self, entity: str | None = None) -> float:
+        entity = entity or self._water_entity()
+        state = self._state(entity) if entity else None
+        unit = str(
+            ((getattr(state, "attributes", None) or {}) if state else {}).get(
+                "unit_of_measurement"
+            )
+            or ""
+        ).strip().lower()
+        if unit in ("l", "liter", "litre"):
+            return 0.001
+        if "ft" in unit or unit == "cft":
+            return 0.0283168466
+        return 1.0
+
+    def _water_daily_usage(
+        self, start_d: dt.date, end_d: dt.date
+    ) -> dict[str, float]:
+        """Actual water use per local day in m³ from recorder statistics."""
+        entity = self._water_entity()
+        if not entity or end_d < start_d:
+            return {}
+        try:
+            from homeassistant.components.recorder import statistics as recorder_stats
+        except Exception:  # pragma: no cover
+            return {}
+        tz = dt.datetime.now().astimezone().tzinfo
+        start = dt.datetime.combine(start_d, dt.time.min, tzinfo=tz)
+        end = dt.datetime.combine(
+            end_d + dt.timedelta(days=1), dt.time.min, tzinfo=tz
+        )
+        try:
+            result = recorder_stats.statistics_during_period(
+                self.hass,
+                start,
+                end,
+                statistic_ids={entity},
+                period="day",
+                units=None,
+                types={"change"},
+            )
+        except Exception:
+            return {}
+        factor = self._water_unit_factor(entity)
+        usage: dict[str, float] = {}
+        for row in result.get(entity) or []:
+            moment = self._stat_row_moment(row.get("start"))
+            change = row.get("change")
+            if moment is None or change is None:
+                continue
+            key = moment.date().isoformat()
+            usage[key] = usage.get(key, 0.0) + max(0.0, float(change)) * factor
+        return usage
+
+    def _comfort_temp_c(self) -> float:
+        return float(
+            self._option(CONF_COMFORT_TEMP_C, DEFAULT_COMFORT_TEMP_C)
+            or DEFAULT_COMFORT_TEMP_C
+        )
+
+    def _heating_temp_offset_c(self) -> float:
+        return float(
+            self._option(CONF_HEATING_TEMP_OFFSET_C, DEFAULT_HEATING_TEMP_OFFSET_C)
+            or DEFAULT_HEATING_TEMP_OFFSET_C
+        )
+
+    def _heating_min_days(self) -> int:
+        return max(
+            1,
+            int(
+                self._option(CONF_HEATING_MIN_DAYS, DEFAULT_HEATING_MIN_DAYS)
+                or DEFAULT_HEATING_MIN_DAYS
+            ),
+        )
 
     def _gas_price_per_m3(self) -> float:
         return max(
@@ -3132,70 +3244,200 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         temps.update(self._recent_day_temps(start_d, end_d))
         return temps
 
-    def _gas_heating_model(
-        self, day_temps: Mapping[str, Any] | None = None
-    ) -> dict[str, Any]:
-        """Learn the gas heating response from historic use vs temperature."""
-        base_temp = float(DEFAULT_HEATING_BASE_TEMP_C)
-        entity = self._gas_entity()
-        if not entity:
-            return {
-                "available": False,
-                "base_temp_c": base_temp,
-                "base_m3": 0.0,
-                "slope_m3_per_degree": 0.0,
-                "samples": 0,
-            }
-        today = dt.datetime.now(dt.UTC).astimezone().date()
-        # Yesterday is the newest complete day; including today's partial use
-        # would make the fitted model depend on the time of day.
-        usage = self._gas_daily_usage(
-            today - dt.timedelta(days=365),
-            today - dt.timedelta(days=1),
-        )
-        if day_temps is None:
-            day_temps = self._gas_history_day_temps(
-                today - dt.timedelta(days=60),
-                today - dt.timedelta(days=1),
-            )
-        samples: list[tuple[dt.date, float, float]] = []
-        for day_key, gas_m3 in usage.items():
-            temp = day_temps.get(day_key)
-            if temp is None:
-                continue
-            try:
-                day = dt.date.fromisoformat(str(day_key))
-                samples.append((day, float(temp), float(gas_m3)))
-            except (TypeError, ValueError):
-                continue
-        return fit_heating_model(samples, today, base_temp_c=base_temp)
-
     def _gas_forecast_m3(
         self, temp_c: float | None, model: Mapping[str, Any]
     ) -> float:
         return gas_forecast_m3(temp_c, dict(model) if model else None)
 
-    def _gas_series_days(
+    def _heating_month_sets(
+        self, day_temps: Mapping[str, float]
+    ) -> tuple[set[str], set[int]]:
+        comfort = self._comfort_temp_c()
+        offset = self._heating_temp_offset_c()
+        min_days = self._heating_min_days()
+        months = heating_months(
+            day_temps,
+            comfort_temp_c=comfort,
+            offset_c=offset,
+            min_days=min_days,
+        )
+        counts: dict[str, int] = {}
+        for key in day_temps:
+            text = str(key)
+            if len(text) >= 7:
+                counts[text[:7]] = counts.get(text[:7], 0) + 1
+        month_numbers = {
+            int(month[5:7]) for month in months if len(month) >= 7
+        }
+        # A future month may only have a few forecast days. Reuse the month
+        # number classification from the historical heating seasons.
+        for month_key, count in counts.items():
+            if month_key in months or count >= min_days:
+                continue
+            try:
+                month_number = int(month_key[5:7])
+            except (TypeError, ValueError):
+                continue
+            if month_number in month_numbers:
+                months.add(month_key)
+        return months, month_numbers
+
+    @staticmethod
+    def _is_heating_day(
+        day: dt.date,
+        day_key: str,
+        day_temps: Mapping[str, float],
+        heating_keys: set[str],
+        month_numbers: set[int],
+    ) -> bool:
+        if day_key[:7] in heating_keys:
+            return True
+        if day_key in day_temps:
+            return False
+        return day.month in month_numbers
+
+    def _gas_split_context(
+        self,
+        today: dt.date,
+        history_temps: Mapping[str, float],
+        all_temps: Mapping[str, float],
+        heating_keys: set[str],
+        month_numbers: set[int],
+    ) -> dict[str, Any]:
+        history_start = today - dt.timedelta(days=365)
+        gas_usage = self._gas_daily_usage(
+            history_start, today - dt.timedelta(days=1)
+        )
+        water_usage = self._water_daily_usage(
+            history_start, today - dt.timedelta(days=1)
+        )
+        water_samples: list[tuple[dt.date, float, float]] = []
+        nonheating_gas: list[float] = []
+        for key, gas_m3 in gas_usage.items():
+            try:
+                day = dt.date.fromisoformat(str(key))
+            except (TypeError, ValueError):
+                continue
+            if self._is_heating_day(
+                day, key, all_temps, heating_keys, month_numbers
+            ):
+                continue
+            nonheating_gas.append(max(0.0, float(gas_m3)))
+            if key in water_usage:
+                water_samples.append(
+                    (day, float(water_usage[key]), max(0.0, float(gas_m3)))
+                )
+
+        water_model = fit_water_model(water_samples, today)
+        water_values = [max(0.0, float(v)) for v in water_usage.values()]
+        avg_water = (
+            sum(water_values) / len(water_values)
+            if water_values
+            else float(water_model.get("avg_water_m3") or 0.0)
+        )
+        avg_hotwater = (
+            sum(nonheating_gas) / len(nonheating_gas)
+            if nonheating_gas
+            else float(water_model.get("avg_gas_m3") or 0.0)
+        )
+
+        heating_samples: list[tuple[dt.date, float, float]] = []
+        total_samples: list[tuple[dt.date, float, float]] = []
+        for key, gas_m3 in gas_usage.items():
+            try:
+                day = dt.date.fromisoformat(str(key))
+            except (TypeError, ValueError):
+                continue
+            temp = history_temps.get(key)
+            if temp is None:
+                temp = all_temps.get(key)
+            if temp is None:
+                continue
+            gas_total = max(0.0, float(gas_m3))
+            total_samples.append((day, float(temp), gas_total))
+            if not self._is_heating_day(
+                day, key, all_temps, heating_keys, month_numbers
+            ):
+                continue
+            water_value = water_usage.get(key)
+            if water_value is not None and int(water_model.get("samples") or 0) > 0:
+                hotwater = predict_hotwater_m3(float(water_value), water_model)
+            else:
+                hotwater = avg_hotwater
+            hotwater = min(gas_total, max(0.0, hotwater))
+            heating_samples.append(
+                (day, float(temp), max(0.0, gas_total - hotwater))
+            )
+
+        base_temp = float(DEFAULT_HEATING_BASE_TEMP_C)
+        heating_model = fit_heating_model(
+            heating_samples, today, base_temp_c=base_temp
+        )
+        total_model = fit_heating_model(
+            total_samples, today, base_temp_c=base_temp
+        )
+        return {
+            "water_model": water_model,
+            "heating_model": heating_model,
+            "total_model": total_model,
+            "avg_water_m3": avg_water,
+            "avg_hotwater_m3": avg_hotwater,
+            "heating_keys": heating_keys,
+            "month_numbers": month_numbers,
+        }
+
+    def _gas_series_payload(
         self,
         start_d: dt.date,
         end_d: dt.date,
         prefer_actual_today: bool = False,
-    ) -> list[dict[str, Any]]:
-        """Daily gas m³/kWh/cost: actual for passed days, forecast for future days."""
+    ) -> dict[str, Any]:
+        """Daily gas totals with hot-water/heating split and diagnostics."""
         entity = self._gas_entity()
+        water_entity = self._water_entity()
         if not entity or end_d < start_d:
-            return []
+            return {
+                "days": [],
+                "split": {
+                    "water_entity": water_entity or "",
+                    "heating_model": {"available": False},
+                    "water_model": {"available": False},
+                    "correlation": None,
+                    "r2": None,
+                    "comfort_temp_c": self._comfort_temp_c(),
+                    "heating_temp_offset_c": self._heating_temp_offset_c(),
+                    "heating_min_days": self._heating_min_days(),
+                    "heating_month_keys": [],
+                },
+            }
         today = dt.datetime.now(dt.UTC).astimezone().date()
         actual_usage = self._gas_daily_usage(
             min(start_d, today), min(end_d, today)
         ) if start_d <= today else {}
+        water_actual_usage = self._water_daily_usage(
+            min(start_d, today), min(end_d, today)
+        ) if start_d <= today and water_entity else {}
         history_temps = self._gas_history_day_temps(
             today - dt.timedelta(days=60),
             today - dt.timedelta(days=1),
         )
-        model = self._gas_heating_model(history_temps)
-        temps = dict(history_temps)
-        temps.update(self._profile_day_temps())
+        forecast_temps = self._profile_day_temps()
+        all_temps = dict(history_temps)
+        all_temps.update(forecast_temps)
+        heating_keys, month_numbers = self._heating_month_sets(all_temps)
+        context = self._gas_split_context(
+            today,
+            history_temps,
+            all_temps,
+            heating_keys,
+            month_numbers,
+        )
+        water_model = context["water_model"]
+        heating_model = context["heating_model"]
+        total_model = context["total_model"]
+        avg_water = float(context["avg_water_m3"] or 0.0)
+        avg_hotwater = float(context["avg_hotwater_m3"] or 0.0)
+        water_model_samples = int(water_model.get("samples") or 0)
         default_temp = self._profile_default_temp()
         price = self._gas_price_per_m3()
         calorific = self._gas_calorific_kwh_per_m3()
@@ -3205,17 +3447,76 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             day = start_d + dt.timedelta(days=offset)
             key = day.isoformat()
             actual = actual_usage.get(key)
-            temp = temps.get(key)
+            water_actual = water_actual_usage.get(key)
+            temp = all_temps.get(key)
             if temp is None:
                 temp = default_temp
-            forecast_m3 = self._gas_forecast_m3(
-                None if temp is None else float(temp), model
+            is_heating = self._is_heating_day(
+                day, key, all_temps, heating_keys, month_numbers
             )
+
+            if water_actual is not None and day < today:
+                water_for_model = float(water_actual)
+            elif water_actual is not None and day == today:
+                water_for_model = max(float(water_actual), avg_water)
+            else:
+                water_for_model = avg_water
+            if water_model_samples > 0:
+                hotwater_fc = predict_hotwater_m3(water_for_model, water_model)
+            else:
+                hotwater_fc = avg_hotwater
+            if is_heating:
+                if heating_model.get("available"):
+                    heating_fc = gas_forecast_m3(temp, heating_model)
+                elif total_model.get("available"):
+                    heating_fc = max(
+                        0.0,
+                        gas_forecast_m3(temp, total_model) - hotwater_fc,
+                    )
+                else:
+                    heating_fc = 0.0
+            else:
+                heating_fc = 0.0
+            total_fc = hotwater_fc + heating_fc
+
             m3, estimated = resolve_day_m3(
                 actual,
-                forecast_m3,
+                total_fc,
                 is_today=day == today,
                 prefer_actual_today=prefer_actual_today,
+            )
+            if actual is not None and (
+                day < today or (prefer_actual_today and day == today)
+            ):
+                if not is_heating:
+                    hotwater_m3 = m3
+                    heating_m3 = 0.0
+                else:
+                    if water_actual is not None and water_model_samples > 0:
+                        hotwater_est = predict_hotwater_m3(
+                            float(water_actual), water_model
+                        )
+                    else:
+                        hotwater_est = avg_hotwater
+                    hotwater_m3 = min(m3, max(0.0, hotwater_est))
+                    heating_m3 = max(0.0, m3 - hotwater_m3)
+            elif day == today:
+                if not is_heating:
+                    hotwater_m3 = m3
+                    heating_m3 = 0.0
+                else:
+                    hotwater_m3 = min(m3, max(0.0, hotwater_fc))
+                    heating_m3 = max(0.0, m3 - hotwater_m3)
+            else:
+                if is_heating:
+                    hotwater_m3 = min(m3, max(0.0, hotwater_fc))
+                    heating_m3 = max(0.0, m3 - hotwater_m3)
+                else:
+                    hotwater_m3 = m3
+                    heating_m3 = 0.0
+
+            water_shown = (
+                float(water_actual) if water_actual is not None else avg_water
             )
             days.append(
                 {
@@ -3223,18 +3524,54 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "m3": round(m3, 4),
                     "kwh": round(m3 * calorific, 3),
                     "cost": round(m3 * price, 4),
+                    "hotwater_m3": round(hotwater_m3, 4),
+                    "heating_m3": round(heating_m3, 4),
+                    "hotwater_kwh": round(hotwater_m3 * calorific, 3),
+                    "heating_kwh": round(heating_m3 * calorific, 3),
+                    "hotwater_cost": round(hotwater_m3 * price, 4),
+                    "heating_cost": round(heating_m3 * price, 4),
+                    "water_m3": round(water_shown, 4),
+                    "water_estimated": water_actual is None,
+                    "heating_month": is_heating,
                     "actual_m3": None if actual is None else round(float(actual), 4),
-                    "forecast_m3": round(forecast_m3, 4),
+                    "forecast_m3": round(total_fc, 4),
                     "temperature": None if temp is None else round(float(temp), 2),
                     "estimated": estimated,
                 }
             )
-        return days
+
+        split = {
+            "water_entity": water_entity or "",
+            "water_model": water_model,
+            "heating_model": heating_model,
+            "total_model": total_model,
+            "correlation": water_model.get("correlation"),
+            "r2": water_model.get("r2"),
+            "samples": water_model.get("samples"),
+            "avg_daily_water_m3": round(avg_water, 4),
+            "avg_daily_hotwater_m3": round(avg_hotwater, 4),
+            "comfort_temp_c": self._comfort_temp_c(),
+            "heating_temp_offset_c": self._heating_temp_offset_c(),
+            "heating_min_days": self._heating_min_days(),
+            "heating_month_keys": sorted(heating_keys),
+        }
+        return {"days": days, "split": split}
+
+    def _gas_series_days(
+        self,
+        start_d: dt.date,
+        end_d: dt.date,
+        prefer_actual_today: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Daily gas m³/kWh/cost: actual for passed days, forecast for future days."""
+        return self._gas_series_payload(
+            start_d, end_d, prefer_actual_today
+        ).get("days") or []
 
     async def async_get_gas_series(
         self, start: str | None = None, end: str | None = None
     ) -> dict[str, Any]:
-        """Daily gas energy series with temperature-driven forecast."""
+        """Daily gas energy series with hot-water/heating split."""
         today = dt.datetime.now(dt.UTC).astimezone().date()
         try:
             end_d = dt.date.fromisoformat(end) if end else today
@@ -3243,23 +3580,48 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {"error": "invalid_date", "has_gas": False, "days": []}
         if end_d < start_d:
             start_d, end_d = end_d, start_d
-        days = await self.hass.async_add_executor_job(
-            self._gas_series_days, start_d, end_d, False
+        payload = await self.hass.async_add_executor_job(
+            self._gas_series_payload, start_d, end_d, False
         )
+        days = payload.get("days") or []
+        split = dict(payload.get("split") or {})
         total_m3 = sum(float(d.get("m3") or 0) for d in days)
+        total_water = sum(float(d.get("water_m3") or 0) for d in days)
+        total_hotwater = sum(float(d.get("hotwater_m3") or 0) for d in days)
+        total_heating = sum(float(d.get("heating_m3") or 0) for d in days)
         calorific = self._gas_calorific_kwh_per_m3()
         price = self._gas_price_per_m3()
-        total_kwh = total_m3 * calorific
-        total_cost = total_m3 * price
+        split.update(
+            {
+                "water_m3": round(total_water, 3),
+                "hotwater_m3": round(total_hotwater, 3),
+                "heating_m3": round(total_heating, 3),
+                "hotwater_kwh": round(total_hotwater * calorific, 2),
+                "heating_kwh": round(total_heating * calorific, 2),
+                "hotwater_cost": round(total_hotwater * price, 2),
+                "heating_cost": round(total_heating * price, 2),
+            }
+        )
         return {
             "entity": self._gas_entity() or "",
+            "water_entity": split.get("water_entity") or "",
             "has_gas": total_m3 > 0.005,
             "calorific_kwh_per_m3": calorific,
             "price_per_m3": price,
             "base_temp_c": DEFAULT_HEATING_BASE_TEMP_C,
             "total_m3": round(total_m3, 3),
-            "total_kwh": round(total_kwh, 2),
-            "total_cost": round(total_cost, 2),
+            "total_kwh": round(total_m3 * calorific, 2),
+            "total_cost": round(total_m3 * price, 2),
+            "hotwater_m3": round(total_hotwater, 3),
+            "heating_m3": round(total_heating, 3),
+            "hotwater_kwh": round(total_hotwater * calorific, 2),
+            "heating_kwh": round(total_heating * calorific, 2),
+            "hotwater_cost": round(total_hotwater * price, 2),
+            "heating_cost": round(total_heating * price, 2),
+            "water_m3": round(total_water, 3),
+            "water_gas_correlation": split.get("correlation"),
+            "water_gas_r2": split.get("r2"),
+            "split": split,
             "days": days,
         }
 
@@ -3295,9 +3657,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vermindering_eb_per_day=float(self._option(CONF_VERMINDERING_EB_PER_DAY_EUR, DEFAULT_VERMINDERING_EB_PER_DAY_EUR) or -1.4242),
         )
         # Add gas per day (actual for passed days; forecast only if no actual).
-        gas_days = await self.hass.async_add_executor_job(
-            self._gas_series_days, start_d, end_d, True
+        gas_payload = await self.hass.async_add_executor_job(
+            self._gas_series_payload, start_d, end_d, True
         )
+        gas_days = gas_payload.get("days") or []
+        gas_split = gas_payload.get("split") or {}
         gas_by_day = {row["day"]: row for row in gas_days}
         vat = 1 + (vat_percent if vat_percent else 21.0) / 100.0
         gas_price = self._gas_price_per_m3()
@@ -3307,9 +3671,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cum_el = 0.0
         cum_gas = 0.0
         total_gas_m3 = 0.0
+        total_hotwater_m3 = 0.0
+        total_heating_m3 = 0.0
         for row in series:
             gas = gas_by_day.get(row.get("day")) or {}
             m3 = float(gas.get("m3") or 0.0)
+            hotwater_m3 = float(gas.get("hotwater_m3") or 0.0)
+            heating_m3 = float(gas.get("heating_m3") or 0.0)
             gas_kwh = m3 * gas_cal
             gas_cost_excl = m3 * gas_price / vat
             row["electricity_net"] = row["net"]
@@ -3317,11 +3685,29 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             row["gas_kwh"] = round(gas_kwh, 2)
             row["gas_cost"] = round(gas_cost_excl, 4)
             row["gas_cost_incl_vat"] = round(m3 * gas_price, 4)
+            row["gas_hotwater_m3"] = round(hotwater_m3, 3)
+            row["gas_heating_m3"] = round(heating_m3, 3)
+            row["gas_hotwater_kwh"] = round(hotwater_m3 * gas_cal, 2)
+            row["gas_heating_kwh"] = round(heating_m3 * gas_cal, 2)
+            row["gas_hotwater_cost"] = round(hotwater_m3 * gas_price / vat, 4)
+            row["gas_heating_cost"] = round(heating_m3 * gas_price / vat, 4)
+            row["gas_hotwater_cost_incl_vat"] = round(
+                hotwater_m3 * gas_price, 4
+            )
+            row["gas_heating_cost_incl_vat"] = round(
+                heating_m3 * gas_price, 4
+            )
+            row["gas_water_m3"] = round(float(gas.get("water_m3") or 0.0), 3)
+            row["gas_water_estimated"] = bool(gas.get("water_estimated"))
+            row["gas_heating_month"] = bool(gas.get("heating_month"))
+            row["gas_estimated"] = bool(gas.get("estimated"))
             row["net"] = round(row["electricity_net"] + gas_cost_excl, 4)
             cum += row["net"]
             cum_el += row["electricity_net"]
             cum_gas += gas_cost_excl
             total_gas_m3 += m3
+            total_hotwater_m3 += hotwater_m3
+            total_heating_m3 += heating_m3
             row["cumActual"] = round(cum, 4)
             row["cumActualElectricity"] = round(cum_el, 4)
             row["cumActualGas"] = round(cum_gas, 4)
@@ -3329,6 +3715,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         result["total_incl_btw"] = round(cum * vat, 2)
         result["gas"] = {
             "entity": self._gas_entity() or "",
+            "water_entity": gas_split.get("water_entity") or "",
             "has_gas": total_gas_m3 > 0.005,
             "calorific_kwh_per_m3": gas_cal,
             "price_per_m3": gas_price,
@@ -3336,6 +3723,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "total_kwh": round(total_gas_m3 * gas_cal, 2),
             "total_cost": round(total_gas_m3 * gas_price, 2),
             "total_cost_excl_vat": round(cum_gas, 2),
+            "hotwater_m3": round(total_hotwater_m3, 3),
+            "heating_m3": round(total_heating_m3, 3),
+            "hotwater_kwh": round(total_hotwater_m3 * gas_cal, 2),
+            "heating_kwh": round(total_heating_m3 * gas_cal, 2),
+            "hotwater_cost": round(total_hotwater_m3 * gas_price, 2),
+            "heating_cost": round(total_heating_m3 * gas_price, 2),
+            "water_gas_correlation": gas_split.get("correlation"),
+            "water_gas_r2": gas_split.get("r2"),
+            "split": gas_split,
         }
         return result
 

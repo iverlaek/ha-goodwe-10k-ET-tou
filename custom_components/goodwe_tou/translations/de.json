@@ -104,7 +104,11 @@
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
           "gas_entity": "Gasverbrauchssensor (m³)",
           "gas_price_per_m3": "Gaspreis (€/m³)",
-          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)",
+          "water_entity": "Wasserzähler (m³)",
+          "comfort_temp_c": "Komforttemperatur (°C)",
+          "heating_temp_offset_c": "Heizschwelle unter Komfort (°C)",
+          "heating_min_days": "Mindestdauer Kälteperiode (Tage)"
         },
         "data_description": {
           "target_soc": "Planungsziel für den Batterie-SOC in Prozent. Der Planer darf bis zu diesem Wert laden; unabhängig von der Mindestreserve des Wechselrichters. Vorgeschlagener Wert: 80 %.",
@@ -158,7 +162,11 @@
           "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert: weather.forecast_home.",
           "gas_entity": "Gaszähler in m³ für die Gesamtkosten. Leer oder ungültig erkennt automatisch einen Gaszähler; ohne Gasverbrauch wird Gas ausgeblendet.",
           "gas_price_per_m3": "Gaspreis pro m³ (all-in). Wird zur Berechnung der Gaskosten neben den Stromkosten verwendet.",
-          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8)."
+          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8).",
+          "water_entity": "Wasserzähler in m³ zur Aufteilung des Gases in Warmwasser und Heizung. Leer oder ungültig erkennt automatisch einen Wasserzähler; ohne Wasserdaten wird der Warmwassergasverbrauch geschätzt.",
+          "comfort_temp_c": "Komforttemperatur im Haus. Die Außentemperatur-Heizschwelle liegt normalerweise 5 °C unter diesem Komfortniveau.",
+          "heating_temp_offset_c": "Grad unter der Komforttemperatur, ab denen Außenwetter als Heizwetter gilt. Standard 5 °C (15,5 °C bei 20,5 °C Komfort).",
+          "heating_min_days": "Anzahl aufeinanderfolgender Tage, an denen die Außentemperatur unter der Heizschwelle liegen muss, bevor ein Monat als Heizmonat zählt. Standard 5 Tage."
         }
       },
       "taxes": {
@@ -450,7 +458,11 @@
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
           "gas_entity": "Gasverbrauchssensor (m³)",
           "gas_price_per_m3": "Gaspreis (€/m³)",
-          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)",
+          "water_entity": "Wasserzähler (m³)",
+          "comfort_temp_c": "Komforttemperatur (°C)",
+          "heating_temp_offset_c": "Heizschwelle unter Komfort (°C)",
+          "heating_min_days": "Mindestdauer Kälteperiode (Tage)"
         },
         "data_description": {
           "target_soc": "Ziel-SOC (%)",
@@ -487,7 +499,11 @@
           "profile_temp_fallback": "Rückfallquelle für Außentemperatur (Sensor oder Wetterentität), wenn der Haupttemperatursensor keine Historie hat. Vorgeschlagener Wert: weather.forecast_home.",
           "gas_entity": "Gaszähler in m³ für die Gesamtkosten. Leer oder ungültig erkennt automatisch einen Gaszähler; ohne Gasverbrauch wird Gas ausgeblendet.",
           "gas_price_per_m3": "Gaspreis pro m³ (all-in). Wird zur Berechnung der Gaskosten neben den Stromkosten verwendet.",
-          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8)."
+          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8).",
+          "water_entity": "Wasserzähler in m³ zur Aufteilung des Gases in Warmwasser und Heizung. Leer oder ungültig erkennt automatisch einen Wasserzähler; ohne Wasserdaten wird der Warmwassergasverbrauch geschätzt.",
+          "comfort_temp_c": "Komforttemperatur im Haus. Die Außentemperatur-Heizschwelle liegt normalerweise 5 °C unter diesem Komfortniveau.",
+          "heating_temp_offset_c": "Grad unter der Komforttemperatur, ab denen Außenwetter als Heizwetter gilt. Standard 5 °C (15,5 °C bei 20,5 °C Komfort).",
+          "heating_min_days": "Anzahl aufeinanderfolgender Tage, an denen die Außentemperatur unter der Heizschwelle liegen muss, bevor ein Monat als Heizmonat zählt. Standard 5 Tage."
         }
       },
       "prices": {
@@ -545,7 +561,11 @@
           "battery_cost": "Batterieverschleißkosten (€/kWh)",
           "gas_entity": "Gasverbrauchssensor (m³)",
           "gas_price_per_m3": "Gaspreis (€/m³)",
-          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Kalorischer Gaswert (kWh/m³)",
+          "water_entity": "Wasserzähler (m³)",
+          "comfort_temp_c": "Komforttemperatur (°C)",
+          "heating_temp_offset_c": "Heizschwelle unter Komfort (°C)",
+          "heating_min_days": "Mindestdauer Kälteperiode (Tage)"
         },
         "data_description": {
           "target_soc": "Ziel-SOC (%)",
@@ -567,7 +587,11 @@
           "battery_cost": "Batterieverschleißkosten in €/kWh Durchsatz. Werden vom Optimierer und aggressiven $$-Modus genutzt, um Laden/Entladen zu vermeiden, wenn der Preisabstand den Verschleiß nicht deckt. Vorgeschlagener Wert: 0,05 €/kWh.",
           "gas_entity": "Gaszähler in m³ für die Gesamtkosten. Leer oder ungültig erkennt automatisch einen Gaszähler; ohne Gasverbrauch wird Gas ausgeblendet.",
           "gas_price_per_m3": "Gaspreis pro m³ (all-in). Wird zur Berechnung der Gaskosten neben den Stromkosten verwendet.",
-          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8)."
+          "gas_calorific_kwh_per_m3": "Energetischer Kalorienwert zur Umrechnung von m³ Gas in kWh (Standard ca. 9,8).",
+          "water_entity": "Wasserzähler in m³ zur Aufteilung des Gases in Warmwasser und Heizung. Leer oder ungültig erkennt automatisch einen Wasserzähler; ohne Wasserdaten wird der Warmwassergasverbrauch geschätzt.",
+          "comfort_temp_c": "Komforttemperatur im Haus. Die Außentemperatur-Heizschwelle liegt normalerweise 5 °C unter diesem Komfortniveau.",
+          "heating_temp_offset_c": "Grad unter der Komforttemperatur, ab denen Außenwetter als Heizwetter gilt. Standard 5 °C (15,5 °C bei 20,5 °C Komfort).",
+          "heating_min_days": "Anzahl aufeinanderfolgender Tage, an denen die Außentemperatur unter der Heizschwelle liegen muss, bevor ein Monat als Heizmonat zählt. Standard 5 Tage."
         }
       }
     }

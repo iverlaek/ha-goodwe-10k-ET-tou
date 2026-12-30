@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.4.7";
+const CARD_VERSION = "4.4.8";
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -13,13 +13,13 @@ const REFRESH_MS = 5 * 60_000;
 
 const LANGS = {
   nl: { title:"Dynamische energiekosten", today:"Vandaag", selectedPeriod:"Geselecteerde periode", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"kosten laden…", noData:"geen gegevens",
-    detail:"{use} in · {imp} uit · dynamisch: zelfde in/uit prijs", fixedCosts:"Vaste kosten", netCost:"Netto", gas:"Gas",
+    detail:"{use} in · {imp} uit · dynamisch: zelfde in/uit prijs", fixedCosts:"Vaste kosten", netCost:"Netto", gas:"Gas", hotWater:"Warm water", heating:"Verwarming", water:"Water",
     graphTitle:"Cumulatieve dynamische energiekosten per dag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Maand", periodYear:"Jaar", periodNow:"Nu" },
   en: { title:"Dynamic energy costs", today:"Today", selectedPeriod:"Selected period", dynamicActual:"Net dynamic", importCost:"Import", exportValue:"Export", loading:"loading cost…", noData:"no data",
-    detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net", gas:"Gas",
+    detail:"{use} in · {imp} out · dynamic: same import/export price", fixedCosts:"Fixed costs", netCost:"Net", gas:"Gas", hotWater:"Hot water", heating:"Heating", water:"Water",
     graphTitle:"Cumulative dynamic energy costs per day", graphDynamic:"Net dynamic", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Week", periodMonth:"Month", periodYear:"Year", periodNow:"Now" },
   de: { title:"Dynamische Energiekosten", today:"Heute", selectedPeriod:"Ausgewählter Zeitraum", dynamicActual:"Netto dynamisch", importCost:"Import", exportValue:"Export", loading:"Kosten werden geladen…", noData:"keine Daten",
-    detail:"{use} bezogen · {imp} eingespeist · dynamisch: gleicher Import-/Exportpreis", fixedCosts:"Fixkosten", netCost:"Netto", gas:"Gas",
+    detail:"{use} bezogen · {imp} eingespeist · dynamisch: gleicher Import-/Exportpreis", fixedCosts:"Fixkosten", netCost:"Netto", gas:"Gas", hotWater:"Warmwasser", heating:"Heizung", water:"Wasser",
     graphTitle:"Kumulative dynamische Energiekosten pro Tag", graphDynamic:"Netto dynamisch", graphDynImport:"Import", graphDynExport:"Export", periodWeek:"Woche", periodMonth:"Monat", periodYear:"Jahr", periodNow:"Jetzt" },
 };
 
@@ -232,7 +232,7 @@ class GoodweTouSavingsCard extends HTMLElement {
       ]);
       const toSummary = (r) => {
         if (!r || !r.series) return null;
-        let importCost=0, earned=0, actual=0, imported=0, exported=0, gasCost=0, gasKwh=0, gasM3=0;
+        let importCost=0, earned=0, actual=0, imported=0, exported=0, gasCost=0, gasKwh=0, gasM3=0, gasHotwaterM3=0, gasHeatingM3=0, gasWaterM3=0;
         const daily = r.series.map(d => {
           importCost += Number(d.import_cost||0);
           earned += Number(d.export_value||0);
@@ -242,12 +242,15 @@ class GoodweTouSavingsCard extends HTMLElement {
           gasCost += Number(d.gas_cost||0);
           gasKwh += Number(d.gas_kwh||0);
           gasM3 += Number(d.gas_m3||0);
-          return {...d, actual: Number(d.net||0), actualImport: Number(d.import_cost||0), actualExport: -Number(d.export_value||0), gasCost: Number(d.gas_cost||0), gasKwh: Number(d.gas_kwh||0), gasM3: Number(d.gas_m3||0)};
+          gasHotwaterM3 += Number(d.gas_hotwater_m3||0);
+          gasHeatingM3 += Number(d.gas_heating_m3||0);
+          gasWaterM3 += Number(d.gas_water_m3||0);
+          return {...d, actual: Number(d.net||0), actualImport: Number(d.import_cost||0), actualExport: -Number(d.export_value||0), gasCost: Number(d.gas_cost||0), gasKwh: Number(d.gas_kwh||0), gasM3: Number(d.gas_m3||0), gasHotwaterM3: Number(d.gas_hotwater_m3||0), gasHeatingM3: Number(d.gas_heating_m3||0), gasWaterM3: Number(d.gas_water_m3||0)};
         });
         let ca=0,cai=0,cae=0,cg=0; for(const d of daily){ ca+=d.actual; cai+=d.actualImport; cae+=d.actualExport; cg+=d.gasCost; d.cumActual=+ca.toFixed(4); d.cumActualImport=+cai.toFixed(4); d.cumActualExport=+cae.toFixed(4); d.cumGas=+cg.toFixed(4); }
         const gas = r.gas || {};
         const hasGas = (gasM3 > 0.005) || (Number(gas.total_m3||0) > 0.005);
-        return {importCost, earned, actual, imported, exported, gasCost, gasKwh, gasM3, hasGas, gas, daily};
+        return {importCost, earned, actual, imported, exported, gasCost, gasKwh, gasM3, gasHotwaterM3, gasHeatingM3, gasWaterM3, hasGas, gas, daily};
       };
       this._today = toSummary(todayRes);
       this._periodData = toSummary(rangeRes);
@@ -270,6 +273,7 @@ class GoodweTouSavingsCard extends HTMLElement {
     let detail = d ? this._t('detail', this._kwh(d.imported), this._kwh(d.exported), `€ ${EXPORT_FEE.toFixed(4)}`) : '';
     if (d && d.hasGas) {
       detail += ` · ${this._t('gas')||'Gas'}: ${Number(d.gasKwh||0).toFixed(1)} kWh (${Number(d.gasM3||0).toFixed(1)} m³), ${this._euro(d.gasCost)}`;
+      detail += ` [${this._t('hotWater')||'Warm water'} ${Number(d.gasHotwaterM3||0).toFixed(2)} m³ + ${this._t('heating')||'Verwarming'} ${Number(d.gasHeatingM3||0).toFixed(2)} m³ · ${this._t('water')||'Water'} ${Number(d.gasWaterM3||0).toFixed(2)} m³]`;
     }
     root.querySelector('.detail').textContent = detail;
     this._renderGraph();
@@ -331,7 +335,7 @@ class GoodweTouSavingsCard extends HTMLElement {
     const showTip = (ev, idx) => {
       const d=data[idx]; if(!d||!tip) return;
       const imp=Number(d.import_cost||0), fix=Number(d.fixed||0), exp=Number(d.export_value||0), net=Number(d.actual||0);
-      const gasLine = hasGas ? `<br>${this._t('gas')||'Gas'}: €${Number(d.gasCost||0).toFixed(2)} (${Number(d.gasKwh||0).toFixed(1)} kWh / ${Number(d.gasM3||0).toFixed(2)} m³)` : '';
+      const gasLine = hasGas ? `<br>${this._t('gas')||'Gas'}: €${Number(d.gasCost||0).toFixed(2)} (${Number(d.gasKwh||0).toFixed(1)} kWh / ${Number(d.gasM3||0).toFixed(2)} m³)` + `<br>${this._t('hotWater')||'Warm water'} ${Number(d.gasHotwaterM3||0).toFixed(2)} m³ + ${this._t('heating')||'Verwarming'} ${Number(d.gasHeatingM3||0).toFixed(2)} m³ · ${this._t('water')||'Water'} ${Number(d.gasWaterM3||0).toFixed(2)} m³` : '';
       tip.innerHTML = `<b>${d.day}</b><br>Import: €${imp.toFixed(2)}<br>${this._t('fixedCosts')}: €${fix.toFixed(2)}<br>Export: €${exp.toFixed(2)}${gasLine}<br>${this._t('netCost')}: €${net.toFixed(2)}`;
       tip.style.display='block';
       const r = svg.getBoundingClientRect();

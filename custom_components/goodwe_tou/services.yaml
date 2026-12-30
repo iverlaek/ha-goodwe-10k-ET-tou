@@ -709,7 +709,7 @@ get_prerequisites:
 
 get_gas_series:
   name: Get gas series
-  description: Return daily gas usage converted to kWh and cost, including the temperature-driven forecast.
+  description: Return daily gas usage converted to kWh and cost, including the hot-water/heating split and temperature-driven forecast.
   fields:
     start:
       name: Start date

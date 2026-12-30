@@ -133,9 +133,17 @@ from .const import (
     CONF_GAS_ENTITY,
     CONF_GAS_PRICE_PER_M3,
     CONF_GAS_CALORIFIC_KWH_PER_M3,
+    CONF_WATER_ENTITY,
+    CONF_COMFORT_TEMP_C,
+    CONF_HEATING_TEMP_OFFSET_C,
+    CONF_HEATING_MIN_DAYS,
     DEFAULT_GAS_ENTITY,
     DEFAULT_GAS_PRICE_PER_M3,
     DEFAULT_GAS_CALORIFIC_KWH_PER_M3,
+    DEFAULT_WATER_ENTITY,
+    DEFAULT_COMFORT_TEMP_C,
+    DEFAULT_HEATING_TEMP_OFFSET_C,
+    DEFAULT_HEATING_MIN_DAYS,
     DEFAULT_FIXED_PRICE,
     DEFAULT_HIGH_PRICE_THRESHOLD,
     DEFAULT_GRID_LIMIT_KW,
@@ -483,6 +491,10 @@ class GoodweTouOptionsFlow(OptionsFlow):
             vol.Optional(CONF_GAS_ENTITY, default=d(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY)): str,
             vol.Optional(CONF_GAS_PRICE_PER_M3, default=d(CONF_GAS_PRICE_PER_M3, DEFAULT_GAS_PRICE_PER_M3)): vol.All(vol.Coerce(float), vol.Range(min=0, max=5)),
             vol.Optional(CONF_GAS_CALORIFIC_KWH_PER_M3, default=d(CONF_GAS_CALORIFIC_KWH_PER_M3, DEFAULT_GAS_CALORIFIC_KWH_PER_M3)): vol.All(vol.Coerce(float), vol.Range(min=1, max=15)),
+            vol.Optional(CONF_WATER_ENTITY, default=d(CONF_WATER_ENTITY, DEFAULT_WATER_ENTITY)): str,
+            vol.Optional(CONF_COMFORT_TEMP_C, default=d(CONF_COMFORT_TEMP_C, DEFAULT_COMFORT_TEMP_C)): vol.All(vol.Coerce(float), vol.Range(min=10, max=30)),
+            vol.Optional(CONF_HEATING_TEMP_OFFSET_C, default=d(CONF_HEATING_TEMP_OFFSET_C, DEFAULT_HEATING_TEMP_OFFSET_C)): vol.All(vol.Coerce(float), vol.Range(min=1, max=15)),
+            vol.Optional(CONF_HEATING_MIN_DAYS, default=d(CONF_HEATING_MIN_DAYS, DEFAULT_HEATING_MIN_DAYS)): vol.All(int, vol.Range(min=1, max=30)),
         })
         return self.async_show_form(step_id="prices", data_schema=schema)
 

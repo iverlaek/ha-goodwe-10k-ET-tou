@@ -357,9 +357,17 @@ DEFAULT_PROFILE_LOAD_ENTITY: Final = "sensor.house_consumption"
 CONF_GAS_ENTITY: Final = "gas_entity"
 CONF_GAS_PRICE_PER_M3: Final = "gas_price_per_m3"
 CONF_GAS_CALORIFIC_KWH_PER_M3: Final = "gas_calorific_kwh_per_m3"
+CONF_WATER_ENTITY: Final = "water_entity"
+CONF_COMFORT_TEMP_C: Final = "comfort_temp_c"
+CONF_HEATING_TEMP_OFFSET_C: Final = "heating_temp_offset_c"
+CONF_HEATING_MIN_DAYS: Final = "heating_min_days"
 DEFAULT_GAS_ENTITY: Final = "sensor.gas_meter_gas"
 DEFAULT_GAS_PRICE_PER_M3: Final = 0.65
 DEFAULT_GAS_CALORIFIC_KWH_PER_M3: Final = 9.8
+DEFAULT_WATER_ENTITY: Final = "sensor.watermeter_totaal_water_verbruik"
+DEFAULT_COMFORT_TEMP_C: Final = 20.5
+DEFAULT_HEATING_TEMP_OFFSET_C: Final = 5.0
+DEFAULT_HEATING_MIN_DAYS: Final = 5
 DEFAULT_HEATING_BASE_TEMP_C: Final = 18.0
 #: The signed grid-power sensor the import/export profiles are built from. The
 #: GoodWe meter reports a negative value while drawing from the grid.

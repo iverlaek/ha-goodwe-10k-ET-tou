@@ -151,6 +151,16 @@ def test_planner_card_names_calculation_and_confirms_apply() -> None:
     assert '"✓ ✓ ✓"' in text
 
 
+def test_gas_split_is_rendered_on_three_cards() -> None:
+    planner = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    energy = (_WWW / "goodwe-tou-energy-cost-card.js").read_text(encoding="utf-8")
+    savings = (_WWW / "goodwe-tou-savings-card.js").read_text(encoding="utf-8")
+    for text in (planner, energy, savings):
+        assert "hotwater_m3" in text or "gasHotwaterM3" in text
+        assert "heating_m3" in text or "gasHeatingM3" in text
+        assert "water_m3" in text or "gasWaterM3" in text
+
+
 def test_planner_card_reads_conditions_from_the_settings_entities() -> None:
     """The conditions live on Instellingen; the planner only reads and sends them."""
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")

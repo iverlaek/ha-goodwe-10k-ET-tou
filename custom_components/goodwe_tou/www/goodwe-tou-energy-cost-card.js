@@ -3,7 +3,7 @@
  * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
  * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.4.7";
+const CARD_VERSION = "4.4.8";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];
@@ -171,21 +171,28 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         const diffDays = Math.round((dayDate-todayDate)/86400000);
         const pvKwhEst = diffDays<=0 ? (pvTodayH[h]||0) : (pvTomH[h]||0);
         const gasDay = gasDays.get(dayKey) || null;
-        const dayGasEstimate = Number(gasDay?.estimated ? (gasDay?.forecast_m3 ?? gasDay?.m3 ?? 0) : (gasDay?.forecast_m3 ?? gasDay?.m3 ?? 0)) || 0;
+        const dayGasTotal = Number(gasDay?.m3 ?? gasDay?.forecast_m3 ?? 0) || 0;
+        const dayGasHwShare = dayGasTotal > 0 ? Math.max(0, Number(gasDay?.hotwater_m3 || 0)) / dayGasTotal : 0;
         if(actual && !isFuture){
           const grid=imK.get(k)||0; const exportKwh=exK.get(k)||0; const pvKwh=pvK.get(k)||0; const batt=batK.get(k)||0; const battIn=batInK.get(k)||0;
           const solarHome=Math.max(0, pvKwh - exportKwh);
           const expP = (exportPrice!=null ? exportPrice : 0);
           const gasM3 = gasHourM3.get(k) || 0;
-          rows.push({t,h, grid, solarHome, batt, battIn, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:batt*battWear, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:batt, battInKwh:battIn, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:false, loadKwh, gasM3, gasKwh:gasM3*gasCal, gasCost:gasM3*gasPrice, gasEstimated:false});
+          const gasHotwaterM3 = gasM3 * dayGasHwShare;
+          const gasHeatingM3 = Math.max(0, gasM3 - gasHotwaterM3);
+          const gasWaterM3 = Math.max(0, Number(gasDay?.water_m3 || 0)) / 24;
+          rows.push({t,h, grid, solarHome, batt, battIn, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:batt*battWear, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:batt, battInKwh:battIn, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:false, loadKwh, gasM3, gasKwh:gasM3*gasCal, gasCost:gasM3*gasPrice, gasEstimated:false, gasHotwaterM3, gasHeatingM3, gasWaterM3});
         } else {
           const pvKwh=pvKwhEst;
           const solarHome=Math.min(pvKwh, loadKwh);
           const grid=Math.max(0, loadKwh - solarHome);
           const exportKwh=Math.max(0, pvKwh - solarHome);
           const expP = (exportPrice!=null ? exportPrice : 0);
-          const gasM3 = dayGasEstimate / 24;
-          rows.push({t,h, grid, solarHome, batt:0, battIn:0, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:0, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:0, battInKwh:0, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:true, loadKwh, gasM3, gasKwh:gasM3*gasCal, gasCost:gasM3*gasPrice, gasEstimated:true});
+          const gasM3 = dayGasTotal / 24;
+          const gasHotwaterM3 = Math.max(0, Number(gasDay?.hotwater_m3 ?? gasM3 * 24 * dayGasHwShare)) / 24;
+          const gasHeatingM3 = Math.max(0, Number(gasDay?.heating_m3 ?? (gasM3 * 24 - gasHotwaterM3 * 24))) / 24;
+          const gasWaterM3 = Math.max(0, Number(gasDay?.water_m3 || 0)) / 24;
+          rows.push({t,h, grid, solarHome, batt:0, battIn:0, exportKwh, p, gridCost:grid*p, solarValue:solarHome*p, battCost:0, battInCost:0, exportValue:exportKwh*expP, gridKwh:grid, solarKwh:solarHome, battKwh:0, battInKwh:0, exportKwh2:exportKwh, pvTotalKwh:pvKwh, pvTotalValue:pvKwh*p, battWear, estimated:true, loadKwh, gasM3, gasKwh:gasM3*gasCal, gasCost:gasM3*gasPrice, gasEstimated:true, gasHotwaterM3, gasHeatingM3, gasWaterM3});
         }
       }
       // cumulative per day
@@ -527,9 +534,12 @@ class GoodweTouEnergyCostCard extends HTMLElement {
       const calc = (kwh, p=price)=> `${Number(kwh||0).toFixed(2)} kWh × €${Number(p).toFixed(3)} = €${(Number(kwh||0)*Number(p)).toFixed(3)}`;
       const energyTotal = (Number(r.solarKwh||0) + Number(r.battKwh||0) + Number(r.gridKwh||0));
       const gasKwh = Number(r.gasKwh||0); const gasM3 = Number(r.gasM3||0); const gasCost = Number(r.gasCost||0);
-      const gasPrice = Number(this._gasPrice||0);
+      const gasPrice = Number(this._gasPrice||0); const gasCal = Number(this._gasCal||9.8);
+      const gasHotwaterM3 = Number(r.gasHotwaterM3||0); const gasHeatingM3 = Number(r.gasHeatingM3||0); const gasWaterM3 = Number(r.gasWaterM3||0);
       const gasText = (this._hasGas && gasM3 > 0)
         ? `<br>${gasKwh.toFixed(2)} kWh (${gasM3.toFixed(3)} m³) : ${t('gasLabel','Gas')}`
+          + `<br>${t('hotWaterLabel','Hot water')}: ${gasHotwaterM3.toFixed(3)} m³ (${(gasHotwaterM3*gasCal).toFixed(2)} kWh) · ${t('heatingLabel','Heating')}: ${gasHeatingM3.toFixed(3)} m³ (${(gasHeatingM3*gasCal).toFixed(2)} kWh)`
+          + `<br>${t('waterLabel','Water')}: ${gasWaterM3.toFixed(3)} m³`
         : '';
       const energyTotalLine = this._hasGas
         ? `<br><b>${energyTotal.toFixed(2)} kWh + ${gasKwh.toFixed(2)} kWh (${gasM3.toFixed(3)} m³) = ${(energyTotal+gasKwh).toFixed(2)} kWh : ${t('total','Total')}</b>`
@@ -600,8 +610,14 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     const gasFuture = sum(future,'gasKwh','gasCost');
     const gasKwhPast = sum(past,'gasKwh','gasKwh');
     const gasM3Past = sum(past,'gasM3','gasM3');
+    const gasHwM3Past = sum(past,'gasHotwaterM3','gasHotwaterM3');
+    const gasHeatM3Past = sum(past,'gasHeatingM3','gasHeatingM3');
+    const gasWaterM3Past = sum(past,'gasWaterM3','gasWaterM3');
+    const gasSplitNote = this._hasGas && gasM3Past > 0.005
+      ? ` [${t('hotWaterLabel','Hot water')} ${gasHwM3Past.toFixed(2)} m³ + ${t('heatingLabel','Heating')} ${gasHeatM3Past.toFixed(2)} m³ · ${t('waterLabel','Water')} ${gasWaterM3Past.toFixed(2)} m³]`
+      : '';
     const gasNote = this._hasGas && gasPast + gasFuture > 0
-      ? ` | ${t('gasLabel','Gas')} €${gasPast.toFixed(2)} (${gasKwhPast.toFixed(1)} kWh / ${gasM3Past.toFixed(1)} m³)${gasFuture > 0 ? `, ${t('estimate','est.')} €${gasFuture.toFixed(2)}` : ''}`
+      ? ` | ${t('gasLabel','Gas')} €${gasPast.toFixed(2)} (${gasKwhPast.toFixed(1)} kWh / ${gasM3Past.toFixed(1)} m³)${gasSplitNote}${gasFuture > 0 ? `, ${t('estimate','est.')} €${gasFuture.toFixed(2)}` : ''}`
       : '';
     this.shadowRoot.getElementById('note').textContent = `${t('actualLegend','Actual')}: ${t('gridLabel','Grid')} €${gridCost.toFixed(2)} - ${t('exportLabel','Export')} €${exportRev.toFixed(2)}${this._hasGas ? ` + ${t('gasLabel','Gas')} €${gasPast.toFixed(2)}` : ''} = ${t('net','Net')} €${(gridCost-exportRev+gasPast).toFixed(2)}${gasNote} | ${t('battDischargeLabel','Batt out')} ${sum(past,'battKwh','battKwh').toFixed(2)} kWh, ${t('battChargeLabel','Batt in')} ${sum(past,'battInKwh','battInKwh').toFixed(2)} kWh | ${t('estimate','Est.')} ${t('net','net')} €${(sum(future,'gridKwh','gridCost')-sum(future,'exportKwh2','exportValue')+gasFuture).toFixed(2)} | ${this._fmtDateTime(rows[0].t,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} → ${this._fmtDateTime(rows[rows.length-1].t,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`;
   }

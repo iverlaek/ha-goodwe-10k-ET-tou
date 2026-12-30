@@ -104,7 +104,11 @@
           "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
           "gas_entity": "Gasverbruikssensor (m³)",
           "gas_price_per_m3": "Gasprijs (€/m³)",
-          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)",
+          "water_entity": "Watermeter (m³)",
+          "comfort_temp_c": "Comforttemperatuur (°C)",
+          "heating_temp_offset_c": "Verwarmingsdrempel onder comfort (°C)",
+          "heating_min_days": "Minimale koude periode (dagen)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC in procent. De planner mag tot dit niveau laden; dit staat los van de minimumreserve van de omvormer. Bijvoorbeeld dit: 80%.",
@@ -158,7 +162,11 @@
           "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Bijvoorbeeld dit: weather.forecast_home.",
           "gas_entity": "Gas-meter in m³ voor de totale energiekosten. Laat leeg of ongeldig om automatisch een gasmeter te vinden; zonder gasverbruik wordt gas niet getoond.",
           "gas_price_per_m3": "Gasprijs per m³ (all-in). Wordt gebruikt om gaskosten te berekenen naast de elektriciteitskosten.",
-          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8)."
+          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8).",
+          "water_entity": "Watermeter in m³ voor de splitsing van gas in warm water en verwarming. Leeg of ongeldig detecteert automatisch een watermeter; zonder waterdata wordt het warmwaterverbruik geschat.",
+          "comfort_temp_c": "Binnentemperatuur die als comfortniveau geldt. De verwarmingsdrempel voor de buitentemperatuur ligt standaard 5 °C onder dit comfortniveau.",
+          "heating_temp_offset_c": "Aantal graden onder de comforttemperatuur waarbij de buitentemperatuur als verwarmingsweer geldt. Standaard 5 °C (dus 15,5 °C bij comfort 20,5 °C).",
+          "heating_min_days": "Aantal opeenvolgende dagen dat de buitentemperatuur onder de verwarmingsdrempel moet blijven voordat een maand als verwarmingsmaand telt. Standaard 5 dagen."
         }
       },
       "taxes": {
@@ -450,7 +458,11 @@
           "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
           "gas_entity": "Gasverbruikssensor (m³)",
           "gas_price_per_m3": "Gasprijs (€/m³)",
-          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)",
+          "water_entity": "Watermeter (m³)",
+          "comfort_temp_c": "Comforttemperatuur (°C)",
+          "heating_temp_offset_c": "Verwarmingsdrempel onder comfort (°C)",
+          "heating_min_days": "Minimale koude periode (dagen)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
@@ -487,7 +499,11 @@
           "profile_temp_fallback": "Reservebron voor buitentemperatuur (sensor of weerentiteit) wanneer de hoofdtemperatuursensor geen historie heeft. Bijvoorbeeld dit: weather.forecast_home.",
           "gas_entity": "Gas-meter in m³ voor de totale energiekosten. Laat leeg of ongeldig om automatisch een gasmeter te vinden; zonder gasverbruik wordt gas niet getoond.",
           "gas_price_per_m3": "Gasprijs per m³ (all-in). Wordt gebruikt om gaskosten te berekenen naast de elektriciteitskosten.",
-          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8)."
+          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8).",
+          "water_entity": "Watermeter in m³ voor de splitsing van gas in warm water en verwarming. Leeg of ongeldig detecteert automatisch een watermeter; zonder waterdata wordt het warmwaterverbruik geschat.",
+          "comfort_temp_c": "Binnentemperatuur die als comfortniveau geldt. De verwarmingsdrempel voor de buitentemperatuur ligt standaard 5 °C onder dit comfortniveau.",
+          "heating_temp_offset_c": "Aantal graden onder de comforttemperatuur waarbij de buitentemperatuur als verwarmingsweer geldt. Standaard 5 °C (dus 15,5 °C bij comfort 20,5 °C).",
+          "heating_min_days": "Aantal opeenvolgende dagen dat de buitentemperatuur onder de verwarmingsdrempel moet blijven voordat een maand als verwarmingsmaand telt. Standaard 5 dagen."
         }
       },
       "prices": {
@@ -545,7 +561,11 @@
           "battery_cost": "Batterijslijtagekost (€/kWh)",
           "gas_entity": "Gasverbruikssensor (m³)",
           "gas_price_per_m3": "Gasprijs (€/m³)",
-          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)"
+          "gas_calorific_kwh_per_m3": "Calorische waarde gas (kWh/m³)",
+          "water_entity": "Watermeter (m³)",
+          "comfort_temp_c": "Comforttemperatuur (°C)",
+          "heating_temp_offset_c": "Verwarmingsdrempel onder comfort (°C)",
+          "heating_min_days": "Minimale koude periode (dagen)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC (%). De planner mag tot dit niveau opladen als energie goedkoop is. 80% is meestal een goede balans tussen lagere kosten, minder batterijslijtage en voldoende buffer voor de avond. 100% geeft maximale buffer maar kan extra laden in minder goedkope slots afdwingen. Dit is niet de DoD/minimumreserve van de omvormer.",
@@ -567,7 +587,11 @@
           "battery_cost": "Batterijslijtagekost in €/kWh doorvoer. Wordt door de optimizer en agressieve $$-modus gebruikt om laden/ontladen te vermijden wanneer het prijsverschil de slijtage niet dekt. Bijvoorbeeld dit: €0,05/kWh.",
           "gas_entity": "Gas-meter in m³ voor de totale energiekosten. Laat leeg of ongeldig om automatisch een gasmeter te vinden; zonder gasverbruik wordt gas niet getoond.",
           "gas_price_per_m3": "Gasprijs per m³ (all-in). Wordt gebruikt om gaskosten te berekenen naast de elektriciteitskosten.",
-          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8)."
+          "gas_calorific_kwh_per_m3": "Energetische calorische waarde om m³ gas naar kWh om te rekenen (standaard ca. 9,8).",
+          "water_entity": "Watermeter in m³ voor de splitsing van gas in warm water en verwarming. Leeg of ongeldig detecteert automatisch een watermeter; zonder waterdata wordt het warmwaterverbruik geschat.",
+          "comfort_temp_c": "Binnentemperatuur die als comfortniveau geldt. De verwarmingsdrempel voor de buitentemperatuur ligt standaard 5 °C onder dit comfortniveau.",
+          "heating_temp_offset_c": "Aantal graden onder de comforttemperatuur waarbij de buitentemperatuur als verwarmingsweer geldt. Standaard 5 °C (dus 15,5 °C bij comfort 20,5 °C).",
+          "heating_min_days": "Aantal opeenvolgende dagen dat de buitentemperatuur onder de verwarmingsdrempel moet blijven voordat een maand als verwarmingsmaand telt. Standaard 5 dagen."
         }
       }
     }

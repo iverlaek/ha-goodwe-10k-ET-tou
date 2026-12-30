@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.7";
+const CARD_VERSION = "4.4.8";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1581,11 +1581,26 @@ class GoodweTouPlannerCard extends HTMLElement {
     const m3 = Math.max(0, Number(gasDay?.m3 || 0));
     const kwh = Math.max(0, Number(gasDay?.kwh || 0));
     const cost = Math.max(0, Number(gasDay?.cost || 0));
+    const hotwaterM3 = Math.max(0, Number(gasDay?.hotwater_m3 || 0));
+    const heatingM3 = Math.max(0, Number(gasDay?.heating_m3 || 0));
+    const hotwaterKwh = Math.max(0, Number(gasDay?.hotwater_kwh || 0));
+    const heatingKwh = Math.max(0, Number(gasDay?.heating_kwh || 0));
+    const waterM3 = Math.max(0, Number(gasDay?.water_m3 || 0));
     const hasGas = !!gasDay && m3 > 0.005 && kwh > 0.01;
     const idx = Math.floor((slot.t.getHours() * 60 + slot.t.getMinutes()) / 15);
     const slotKwh = hasGas ? (kwh / 96) : 0;
     const slotM3 = hasGas ? (m3 / 96) : 0;
-    return { dayKey, m3, kwh, cost, hasGas, slotKwh, slotM3, idx, estimated: !!gasDay?.estimated };
+    return { dayKey, m3, kwh, cost, hasGas, slotKwh, slotM3, idx, estimated: !!gasDay?.estimated, hotwaterM3, heatingM3, hotwaterKwh, heatingKwh, waterM3 };
+  }
+
+  _gasSplitTitle(gasDay) {
+    const hwM3 = Math.max(0, Number(gasDay?.hotwater_m3 || 0));
+    const heatM3 = Math.max(0, Number(gasDay?.heating_m3 || 0));
+    const hwKwh = Math.max(0, Number(gasDay?.hotwater_kwh || 0));
+    const heatKwh = Math.max(0, Number(gasDay?.heating_kwh || 0));
+    const waterM3 = Math.max(0, Number(gasDay?.water_m3 || 0));
+    if (hwM3 + heatM3 <= 0.0001) return "";
+    return `${this._tf("hotWaterLabel", "Warm water")} ${hwM3.toFixed(2)} m³ (${hwKwh.toFixed(2)} kWh) + ${this._tf("heatingLabel", "Verwarming")} ${heatM3.toFixed(2)} m³ (${heatKwh.toFixed(2)} kWh) · ${this._tf("waterLabel", "Water")} ${waterM3.toFixed(2)} m³`;
   }
 
   _renderGasOverlay(plot, dayStart, visible) {
@@ -1619,8 +1634,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     plot.appendChild(svg);
     const summary = document.createElement("div");
     summary.className = "gas-summary";
-    summary.textContent = `${this._tf("gasLabel", "Gas")} ${kwh.toFixed(1)} kWh (${m3.toFixed(2)} m³${gasDay.estimated ? " " + (this._tf("estimatedShort", "est.")) : ""})`;
-    summary.title = `${this._tf("gasLabel", "Gas")}: ${kwh.toFixed(2)} kWh, ${m3.toFixed(2)} m³, €${Number(gasDay.cost || 0).toFixed(2)} (≈${gasKw.toFixed(2)} kW average)`;
+    const hwM3 = Math.max(0, Number(gasDay.hotwater_m3 || 0));
+    const heatM3 = Math.max(0, Number(gasDay.heating_m3 || 0));
+    const splitShort = (hwM3 + heatM3 > 0.0001)
+      ? ` · ${this._tf("hotWaterShort", "WW")} ${hwM3.toFixed(2)} + ${this._tf("heatingShort", "CV")} ${heatM3.toFixed(2)} m³`
+      : "";
+    summary.textContent = `${this._tf("gasLabel", "Gas")} ${kwh.toFixed(1)} kWh (${m3.toFixed(2)} m³${gasDay.estimated ? " " + (this._tf("estimatedShort", "est.")) : ""})${splitShort}`;
+    const splitTitle = this._gasSplitTitle(gasDay);
+    summary.title = `${this._tf("gasLabel", "Gas")}: ${kwh.toFixed(2)} kWh, ${m3.toFixed(2)} m³, €${Number(gasDay.cost || 0).toFixed(2)} (≈${gasKw.toFixed(2)} kW average)${splitTitle ? " · " + splitTitle : ""}`;
     plot.appendChild(summary);
   }
 
@@ -3495,6 +3516,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     const gasCost = gasDay ? Number(gasDay.cost || 0) : 0;
     const gasKwh = gasDay ? Number(gasDay.kwh || 0) : 0;
     const gasM3 = gasDay ? Number(gasDay.m3 || 0) : 0;
+    const gasHotwaterM3 = gasDay ? Number(gasDay.hotwater_m3 || 0) : 0;
+    const gasHeatingM3 = gasDay ? Number(gasDay.heating_m3 || 0) : 0;
+    const gasHotwaterKwh = gasDay ? Number(gasDay.hotwater_kwh || 0) : 0;
+    const gasHeatingKwh = gasDay ? Number(gasDay.heating_kwh || 0) : 0;
+    const gasWaterM3 = gasDay ? Number(gasDay.water_m3 || 0) : 0;
     const hasGas = Number(this._gasSeries?.hasGas) && (gasM3 > 0.005 || gasCost > 0);
     const electricityKwh = (loadArr || []).reduce((a, v) => a + Math.max(0, Number(v) || 0), 0) * 0.25;
     return {
@@ -3504,6 +3530,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       gasCost,
       gasKwh,
       gasM3,
+      gasHotwaterM3,
+      gasHeatingM3,
+      gasHotwaterKwh,
+      gasHeatingKwh,
+      gasWaterM3,
       hasGas,
       used: x,
       expected: y,
@@ -4066,7 +4097,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (summary.hasGas) {
       const gasLabel = this._tf("gasLabel", "Gas");
       const totalKwh = Number(summary.electricityKwh || 0) + Number(summary.gasKwh || 0);
-      el.textContent = `${label}: €${summary.cost.toFixed(2)} + ${gasLabel} €${summary.gasCost.toFixed(2)} = €${(summary.cost + summary.gasCost).toFixed(2)} · ${Number(summary.electricityKwh || 0).toFixed(1)} kWh + ${summary.gasKwh.toFixed(1)} kWh (${summary.gasM3.toFixed(2)} m³) = ${totalKwh.toFixed(1)} kWh`;
+      const hwLabel = this._tf("hotWaterLabel", "Warm water");
+      const heatLabel = this._tf("heatingLabel", "Verwarming");
+      const split = `: ${hwLabel} ${summary.gasHotwaterM3.toFixed(2)} m³ (${summary.gasHotwaterKwh.toFixed(1)} kWh) + ${heatLabel} ${summary.gasHeatingM3.toFixed(2)} m³ (${summary.gasHeatingKwh.toFixed(1)} kWh) · ${this._tf("waterLabel", "Water")} ${summary.gasWaterM3.toFixed(2)} m³`;
+      el.textContent = `${label}: €${summary.cost.toFixed(2)} + ${gasLabel} €${summary.gasCost.toFixed(2)} = €${(summary.cost + summary.gasCost).toFixed(2)} · ${Number(summary.electricityKwh || 0).toFixed(1)} kWh + ${summary.gasKwh.toFixed(1)} kWh (${summary.gasM3.toFixed(2)} m³${split}) = ${totalKwh.toFixed(1)} kWh`;
     } else {
       el.textContent = `${label}: €${summary.cost.toFixed(2)}`;
     }
@@ -4562,7 +4596,8 @@ class GoodweTouPlannerCard extends HTMLElement {
           `${this._t("pvExport")} ${pvInfo.exportKwh.toFixed(2)} kWh)`
         : "") +
       (gasInfo.hasGas
-        ? `\n${this._tf("gasLabel", "Gas")}  ${gasInfo.slotKwh.toFixed(2)} kWh (${gasInfo.slotM3.toFixed(3)} m³${gasInfo.estimated ? " " + (this._tf("estimatedShort", "est.")) : ""}) · ${gasInfo.kwh.toFixed(1)} kWh (${gasInfo.m3.toFixed(2)} m³) ${this._tf("perDay", "/day")}`
+        ? `\n${this._tf("gasLabel", "Gas")}  ${gasInfo.slotKwh.toFixed(2)} kWh (${gasInfo.slotM3.toFixed(3)} m³${gasInfo.estimated ? " " + (this._tf("estimatedShort", "est.")) : ""}) · ${gasInfo.kwh.toFixed(1)} kWh (${gasInfo.m3.toFixed(2)} m³) ${this._tf("perDay", "/day")}` +
+          `\n${this._tf("hotWaterLabel", "Warm water")} ${gasInfo.hotwaterM3.toFixed(2)} m³ (${gasInfo.hotwaterKwh.toFixed(1)} kWh) + ${this._tf("heatingLabel", "Verwarming")} ${gasInfo.heatingM3.toFixed(2)} m³ (${gasInfo.heatingKwh.toFixed(1)} kWh)`
         : "") +
       `\n${this._t("expectedCosts") || "Expected costs"}  €${cum.toFixed(2)}` +
       (soc != null ? `\nSOC  ${Math.round(soc)}%` : "") +
