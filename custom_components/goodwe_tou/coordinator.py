@@ -962,6 +962,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.planner_manual_resume_at: str | None = None
         #: Last failed automatic re-plan, shown as a warning on the planner card.
         self.auto_replan_error: dict[str, str] | None = None
+        #: True until the startup recalculation after HA start has completed.
+        self.startup_initializing: bool = True
         #: Integration-owned consumption CSV writer state.
         self._last_energy_csv_slot: dt.datetime | None = None
         self._last_energy_csv_price: float | None = None
@@ -3170,6 +3172,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.auto_replan_error is None:
             return
         self.auto_replan_error = None
+        self._publish(self.data)
+
+    def set_startup_initializing(self, value: bool) -> None:
+        """Mark whether startup initialization/recalculation is still running."""
+        value = bool(value)
+        if getattr(self, "startup_initializing", False) == value:
+            return
+        self.startup_initializing = value
         self._publish(self.data)
 
     # -- device access -----------------------------------------------------

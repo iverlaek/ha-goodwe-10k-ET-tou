@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.3.1)
+## Current status (v4.3.2)
 
-- Release: `v4.3.1` (manifest/tag aligned).
+- Release: `v4.3.2` (manifest/tag aligned).
+- Planner card shows a blue “Initializing…” status while the integration loads and startup recalculation is pending, using the same style as the Calculate status.
 - Startup re-planning waits for Home Assistant's started event and for configured price data (and profile if missing) before recalculating.
 - Automatic re-planning runs every 15 minutes even while a Time-of-Use window is active, incorporating changed prices, SOC, forecasts and profiles.
 - Planner now optimises one rolling horizon of up to 7 days × 96 quarter-hour slots (today + 6 forecast days). Tomorrow and the forecast days are views on the same plan instead of separate per-day calculations; today/tomorrow windows remain the writable/staged part.

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.3.1";
+const CARD_VERSION = "4.3.2";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -92,6 +92,7 @@ const LANGS = {
     programmedInfo: "Met het optimale schema geprogrammeerd",
     manualModeAuto: "Automatische herberekening actief",
     calculating: "Berekenen...",
+    initializing: "Initialiseren...",
     manualModeAggressive: "Agressieve modus $$: 30% SOC-ondergrens, PV eerst, winstgevend laden/ontladen",
     manualModePermanent: "Handmatige modus: automatische herberekening uit tot je dit weer inschakelt",
     manualModeUntilTomorrow: "Handmatige modus: automatische herberekening uit tot morgen",
@@ -247,6 +248,7 @@ const LANGS = {
     programmedInfo: "Programmed with the optimal schedule",
     manualModeAuto: "Automatic recalculation mode",
     calculating: "Calculating...",
+    initializing: "Initializing...",
     manualModeAggressive: "Aggressive $$ mode: 30% SOC floor, PV first, profitable charge/discharge",
     manualModePermanent: "Manual mode: automatic recalculation off until re-enabled",
     manualModeUntilTomorrow: "Manual mode: automatic recalculation off until tomorrow",
@@ -402,6 +404,7 @@ const LANGS = {
     programmedInfo: "Mit dem optimalen Plan programmiert",
     manualModeAuto: "Automatische Neuberechnung aktiv",
     calculating: "Berechnen...",
+    initializing: "Initialisieren...",
     manualModeAggressive: "Aggressiver $$-Modus: 30%-SOC-Untergrenze, PV zuerst, profitables Laden/Entladen",
     manualModePermanent: "Manueller Modus: automatische Neuberechnung aus, bis wieder aktiviert",
     manualModeUntilTomorrow: "Manueller Modus: automatische Neuberechnung bis morgen aus",
@@ -1049,6 +1052,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._renderApplyButtons();
     this._renderTestButtons();
     this._renderForecastDays();
+    this._syncInitializingToast();
     void this._loadPlanningHints();
   }
 
@@ -5383,15 +5387,41 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (btn) { btn.dataset.busy = ''; btn.textContent = 'X ECO'; btn.style.background = '#e53935'; btn.style.color = '#fff'; }
   }
 
-  _showCalculatingToast(ms = 2000) {
+  _showBlueToast(text, ms = 0) {
     const el = this._calcToastEl || this.shadowRoot?.querySelector("#calc_toast");
     if (!el) return;
-    el.textContent = this._t("calculating") || "Calculating...";
+    el.textContent = text;
     el.style.display = "block";
     clearTimeout(this._calcToastTimer);
-    this._calcToastTimer = setTimeout(() => {
-      el.style.display = "none";
-    }, ms);
+    if (ms > 0) {
+      this._calcToastTimer = setTimeout(() => {
+        el.style.display = "none";
+        this._toastMode = "";
+      }, ms);
+    }
+  }
+
+  _showCalculatingToast(ms = 2000) {
+    this._toastMode = "calc";
+    this._showBlueToast(this._t("calculating") || "Calculating...", ms);
+  }
+
+  _syncInitializingToast() {
+    if (!this._built) return;
+    const plan = this._state(this._entity("sensor", "plan"));
+    const attrs = (plan && plan.attributes) || {};
+    const missing = !plan || ["unknown", "unavailable"].includes(String(plan.state));
+    const initializing = attrs.initializing === true || missing;
+    if (initializing) {
+      if (this._toastMode === "calc") return;
+      this._toastMode = "init";
+      this._showBlueToast(this._t("initializing") || "Initializing...", 0);
+    } else if (this._toastMode === "init") {
+      this._toastMode = "";
+      clearTimeout(this._calcToastTimer);
+      const el = this._calcToastEl || this.shadowRoot?.querySelector("#calc_toast");
+      if (el) el.style.display = "none";
+    }
   }
 
   _calc() {
