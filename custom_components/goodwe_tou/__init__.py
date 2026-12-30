@@ -764,6 +764,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def _startup_replan() -> None:
         """Recalculate after HA has started and the needed inputs are loaded."""
         try:
+            try:
+                await coordinator.async_refresh_profile()
+            except Exception:  # pragma: no cover - profile refresh is best effort
+                _LOGGER.debug("Startup profile refresh failed", exc_info=True)
             for _attempt in range(12):
                 try:
                     await coordinator._async_refresh_tibber_prices()
@@ -772,11 +776,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 except Exception:
                     pass
                 await asyncio.sleep(5)
-            if not getattr(coordinator, "_profile", None):
-                try:
-                    await coordinator.async_refresh_profile()
-                except Exception:  # pragma: no cover - profile refresh is best effort
-                    _LOGGER.debug("Startup profile refresh failed", exc_info=True)
             try:
                 await coordinator.async_auto_replan()
             except Exception as err:  # pragma: no cover - never let startup planning block setup

@@ -1900,7 +1900,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         grid_entity = self._profile_grid_entity()
         days = self._profile_days()
         load_state = self._state(load_entity)
-        load_attrs = (getattr(load_state, "attributes", None) or {}) if load_state else {}
+        if load_state is None:
+            # Entity not loaded yet (often at startup); keep the persisted
+            # profile rather than replacing it with an empty one.
+            return None
+        load_attrs = getattr(load_state, "attributes", None) or {}
         load_unit = str(load_attrs.get("unit_of_measurement") or "").strip().lower()
         load_is_energy = (
             str(load_attrs.get("device_class") or "").strip().lower() == "energy"
@@ -1963,20 +1967,39 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 energy_to_w = 1.0
             else:
                 energy_to_w = 1000.0
+            hourly_energy: dict[dt.date, dict[int, float]] = {}
             for row in energy_res.get(load_entity) or []:
                 moment = _stat_moment(row.get("start"))
                 change = row.get("change")
                 if moment is None or change is None:
                     continue
-                hour_start = moment.replace(minute=0, second=0, microsecond=0)
-                base_w = max(0.0, float(change)) * energy_to_w
-                for qi in range(4):
-                    load_points.append(
-                        (
-                            hour_start + dt.timedelta(minutes=15 * qi),
-                            base_w,
+                value = float(change)
+                if value < -1e-6:
+                    continue
+                hourly_energy.setdefault(moment.date(), {})[moment.hour] = max(
+                    0.0, value
+                )
+            for day, hours in sorted(hourly_energy.items()):
+                if len(hours) < 20:
+                    continue
+                total_day = sum(hours.values())
+                # Skip corrupted meter jumps/resets (one 419 kWh hour was
+                # otherwise enough to flatten every other day).
+                if total_day > 150.0 or max(hours.values()) > 50.0:
+                    continue
+                day_start = dt.datetime.combine(
+                    day, dt.time(0, 0), tzinfo=now.tzinfo
+                )
+                for hour, kwh in hours.items():
+                    base_w = kwh * energy_to_w
+                    for qi in range(4):
+                        load_points.append(
+                            (
+                                day_start
+                                + dt.timedelta(hours=hour, minutes=15 * qi),
+                                base_w,
+                            )
                         )
-                    )
         else:
             # Clamp negative samples (e.g. net PV feed-in) before averaging so
             # they cannot cancel real house load.

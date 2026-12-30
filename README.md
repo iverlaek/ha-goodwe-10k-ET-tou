@@ -25,12 +25,12 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.3.8)
+## Current status (v4.3.9)
 
-- Release: `v4.3.8` (manifest/tag aligned).
+- Release: `v4.3.9` (manifest/tag aligned).
 - Fixed the diagnostics log card failing to build because its template lacked the HTML escape helper.
 - Planner log now explains the house-load budget with a table per day (date, kWh, profile source), including horizon length and average kWh/day.
-- Consumption profile can use a cumulative energy sensor (for example `sensor.total_load`) via hourly energy changes, and power profiles clamp negative PV values before averaging so historical days are no longer underestimated.
+- Consumption profile can use a cumulative energy sensor (for example `sensor.total_load`) via hourly energy changes, ignores corrupted meter jumps, and power profiles clamp negative PV values before averaging so historical days are no longer underestimated. Profile refresh runs again after Home Assistant has finished starting.
 - Planner card render updates are coalesced and gated by state-change signatures, avoiding full chart rebuilds on every entity state update and making dashboard startup much faster.
 - UI translations reviewed across cards/settings: removed hardcoded English/Dutch labels, fixed Dutch/German language fallbacks, and loaded shared i18n catalogs globally.
 - Planner card shows a blue “Initializing…” status while the integration loads and startup recalculation is pending, using the same style as the Calculate status.
