@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.16)
+## Current status (v4.4.17)
 
-- Release: `v4.4.16` (manifest/tag aligned).
+- Release: `v4.4.17` (manifest/tag aligned).
+- Battery information is shown only on today's planner graph; future-day panels no longer show battery temperature, cell voltage, estimated SOC text, SOC axis or SOC overlay. Today's SOC popup now includes current SOC, estimated SOC, stored kWh and usable kWh above the minimum SOC.
 - Planner card: the current battery SOC bar moved to the right edge of today's graph (between the SOC percentage axis and card edge) as a vertical bar; its detailed “SOC now … min SOC” text is shown as a hover/focus/click popup. Today's battery status keeps temperature and adds coloured min/max cell-voltage indicators; future panels also show the voltage indicators. LFP warning colours: low voltage warn/danger near the configured threshold (3.15 V), high warn/danger at 3.55/3.65 V; temperature cold warning below 10°C and hot warning at ≥45°C.
 - Planner price graphs distinguish official day-ahead prices from predicted prices: days with published prices (today, and tomorrow once Tibber/ENTSO-e has published them) keep the blue/red price colours; days using predicted prices or the copied-today fallback are drawn grey with a subtle grey plot background.
 - The planner's “Add scheme” popup now opens as a fixed popup at the clicked graph/timeline position with viewport clamping, instead of being centered over the full multi-day planner card. Clicking outside closes it.

@@ -193,11 +193,14 @@ def test_today_soc_bar_and_battery_voltage_indicators() -> None:
     assert 'id="bvolt-today"' in text
     assert "battery_min_cell_voltage" in text
     assert "battery_max_cell_voltage" in text
-    assert 'id="bvolt-${key}"' in text
+    assert "estimatedSoc" in text
     assert "lowDangerV" in text and "highDangerV" in text
     assert "tempCold" in text and "tempHot" in text
     assert "minT < 10" in text
     assert "maxT >= 45" in text
+    assert 'id="soc-${key}"' not in text
+    assert 'id="bvolt-${key}"' not in text
+    assert 'if (this._offsetForKey(this._plan) === 0) {' in text
 
 
 def test_predicted_prices_are_grey_and_official_days_are_colored() -> None:

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.16";
+const CARD_VERSION = "4.4.17";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -179,6 +179,7 @@ const LANGS = {
     clickToActivate: "Klik om te activeren",
     socAtMidnight: "SOC om middernacht",
     socNow: "SOC nu",
+    estimatedSoc: "Geschatte SOC",
     socMidnightEstimate: "Geschatte SOC om middernacht",
     kwhStored: "kWh opgeslagen",
     usableAboveMin: "kWh bruikbaar boven",
@@ -383,6 +384,7 @@ const LANGS = {
     clickToActivate: "Click to activate",
     socAtMidnight: "SOC at midnight",
     socNow: "SOC now",
+    estimatedSoc: "Estimated SOC",
     socMidnightEstimate: "Estimated SOC at midnight",
     kwhStored: "kWh stored",
     usableAboveMin: "kWh usable above",
@@ -587,6 +589,7 @@ const LANGS = {
     clickToActivate: "Zum Aktivieren klicken",
     socAtMidnight: "SOC um Mitternacht",
     socNow: "SOC jetzt",
+    estimatedSoc: "Geschätzter SOC",
     socMidnightEstimate: "Geschätzter SOC um Mitternacht",
     kwhStored: "kWh gespeichert",
     usableAboveMin: "kWh nutzbar über",
@@ -794,11 +797,12 @@ const STYLES = `
   .soc .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
   .soc.battery-status { margin-bottom: 6px; }
   .prices.has-socbar { grid-template-columns: 34px 1fr 34px 16px; }
+  .prices.no-soc-axis { grid-template-columns: 34px 1fr; }
   .soc-side { position: relative; display: flex; align-items: center; justify-content: center; outline: none; cursor: pointer; }
   .soc-side .vbar { position: relative; width: 10px; height: 100%; max-height: 230px; border-radius: 5px; overflow: hidden; background: linear-gradient(0deg, #dc2626 0%, #f59e0b 50%, #16a34a 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
   .soc-side .vtail { position: absolute; left: 0; right: 0; top: 0; background: rgba(0, 0, 0, .55); }
   .soc-side .vmark { position: absolute; left: 0; right: 0; height: 2px; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); }
-  .soc-side .soc-popup { display: none; position: absolute; right: calc(100% + 9px); top: 50%; transform: translateY(-50%); width: 245px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 4px 16px rgba(0,0,0,.3); font-size: .72rem; line-height: 1.4; white-space: normal; z-index: 25; pointer-events: none; }
+  .soc-side .soc-popup { display: none; position: absolute; right: calc(100% + 9px); top: 50%; transform: translateY(-50%); width: 245px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 4px 16px rgba(0,0,0,.3); font-size: .72rem; line-height: 1.45; white-space: pre-line; z-index: 25; pointer-events: none; }
   .soc-side:hover .soc-popup, .soc-side:focus .soc-popup, .soc-side.show .soc-popup { display: block; }
   @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
 
@@ -1949,21 +1953,14 @@ class GoodweTouPlannerCard extends HTMLElement {
               <span class="btemp" id="btemp-today"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
               <span class="bvolt" id="bvolt-today"><ha-icon icon="mdi:flash-outline"></ha-icon><span class="vitem vmin"></span><span class="vitem vmax"></span></span>
               <span class="protect" id="protect-today" style="display:none"></span>
-            </div>` : `<div class="soc" id="soc-${key}" title="${forecastOnly ? "estimated soc for the battery at midnight (start of this day)" : "expected soc for the battery at midnight (start of tomorrow)"}">
-              <span class="btemp" id="btemp-${key}"><ha-icon class="ticon" icon="mdi:thermometer"></ha-icon><span class="tvals"></span></span>
-              <span class="bvolt" id="bvolt-${key}"><ha-icon icon="mdi:flash-outline"></ha-icon><span class="vitem vmin"></span><span class="vitem vmax"></span></span>
-              <ha-icon icon="mdi:battery"></ha-icon>
-              <span class="protect" id="protect-${key}" style="display:none"></span>
-              <span class="pct"></span>
-            </div>`}
+            </div>` : ""}
             <h3 class="planhead" id="head-${key}"></h3>
             <div class="hint" id="hint-${key}"></div>
             <div class="ruler" id="ruler-${key}"></div>
-            <div class="prices${key === "today" ? " has-socbar" : ""}" id="prices-${key}">
+            <div class="prices${key === "today" ? " has-socbar" : " no-soc-axis"}" id="prices-${key}">
               <div class="yaxis" id="yaxis-${key}"></div>
               <div class="plot" id="priceplot-${key}"></div>
-              <div class="yaxis right" id="yaxis-soc-${key}"></div>
-              ${key === "today" ? `<div class="soc-side" id="soc-bar-today" tabindex="0" role="button" aria-label="SOC"><div class="vbar"><div class="vtail"></div><div class="vmark"></div></div><div class="soc-popup"></div></div>` : ""}
+              ${key === "today" ? `<div class="yaxis right" id="yaxis-soc-${key}"></div><div class="soc-side" id="soc-bar-today" tabindex="0" role="button" aria-label="SOC"><div class="vbar"><div class="vtail"></div><div class="vmark"></div></div><div class="soc-popup"></div></div>` : ""}
               <div class="tooltip" id="ptip-${key}"></div>
             </div>
             ${forecastOnly ? "" : `<div class="band" id="band-${key}"></div>
@@ -4091,7 +4088,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const tempHot = maxT != null && maxT >= 45;
     const vminState = minV == null ? "" : (isLfp && minV <= lowDangerV ? "danger" : (isLfp && minV <= lowWarnV ? "warn" : ""));
     const vmaxState = maxV == null ? "" : (isLfp && maxV >= highDangerV ? "danger" : (isLfp && maxV >= highWarnV ? "warn" : ""));
-    for (const key of this._planKeys()) {
+    for (const key of ["today"]) {
       const el = this.shadowRoot && this.shadowRoot.querySelector(`#btemp-${key}`);
       if (el) {
         const vals = el.querySelector(".tvals");
@@ -4175,13 +4172,30 @@ class GoodweTouPlannerCard extends HTMLElement {
     }
     if (isVerticalBar) {
       const popup = root.querySelector(".soc-popup");
-      if (popup) popup.textContent = text;
+      const estimatedEnd = Number(this._expectedEndSoc && this._expectedEndSoc.today);
+      const lines = [];
+      lines.push(`${this._t("socNow") || "SOC now"}: ${pctText}`);
+      lines.push(
+        `${this._t("estimatedSoc") || "Estimated SOC"}: ${
+          Number.isFinite(estimatedEnd) ? `${Math.round(estimatedEnd)}%` : "—"
+        }`
+      );
+      if (storedKwh !== null) {
+        lines.push(`${storedKwh.toFixed(1)} ${this._t("kwhStored") || "kWh stored"}`);
+      }
+      if (usableKwh !== null) {
+        lines.push(
+          `${usableKwh.toFixed(1)} ${this._t("usableAboveMin") || "kWh usable above"} ${minText} ${this._t("minSoc") || "min SOC"}`
+        );
+      }
+      const popupText = lines.join("\n");
+      if (popup) popup.textContent = popupText;
       const tailEl = root.querySelector(".vtail");
       if (tailEl) tailEl.style.height = soc === null ? "100%" : `${100 - soc}%`;
       const markEl = root.querySelector(".vmark");
       if (markEl) markEl.style.bottom = soc === null ? "0%" : `${soc}%`;
-      root.title = text;
-      root.setAttribute("aria-label", text);
+      root.title = popupText;
+      root.setAttribute("aria-label", popupText);
       return;
     }
     const pctEl = root.querySelector(".pct");
@@ -4560,8 +4574,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     // Gas usage (m³ converted to kWh) as a red line on the same energy scale.
     this._renderGasOverlay(plot, dayStart, visible);
 
-    // SOC overlay: actual (past) + predicted (future) as a line on 0-100%.
-    this._renderSocOverlay(plot, dayStart, next);
+    // SOC overlay: battery information is only shown on today's graph.
+    if (this._offsetForKey(this._plan) === 0) {
+      this._renderSocOverlay(plot, dayStart, next);
+    }
 
     // Crosshair + dot for the hover readout, drawn on top of the bars.
     this._crossEl = document.createElement("div");
