@@ -141,8 +141,7 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "plan.cell_balance_hold": (
             "Celbeveiliging: batterij op 100% vasthouden met 1% laden "
-            "(minimaal 4 uur) voor BMS-balancering en tot einde dag, zodat hij "
-            "niet onnodig ontlaadt."
+            "gedurende 4 uur voor BMS-balancering."
         ),
         "plan.high_price_force_charge": (
             "Geforceerd laden vanwege hoge prijzen: prijs {peak:.3f} €/kWh is meer "
@@ -566,9 +565,8 @@ CATALOG: dict[str, dict[str, str]] = {
             "for BMS balancing."
         ),
         "plan.cell_balance_hold": (
-            "Cell protection: hold the battery at 100% with 1% charge (at least "
-            "4 hours) for BMS balancing and until the end of the day so it does "
-            "not self-consume."
+            "Cell protection: hold the battery at 100% with 1% charge for "
+            "4 hours for BMS balancing."
         ),
         "plan.high_price_force_charge": (
             "Force charge because of high prices: price {peak:.3f} EUR/kWh is more "
@@ -1066,9 +1064,8 @@ CATALOG: dict[str, dict[str, str]] = {
             'für BMS-Balancierung halten.'
         ),
         'plan.cell_balance_hold': (
-            'Zellschutz: Batterie mit 1% Ladung auf 100% halten (mindestens '
-            '4 Stunden) für BMS-Balancierung und bis Tagesende, damit sie '
-            'nicht unnötig selbst entlädt.'
+            'Zellschutz: Batterie mit 1% Ladung auf 100% halten, '
+            '4 Stunden für die BMS-Balancierung.'
         ),
         'plan.high_price_force_charge': (
             'Erzwungenes Laden wegen hoher Preise: Preis {peak:.3f} EUR/kWh ist '

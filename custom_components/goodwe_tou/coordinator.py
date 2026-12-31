@@ -6169,12 +6169,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             0.0,
             (target_soc - max(0.0, min(100.0, float(soc_now)))) / 100.0 * capacity_kwh,
         )
-        # Real LFP charging tapers below nominal power: size the charge block
-        # conservatively so it reaches 100%, then hold for 4h of balancing.
+        # Real LFP charging tapers well below nominal power: size the charge
+        # block conservatively so it actually reaches 100%, then hold for
+        # exactly 4 hours for balancing.
         usable_charge_kw = max(
-            0.5, float(charge_kw) * max(0.1, float(rte)) * 0.65
+            0.5, float(charge_kw) * max(0.1, float(rte)) * 0.35
         )
-        charge_hours = min(10.0, max(0.5, need_kwh / usable_charge_kw))
+        charge_hours = min(14.0, max(1.0, need_kwh / usable_charge_kw))
         slot_minutes = 15
         charge_slots_n = max(4, int(math.ceil(charge_hours * 60.0 / slot_minutes)))
 
@@ -6282,14 +6283,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for window in split_windows(start_dt, end_dt, 100):
             windows.append(window)
             reasons.append(PlanReason(len(windows), "charge", charge_text))
-        # Hold at 100% for at least four hours for balancing, then keep holding
-        # until the end of that day so self-consumption cannot drain the pack.
-        hold_until = max(
-            end_dt + dt.timedelta(hours=4),
-            dt.datetime.combine(
-                end_dt.date(), dt.time(23, 59), tzinfo=end_dt.tzinfo
-            ),
-        )
+        # Hold at 100% for exactly four hours for BMS balancing.
+        hold_until = end_dt + dt.timedelta(hours=4)
         hold_text = self._t("plan.cell_balance_hold")
         if end_dt < hold_until:
             for window in split_windows(end_dt, hold_until, 1):
