@@ -6396,8 +6396,6 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     second=0,
                     microsecond=0,
                 )
-                if forced_start < now:
-                    forced_start += dt.timedelta(days=1)
             except (TypeError, ValueError):
                 forced_start = None
         slots = self._price_slots_for({})
