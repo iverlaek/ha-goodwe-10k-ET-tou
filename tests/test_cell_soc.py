@@ -253,6 +253,7 @@ def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
         target_soc=100.0,
         base_plan=Plan(lang="nl"),
         warning_text="BMS-waarschuwing: CEL laag (3175 mV)",
+        charge_percent=70,
     )
 
     assert plan is not None
@@ -260,9 +261,9 @@ def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
     assert plan.windows[0].power == 1  # standby until below day average -10%
     assert plan.windows[0].start == dt.time(19, 0)
     assert plan.windows[0].stop == dt.time(23, 0)
-    charge_windows = [w for w in plan.windows if w.power == 100]
+    charge_windows = [w for w in plan.windows if w.power == 70]
     assert charge_windows
-    # Conservative charge rate -> 11h charge from 23:00, then exactly 4h hold.
+    # Conservative routine charge at 70% -> 11h charge from 23:00, then 4h hold.
     assert charge_windows[0].start == dt.time(23, 0)
     assert charge_windows[0].stop == dt.time(23, 59)
     assert any(w.start == dt.time(0, 0) and w.stop == dt.time(10, 0) for w in charge_windows)
@@ -276,7 +277,7 @@ def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
     assert next(
         entry for entry in plan.slot_schedule
         if dt.datetime.fromisoformat(str(entry["time"])) >= now + dt.timedelta(hours=4)
-    )["power"] == 100
+    )["power"] == 70
     assert next(
         entry for entry in plan.slot_schedule
         if dt.datetime.fromisoformat(str(entry["time"])) >= now + dt.timedelta(hours=15)

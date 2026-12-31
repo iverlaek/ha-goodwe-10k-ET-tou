@@ -6143,6 +6143,26 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:  # pragma: no cover - notification best effort
             _LOGGER.debug("Could not create high-price notification", exc_info=True)
 
+    def _cell_balance_charge_percent(self, window_power: int | None = None) -> int:
+        """Normal routine charge-power percentage for balancing windows."""
+        wp = (
+            int(self._option(CONF_WINDOW_POWER, DEFAULT_WINDOW_POWER))
+            if window_power is None
+            else int(window_power)
+        )
+        cap = int(
+            round(
+                float(
+                    self._option(
+                        CONF_CALIBRATION_CAP_PERCENT,
+                        DEFAULT_CALIBRATION_CAP_PERCENT,
+                    )
+                    or 100
+                )
+            )
+        )
+        return max(1, min(100, min(wp, cap)))
+
     def _cell_balance_plan(
         self,
         *,
@@ -6155,6 +6175,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         target_soc: float,
         base_plan: Plan,
         warning_text: str,
+        charge_percent: int | None = None,
+        forced_start: dt.datetime | None = None,
     ) -> Plan | None:
         """Standby until the price is below day-average −10%, then charge to 100%.
 
@@ -6169,11 +6191,20 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             0.0,
             (target_soc - max(0.0, min(100.0, float(soc_now)))) / 100.0 * capacity_kwh,
         )
+        percent = (
+            self._cell_balance_charge_percent()
+            if charge_percent is None
+            else max(1, min(100, int(charge_percent)))
+        )
         # Real LFP charging tapers well below nominal power: size the charge
         # block conservatively so it actually reaches 100%, then hold for
         # exactly 4 hours for balancing.
         usable_charge_kw = max(
-            0.5, float(charge_kw) * max(0.1, float(rte)) * 0.35
+            0.5,
+            float(charge_kw)
+            * (percent / 100.0)
+            * max(0.1, float(rte))
+            * 0.5,
         )
         charge_hours = min(14.0, max(1.0, need_kwh / usable_charge_kw))
         slot_minutes = 15
@@ -6212,6 +6243,19 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     candidates,
                     key=lambda i: float(search_pool[i].price),
                 )
+        if forced_start is not None:
+            forced_idx = next(
+                (
+                    i
+                    for i, slot in enumerate(search_pool)
+                    if slot.time >= forced_start
+                ),
+                None,
+            )
+            if forced_idx is not None:
+                if forced_idx + charge_slots_n > len(search_pool):
+                    charge_slots_n = max(1, len(search_pool) - forced_idx)
+                chosen_idx = forced_idx
         if chosen_idx is None or not search_pool:
             return None
         block = search_pool[chosen_idx : chosen_idx + charge_slots_n]
@@ -6280,7 +6324,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for window in split_windows(now, start_dt, 1):
                 windows.append(window)
                 reasons.append(PlanReason(len(windows), "standby", wait_text))
-        for window in split_windows(start_dt, end_dt, 100):
+        for window in split_windows(start_dt, end_dt, percent):
             windows.append(window)
             reasons.append(PlanReason(len(windows), "charge", charge_text))
         # Hold at 100% for exactly four hours for BMS balancing.
@@ -6298,7 +6342,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if slot.time < start_dt:
                 power = 1
             elif slot.time < end_dt:
-                power = 100
+                power = percent
             else:
                 power = 1
             schedule.append(
@@ -6329,7 +6373,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             slot_schedule=schedule,
         )
 
-    async def async_set_demo_cell_balance(self, enabled: bool) -> None:
+    async def async_set_demo_cell_balance(
+        self, enabled: bool, start_time: str | None = None
+    ) -> None:
         """Show a display-only cell-balancing demo plan (no inverter write)."""
         if not enabled:
             self._demo_cell_balance_payload = None
@@ -6339,6 +6385,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = now.replace(second=0, microsecond=0)
         now = now - dt.timedelta(minutes=now.minute % 15)
         demo_now = now - dt.timedelta(days=1)
+        forced_start = None
+        if start_time:
+            try:
+                parts = str(start_time).split(":")
+                hh, mm = int(parts[0]), int(parts[1])
+                forced_start = now.replace(
+                    hour=max(0, min(23, hh)),
+                    minute=max(0, min(59, mm)),
+                    second=0,
+                    microsecond=0,
+                )
+                if forced_start < now:
+                    forced_start += dt.timedelta(days=1)
+            except (TypeError, ValueError):
+                forced_start = None
         slots = self._price_slots_for({})
         capacity = float(self._option(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH) or 0)
         if capacity <= 0:
@@ -6365,6 +6426,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             target_soc=100.0,
             base_plan=base_plan,
             warning_text=self._t("plan.demo_cell_balance_note"),
+            charge_percent=self._cell_balance_charge_percent(),
+            forced_start=forced_start,
         )
         if demo_plan is None:
             self._demo_cell_balance_payload = None
@@ -6655,6 +6718,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 target_soc=target_soc,
                 base_plan=full,
                 warning_text=str(warning.get("text") or ""),
+                charge_percent=self._cell_balance_charge_percent(window_power),
             )
             if balance_plan is not None:
                 full = balance_plan

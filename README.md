@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.32)
+## Current status (v4.4.33)
 
-- Release: `v4.4.32` (manifest/tag aligned).
+- Release: `v4.4.33` (manifest/tag aligned).
+- Cell-balancing charge now follows the normal routine power cap (configured charge-control cap, currently 70%) instead of being forced at 100%.
 - Cell-balancing block now charges with a conservative duration so it actually reaches 100%, then holds for exactly 4 hours (no longer until day end).
 - Added a display-only demo service (`goodwe_tou.set_cell_balance_demo`) to show the cyan fixed cell-balancing block as if the warning started yesterday, without writing to the inverter.
 - Cell under-voltage protection: warning to mobile-app users and screen; forced block holds standby until the price is below that day's average −10%, charges to 100%, then holds 4 hours for balancing. The block is cyan (`#34d5eb`), locked against shortening/editing in Auto, shiftable as a whole in manual mode M/M1, and re-applied as a fixed block when Auto is restored.

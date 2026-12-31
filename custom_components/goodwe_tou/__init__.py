@@ -1559,12 +1559,18 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
                 return
             await coordinators[0].async_set_demo_cell_balance(
-                bool(call.data.get("enabled", True))
+                bool(call.data.get("enabled", True)),
+                start_time=str(call.data.get("start_time") or "") or None,
             )
 
         hass.services.async_register(
             DOMAIN,
             SERVICE_SET_CELL_DEMO,
             _handle_set_cell_demo,
-            schema=vol.Schema({vol.Optional("enabled", default=True): cv.boolean}),
+            schema=vol.Schema(
+                {
+                    vol.Optional("enabled", default=True): cv.boolean,
+                    vol.Optional("start_time"): cv.string,
+                }
+            ),
         )
