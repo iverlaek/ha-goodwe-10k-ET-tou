@@ -130,6 +130,7 @@ SERVICE_REVERT_SETTINGS = "revert_settings"
 SERVICE_CYCLE_PLANNER_MANUAL_MODE = "cycle_planner_manual_mode"
 SERVICE_SET_PLANNER_MANUAL_MODE = "set_planner_manual_mode"
 SERVICE_CLEAR_PLAN_SCHEMES = "clear_plan_schemes"
+SERVICE_SET_CELL_DEMO = "set_cell_balance_demo"
 
 _URL_PATH = "/goodwe_tou"
 _CARD_FILES = [
@@ -1549,4 +1550,21 @@ def _async_register_services(hass: HomeAssistant) -> None:
             schema=vol.Schema(
                 {vol.Optional("today", default=False): cv.boolean, vol.Optional("tomorrow", default=False): cv.boolean}
             ),
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_CELL_DEMO):
+        async def _handle_set_cell_demo(call: ServiceCall) -> None:
+            coordinators = _coordinators(hass)
+            if not coordinators:
+                _LOGGER.warning("No Goodwe Time-Of-Use optimiser entry is loaded")
+                return
+            await coordinators[0].async_set_demo_cell_balance(
+                bool(call.data.get("enabled", True))
+            )
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_CELL_DEMO,
+            _handle_set_cell_demo,
+            schema=vol.Schema({vol.Optional("enabled", default=True): cv.boolean}),
         )

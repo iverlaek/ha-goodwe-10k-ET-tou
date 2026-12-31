@@ -154,6 +154,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.high_price_force_charge_cleared": (
             "Hoge-prijsgebeurtenis voorbij; minimumreserve terug naar normaal."
         ),
+        "plan.demo_cell_balance_note": (
+            "DEMO celbeveiliging (alsof de waarschuwing gisteren begon): "
+            "standby tot onder daggemiddelde −10%, dan laden naar 100% en 4 uur "
+            "vasthouden voor BMS-balancering. De omvormer wordt niet gewijzigd."
+        ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "Geen prijzen beschikbaar.",
         "plan.no_future_prices": "Geen toekomstige prijzen beschikbaar.",
@@ -574,6 +579,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "plan.high_price_force_charge_title": "High price: forced battery charge",
         "plan.high_price_force_charge_cleared": (
             "High-price event passed; minimum reserve back to normal."
+        ),
+        "plan.demo_cell_balance_note": (
+            "DEMO cell protection (as if the warning started yesterday): "
+            "standby until below day-average −10%, then charge to 100% and hold "
+            "4 hours for BMS balancing. The inverter is not changed."
         ),
         # -- planner notes -------------------------------------------------
         "plan.no_prices": "No prices available.",
@@ -1069,6 +1079,11 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.high_price_force_charge_title': 'Hoher Preis: Batterie erzwungen laden',
         'plan.high_price_force_charge_cleared': (
             'Hochpreisereignis vorbei; Mindestreserve wieder normal.'
+        ),
+        'plan.demo_cell_balance_note': (
+            'DEMO-Zellschutz (als hätte die Warnung gestern begonnen): Standby '
+            'bis unter Tagesdurchschnitt −10%, dann Laden auf 100% und 4 Std. '
+            'Halten für BMS-Balancierung. Der Wechselrichter wird nicht geändert.'
         ),
         'plan.no_prices': 'Keine Preise verfügbar.',
         'plan.no_windows': 'Keine Fenster nötig: Die Batterie ist auf Zielwert und es gibt nichts zu entladen.',

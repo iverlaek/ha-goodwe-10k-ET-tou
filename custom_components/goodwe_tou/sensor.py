@@ -202,6 +202,9 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
+        demo = getattr(self.coordinator, "_demo_cell_balance_payload", None)
+        if isinstance(demo, dict):
+            return len(demo.get("windows", []))
         plan = self.coordinator.data.get("plan") or {}
         return len(plan.get("windows", []))
 
@@ -215,7 +218,7 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
         capacity_kwh = max(0.0, battery_count * battery_capacity)
         if opts.get(CONF_CAPACITY_KWH) is not None:
             capacity_kwh = float(opts.get(CONF_CAPACITY_KWH) or capacity_kwh)
-        return {
+        attrs = {
             "windows": plan.get("windows", []),
             "reasons": plan.get("reasons", []),
             "summary": plan.get("summary"),
@@ -253,6 +256,29 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "high_price_force_charge": bool(plan.get("high_price_force_charge")),
             "soc_entity": self.coordinator._configured_soc_entity(),
         }
+        demo = getattr(self.coordinator, "_demo_cell_balance_payload", None)
+        if isinstance(demo, dict):
+            for key in (
+                "windows",
+                "reasons",
+                "summary",
+                "notes",
+                "tomorrow",
+                "rolling_windows",
+                "slot_schedule",
+                "planned_at",
+                "cell_balance_active",
+                "high_price_force_charge",
+                "min_soc",
+                "soc_used",
+                "soc_raw",
+                "cell_soc_cap",
+                "cell_soc_reason",
+                "demo_cell_balance",
+            ):
+                if key in demo:
+                    attrs[key] = demo[key]
+        return attrs
 
 
 class TouChargeControlSensor(GoodweTouEntity, SensorEntity):

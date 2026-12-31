@@ -933,6 +933,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._bms_notification_active: bool = False
         self._high_price_notice_sig: tuple[str, float, float, float] | None = None
         self._high_price_notification_active: bool = False
+        #: Display-only demo plan for the cell-balancing protocol; never written.
+        self._demo_cell_balance_payload: dict[str, Any] | None = None
         #: Edited planner conditions, in option units, until Apply writes them.
         self._settings: dict[str, float] = {}
         #: How often a write had to be re-sent because the flaky dongle did not
@@ -6331,6 +6333,96 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             export_min_spread=base_plan.export_min_spread,
             slot_schedule=schedule,
         )
+
+    async def async_set_demo_cell_balance(self, enabled: bool) -> None:
+        """Show a display-only cell-balancing demo plan (no inverter write)."""
+        if not enabled:
+            self._demo_cell_balance_payload = None
+            self._publish(self.data)
+            return
+        now = dt.datetime.now(dt.UTC).astimezone()
+        now = now.replace(second=0, microsecond=0)
+        now = now - dt.timedelta(minutes=now.minute % 15)
+        demo_now = now - dt.timedelta(days=1)
+        slots = self._price_slots_for({})
+        capacity = float(self._option(CONF_CAPACITY_KWH, DEFAULT_CAPACITY_KWH) or 0)
+        if capacity <= 0:
+            count = float(self._option(CONF_BATTERY_COUNT, DEFAULT_BATTERY_COUNT))
+            each = float(
+                self._option(CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH)
+            )
+            capacity = max(0.0, count * each)
+        charge_kw, _ = self._power_settings({})
+        rte = float(self._option(CONF_RTE, DEFAULT_RTE))
+        base_plan = Plan(
+            lang=self.language,
+            export_min_spread=float(
+                self._option(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)
+            ),
+        )
+        demo_plan = self._cell_balance_plan(
+            slots=slots,
+            now=demo_now,
+            soc_now=15.0,
+            capacity_kwh=capacity,
+            charge_kw=charge_kw,
+            rte=rte,
+            target_soc=100.0,
+            base_plan=base_plan,
+            warning_text=self._t("plan.demo_cell_balance_note"),
+        )
+        if demo_plan is None:
+            self._demo_cell_balance_payload = None
+            self._publish(self.data)
+            return
+        today_bit = day_bit(now)
+        tomorrow = now + dt.timedelta(days=1)
+        tomorrow_bit = day_bit(tomorrow)
+        pairs = list(zip(demo_plan.windows, demo_plan.reasons, strict=False))
+
+        def split_day(selected, notes):
+            return {
+                "windows": [window_to_dict(window) for window, _ in selected],
+                "reasons": [
+                    PlanReason(i, r.mode, r.text).as_dict()
+                    for i, (_, r) in enumerate(selected, start=1)
+                ],
+                "summary": " ".join(notes),
+                "notes": list(notes),
+            }
+
+        today_pairs = [pair for pair in pairs if pair[0].mask & today_bit]
+        tomorrow_pairs = [
+            pair
+            for pair in pairs
+            if pair[0].mask & tomorrow_bit and not pair[0].mask & today_bit
+        ]
+        self._demo_cell_balance_payload = {
+            **split_day(today_pairs, list(demo_plan.notes)),
+            "tomorrow": split_day(
+                tomorrow_pairs,
+                list(demo_plan.notes)
+                if tomorrow_pairs
+                else [self._t("plan.self_consumption_mode")],
+            ),
+            "rolling_windows": [
+                window_to_dict(window)
+                for window in self._rolling_windows_for_inverter(
+                    demo_plan.windows, now
+                )
+            ],
+            "slot_schedule": demo_plan.slot_schedule,
+            "planned_at": now.isoformat(timespec="seconds"),
+            "demo_cell_balance": True,
+            "cell_balance_active": True,
+            "high_price_force_charge": False,
+            "min_soc": 20.0,
+            "soc_used": 15.0,
+            "soc_raw": 15.0,
+            "cell_soc_cap": 20.0,
+            "cell_soc_reason": "weak_cells",
+        }
+        self._publish(self.data)
 
     def _float_state(self, entity_id: str, default: float) -> float:
         state = self._state(entity_id)
