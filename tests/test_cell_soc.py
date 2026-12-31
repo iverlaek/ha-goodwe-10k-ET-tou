@@ -257,17 +257,18 @@ def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
 
     assert plan is not None
     assert plan.windows[0].mode == "charge"
-    assert plan.windows[0].power == 1  # hold on reserve during the peak
+    assert plan.windows[0].power == 1  # standby until below day average -10%
     assert plan.windows[0].start == dt.time(19, 0)
     assert plan.windows[0].stop == dt.time(23, 0)
     charge_windows = [w for w in plan.windows if w.power == 100]
     assert charge_windows
-    # 25.5 kWh at conservative 65% charge power plus 4h balancing -> 10h block.
+    # 25.5 kWh at conservative 65% charge power -> 6h charge from 23:00.
     assert charge_windows[0].start == dt.time(23, 0)
     assert charge_windows[0].stop == dt.time(23, 59)
-    assert any(w.start == dt.time(0, 0) and w.stop == dt.time(9, 0) for w in charge_windows)
-    hold_windows = [w for w in plan.windows if w.power == 1 and w.start == dt.time(9, 0)]
+    assert any(w.start == dt.time(0, 0) and w.stop == dt.time(5, 0) for w in charge_windows)
+    hold_windows = [w for w in plan.windows if w.power == 1 and w.start == dt.time(5, 0)]
     assert hold_windows and hold_windows[0].stop == dt.time(23, 59)
+    assert any(w.forced for w in plan.windows)
     assert any("BMS-waarschuwing" in note for note in plan.notes)
     assert any("laden" in r.text.lower() or "laad" in r.text.lower() for r in plan.reasons)
     assert plan.slot_schedule[0]["mode"] == "charge"
@@ -278,5 +279,5 @@ def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
     )["power"] == 100
     assert next(
         entry for entry in plan.slot_schedule
-        if dt.datetime.fromisoformat(str(entry["time"])) >= now + dt.timedelta(hours=14)
+        if dt.datetime.fromisoformat(str(entry["time"])) >= now + dt.timedelta(hours=10)
     )["power"] == 1

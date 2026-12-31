@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.28)
+## Current status (v4.4.29)
 
-- Release: `v4.4.28` (manifest/tag aligned).
+- Release: `v4.4.29` (manifest/tag aligned).
+- Cell under-voltage protection: warning to mobile-app users and screen; forced block holds standby until the price is below that day's average −10%, charges to 100%, then holds 4 hours for balancing. The block is cyan (`#34d5eb`), locked against shortening/editing in Auto, shiftable as a whole in manual mode M/M1, and re-applied as a fixed block when Auto is restored.
 - Added high-price protection: when a published day-ahead price exceeds 3× the published average, the planner temporarily raises the reserve to 30% and force-charges the battery above 95% before that price period starts. The event is recorded in the activity log, HA log, persistent notification and plan notes/reasons as “force charge because of high prices”.
 - After the forced cell-balancing charge finishes, a 1% charge hold window now runs until the end of that day so ECO/TOU does not fall back to self-consumption and drain the freshly balanced battery during low/moderate-price hours.
 - Marked forced cell-balancing charge windows in the planner with “Balancing needed, forced charging” and capped their displayed charge energy/cost by the actual room left in the battery (no more >60 kWh estimates for a 30 kWh pack).

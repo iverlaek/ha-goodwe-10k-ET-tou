@@ -23,6 +23,7 @@ class TouWindow:
     mode: str = "off"
     power: int = 100
     days: str = "mon,tue,wed,thu,fri,sat,sun"
+    forced: bool = False
 
     @property
     def mask(self) -> int:

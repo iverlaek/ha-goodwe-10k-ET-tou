@@ -297,6 +297,7 @@ SERVICE_SET_WINDOWS_SCHEMA = vol.Schema(
                         # and ignore them so optimized windows can be applied.
                         vol.Optional("mode"): cv.string,
                         vol.Optional("enabled"): cv.boolean,
+                        vol.Optional("forced"): cv.boolean,
                     }
                 )
             ],

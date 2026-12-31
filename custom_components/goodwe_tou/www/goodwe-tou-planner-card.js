@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.28";
+const CARD_VERSION = "4.4.29";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -234,6 +234,7 @@ const LANGS = {
     gridPowerP1: "Netvermogen (P1)",
     forceEcoMode: "Forceer ECO-modus (batterij compenseert het net)",
     manualMode: "Handmatige modus",
+    forcedBlockTitle: "Vast BMS-balanceringsblok — sleep om te verschuiven, duur staat vast",
     readWriteStatus: "Lees-/schrijfstatus",
     hold: "Vasthouden",
     durationMinutes: "Duur (minuten)",
@@ -439,6 +440,7 @@ const LANGS = {
     gridPowerP1: "Grid power (P1)",
     forceEcoMode: "Force ECO mode (battery compensates grid)",
     manualMode: "Manual mode",
+    forcedBlockTitle: "Fixed BMS balancing block — drag to shift, duration fixed",
     readWriteStatus: "Read/write status",
     hold: "Hold",
     durationMinutes: "Duration (minutes)",
@@ -644,6 +646,7 @@ const LANGS = {
     gridPowerP1: "Netzleistung (P1)",
     forceEcoMode: "ECO-Modus erzwingen (Batterie gleicht Netz aus)",
     manualMode: "Manueller Modus",
+    forcedBlockTitle: "Fester BMS-Balancierungsblock — zum Verschieben ziehen, Dauer fest",
     readWriteStatus: "Lese-/Schreibstatus",
     hold: "Halten",
     durationMinutes: "Dauer (Minuten)",
@@ -855,6 +858,7 @@ const STYLES = `
   .band .slot.extra_charge { background: linear-gradient(180deg, #ab47bc, #6a1b9a); }
   .band .slot.protective_charge { background: linear-gradient(180deg, #42a5f5, #1565c0); }
   .band .slot.pause { background: linear-gradient(180deg, #42a5f5, #1565c0); }
+  .band .slot.forced { background: #34d5eb !important; }
   .band .slot.off { background: transparent; }
   .band .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-color); z-index: 2; pointer-events:none; }
   .band .pending { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #ff9800; z-index: 3; pointer-events:none; }
@@ -898,6 +902,7 @@ const STYLES = `
   .wtag { font-size: .7rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .wtag.expired { color: var(--warning-color, #ff9800); }
   .wtag.dynamic { color: var(--primary-color, #03a9f4); font-weight: 600; }
+  .wtag.forced { color: #34d5eb; font-weight: 700; }
   button.toggle { font: inherit; font-size: .7rem; padding: 2px 9px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--secondary-text-color); cursor: pointer; }
   button.toggle.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   button.daysbtn { font: inherit; font-size: .7rem; padding: 1px 6px; border-radius: 6px; border: 1px dashed var(--divider-color); background: transparent; color: var(--secondary-text-color); cursor: pointer; }
@@ -907,6 +912,8 @@ const STYLES = `
   .wtrack .bar.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .wtrack .bar.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
   .wtrack .bar.pause { background: linear-gradient(180deg, #42a5f5, #1565c0); }
+  .wtrack .bar.forced { background: #34d5eb !important; cursor: grab; }
+  .wtrack .bar.forced .blabel { color: #102027; text-shadow: none; }
   .wtrack .bar.expired { filter: grayscale(.75); opacity: .7; }
   .wtrack .blabel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: .62rem; font-weight: 600; color: #fff; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.5); overflow: hidden; }
   .wtrack .handle { position: absolute; top: 0; bottom: 0; width: 10px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); cursor: ew-resize; touch-action: none; opacity: 0; transition: opacity .1s; }
@@ -920,6 +927,8 @@ const STYLES = `
   .band .bar.charge { background: linear-gradient(180deg, #ef5350, #b71c1c); }
   .band .bar.discharge { background: linear-gradient(180deg, #66bb6a, #1b5e20); }
   .band .bar.pause { background: linear-gradient(180deg, #42a5f5, #1565c0); }
+  .band .bar.forced { background: #34d5eb !important; cursor: grab; }
+  .band .bar.forced .blabel { color: #102027; text-shadow: none; }
   .band .bar.expired { filter: grayscale(.75); opacity: .7; }
   .band .blabel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: .62rem; font-weight: 600; color: #fff; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.5); overflow: hidden; }
   .band .handle { position: absolute; top: 0; bottom: 0; width: 10px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); cursor: ew-resize; touch-action: none; opacity: 0; transition: opacity .1s; }
@@ -2322,6 +2331,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _addSchemeAt(mode, startMin, durationMin) {
+    if (this._blockEditIfForced()) return;
     const idx = this._segs.findIndex((s) => !s.enabled);
     if (idx === -1) { this._showError("No free schedule slot"); return; }
     const key = this._selectedKey();
@@ -2363,6 +2373,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _copyTodayToTomorrow() {
+    if (this._blockEditIfForced()) return;
     const today = this._plans.today.segs || [];
     const tomorrow = this._plans.tomorrow.segs || [];
     const tomorrowDay = DAY_KEYS[(this._todayIdx + 1) % 7];
@@ -2397,6 +2408,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _copyTomorrowToToday() {
+    if (this._blockEditIfForced()) return;
     const today = this._plans.today.segs || [];
     const tomorrow = this._plans.tomorrow.segs || [];
     const todayDay = DAY_KEYS[this._todayIdx];
@@ -2533,6 +2545,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       n: index + 1,
       dynamic: false,
       enabled: false,
+      forced: false,
       mode: "charge",
       pct: 100,
       days: new Set(),
@@ -2546,6 +2559,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     seg.startHM = parseHM(window.start || "00:00");
     seg.stopHM = parseHM(window.stop || "00:00");
     seg.days = expandDays(window.days || "all");
+    seg.forced = !!window.forced;
     const power = Number(window.power) || 0;
     const validTime = minutesOf(seg.stopHM) > minutesOf(seg.startHM);
     if (power < 0) {
@@ -4908,14 +4922,20 @@ class GoodweTouPlannerCard extends HTMLElement {
     const host = this._bandEl;
     host.innerHTML = "";
     const dayStart = this._dayStart();
+    const selected = this._selectedKey();
+    const forcedRanges = (this._segs || [])
+      .filter((seg) => seg && seg.enabled && seg.forced && seg.days.has(selected))
+      .map((seg) => [minutesOf(seg.startHM), minutesOf(seg.stopHM)]);
     const slots = [];
     for (let i = 0; i < 96; i++) {
       const mode = this._slotModeFor(dayStart, i);
+      const minute = i * 15;
+      const forced = forcedRanges.some(([a, b]) => minute >= a && minute < b);
       const el = document.createElement("div");
-      el.className = `slot ${mode}`;
+      el.className = `slot ${mode}${forced ? " forced" : ""}`;
       el.dataset.idx = String(i);
       const t = new Date(dayStart.getTime() + i * 15 * 60000);
-      el.title = `${hm(t)} ${mode}`;
+      el.title = `${hm(t)} ${forced ? "BMS balancing (fixed)" : mode}`;
       host.appendChild(el);
       slots.push(el);
     }
@@ -4923,10 +4943,15 @@ class GoodweTouPlannerCard extends HTMLElement {
       host._wired = true;
       const planKey = this._plan;
       host.addEventListener("pointerdown", (e) => {
-        // Drag window bar handles if clicked.
+        // Drag window bar handles (or a fixed forced block) if clicked.
         const handle = e.target.closest('.handle');
         const bar = e.target.closest('.bar');
-        if (handle && bar) { this._startDragShared(e, planKey); return; }
+        const segs = (this._plans[planKey] && this._plans[planKey].segs) || this._segs;
+        const hitSeg = bar ? segs[Number(bar.dataset.index)] : null;
+        if (bar && (handle || (hitSeg && hitSeg.forced))) {
+          this._startDragShared(e, planKey);
+          return;
+        }
         this._withPlan(planKey, () => {
           const slot = e.target.closest(".slot");
           if (!slot) return;
@@ -4978,22 +5003,29 @@ class GoodweTouPlannerCard extends HTMLElement {
     r.modeBtn.textContent = seg.dynamic
       ? this._t("dynamicBadge")
       : this._modeText(seg.mode);
+    const forced = !!seg.forced;
     r.modeBtn.className = `mode ${seg.mode}`;
-    r.modeBtn.disabled = !editable || seg.dynamic;
+    r.modeBtn.disabled = !editable || seg.dynamic || forced;
     const pctLabel = (seg.mode === "general" || seg.mode === "eco") ? "" : ` ${seg.pct || 100}%`;
-    r.modeBtn.title = pastLocked ? (this._t("pastLocked") || "Past window is locked") : (seg.dynamic ? this._t("dynamicTitle") : `${this._modeText(seg.mode)}${pctLabel} (${this._t("clickToChange") || "click to change"})`);
+    r.modeBtn.title = forced
+      ? (this._t("forcedBlockTitle") || "Fixed BMS balancing block — drag to shift, duration fixed")
+      : (pastLocked ? (this._t("pastLocked") || "Past window is locked") : (seg.dynamic ? this._t("dynamicTitle") : `${this._modeText(seg.mode)}${pctLabel} (${this._t("clickToChange") || "click to change"})`));
 
     if (focused !== r.pctInput) {
       r.pctInput.value = String(seg.mode === "general" ? 0 : seg.pct);
     }
     if (focused !== r.startInput) r.startInput.value = fmtHM(seg.startHM);
     if (focused !== r.stopInput) r.stopInput.value = fmtHM(seg.stopHM);
-    r.pctInput.disabled = !editable || seg.dynamic || seg.mode === "general";
-    r.startInput.disabled = !editable;
-    r.stopInput.disabled = !editable;
+    r.pctInput.disabled = !editable || seg.dynamic || seg.mode === "general" || forced;
+    r.startInput.disabled = !editable || forced;
+    r.stopInput.disabled = !editable || forced;
 
     r.tag.className = "wtag";
-    if (seg.dynamic) {
+    if (forced) {
+      r.tag.textContent = "BMS · fixed";
+      r.tag.classList.add("forced");
+      r.tag.title = this._t("forcedBlockTitle") || "Fixed BMS balancing block — drag to shift, duration fixed";
+    } else if (seg.dynamic) {
       r.tag.textContent = this._t("dynamicBadge");
       r.tag.classList.add("dynamic");
     } else if (!seg.enabled) {
@@ -5009,8 +5041,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
     r.toggleBtn.textContent = seg.enabled ? this._t("active") : this._t("activate");
     r.toggleBtn.classList.toggle("on", seg.enabled);
-    r.toggleBtn.disabled = !!pastLocked;
-    r.toggleBtn.style.display = seg.dynamic ? "none" : "";
+    r.toggleBtn.disabled = !!pastLocked || forced;
+    r.toggleBtn.style.display = seg.dynamic || forced ? "none" : "";
     r.toggleBtn.title = pastLocked ? (this._t("pastLocked") || "Past window is locked") : (seg.enabled ? (this._t("clickToDelete") || "Click to delete") : (this._t("clickToActivate") || "Click to activate"));
 
     // Estimated cost/gain for this window (profile-based).
@@ -5151,7 +5183,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       track.appendChild(bar);
     }
     const nLabel = i + 1;
-    bar.className = `bar ${seg.mode}${expired ? " expired" : ""}`;
+    bar.className = `bar ${seg.mode}${expired ? " expired" : ""}${seg.forced ? " forced" : ""}`;
     bar.dataset.index = String(i);
     bar.style.left = `${(from / DAY_MINUTES) * 100}%`;
     bar.style.width = `${Math.max(0.5, ((to - from) / DAY_MINUTES) * 100)}%`;
@@ -5160,13 +5192,14 @@ class GoodweTouPlannerCard extends HTMLElement {
     const blues = ["#42a5f5","#1e88e5","#1565c0","#0d47a1","#64b5f6","#1976d2","#0288d1","#0277bd"];
     const greys = ["#9e9e9e","#757575","#616161","#424242","#bdbdbd","#8d8d8d","#a0a0a0","#707070"];
     let bg = null;
-    if (seg.mode === "charge" || seg.mode === "extra_charge" || seg.mode === "protective_charge") bg = reds[i % reds.length];
+    if (seg.forced) bg = "#34d5eb";
+    else if (seg.mode === "charge" || seg.mode === "extra_charge" || seg.mode === "protective_charge") bg = reds[i % reds.length];
     else if (seg.mode === "discharge") bg = greens[i % greens.length];
     else if (seg.mode === "pause") bg = blues[i % greens.length];
     else if (seg.mode === "general") bg = greys[i % greens.length];
     if (bg) bar.style.background = bg;
     else bar.style.background = "";
-    bar.querySelector(".blabel").textContent = `#${nLabel} ${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}`;
+    bar.querySelector(".blabel").textContent = `#${nLabel} ${fmtHM(seg.startHM)}\u2013${fmtHM(seg.stopHM)}${seg.forced ? " · BMS" : ""}`;
     r.empty.style.display = "none";
     this._updateSharedEmpty();
   }
@@ -5676,9 +5709,26 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   // -- editing -----------------------------------------------------------
 
+  _forcedEditBlocked() {
+    const plan = this._state(this._entity("sensor", "plan"));
+    const attrs = (plan && plan.attributes) || {};
+    if (!attrs.cell_balance_active) return false;
+    const mode = String(attrs.planner_manual_mode || "auto");
+    return !["permanent", "until_tomorrow", "keep_today", "keep_tomorrow"].includes(mode);
+  }
+
+  _blockEditIfForced() {
+    if (this._forcedEditBlocked()) {
+      this._showError(this._t("switchToManual") || "Switch to manual mode (M/M1) to change");
+      return true;
+    }
+    return false;
+  }
+
   _toggleActive(index) {
     const seg = this._segs[index];
-    if (!seg) return;
+    if (!seg || seg.forced) return;
+    if (this._blockEditIfForced()) return;
     seg.enabled = !seg.enabled;
     if (seg.enabled) {
       const key = this._selectedKey();
@@ -5713,7 +5763,8 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _toggleMode(index) {
     const seg = this._segs[index];
-    if (!seg || (!seg.enabled && seg.mode !== "general")) return;
+    if (!seg || seg.forced || (!seg.enabled && seg.mode !== "general")) return;
+    if (this._blockEditIfForced()) return;
     const next = MODES[(MODES.indexOf(seg.mode) + 1) % MODES.length];
     seg.mode = next;
     seg.enabled = true;
@@ -5727,7 +5778,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   _setPct(index) {
     const seg = this._segs[index];
     const row = this._rows[index];
-    if (!seg || !row) return;
+    if (!seg || !row || seg.forced) return;
+    if (this._blockEditIfForced()) return;
     seg.pct = clamp(Math.round(Number(row.pctInput.value)) || 0, 1, 100);
     this._dirty = true;
     this._renderRow(index);
@@ -5737,7 +5789,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   _setStart(index) {
     const seg = this._segs[index];
     const row = this._rows[index];
-    if (!seg || !row) return;
+    if (!seg || !row || seg.forced) return;
+    if (this._blockEditIfForced()) return;
     const value = minutesOf(parseHM(row.startInput.value));
     const stop = minutesOf(seg.stopHM);
     const bounds = this._dragBounds(index);
@@ -5751,7 +5804,8 @@ class GoodweTouPlannerCard extends HTMLElement {
   _setStop(index) {
     const seg = this._segs[index];
     const row = this._rows[index];
-    if (!seg || !row) return;
+    if (!seg || !row || seg.forced) return;
+    if (this._blockEditIfForced()) return;
     const value = minutesOf(parseHM(row.stopInput.value));
     const start = minutesOf(seg.startHM);
     const bounds = this._dragBounds(index);
@@ -5786,21 +5840,46 @@ class GoodweTouPlannerCard extends HTMLElement {
     return { lo, hi };
   }
 
+  _moveBlockBounds(index, origStartHM, origStopHM) {
+    const key = this._selectedKey();
+    const start = minutesOf(origStartHM);
+    const stop = minutesOf(origStopHM);
+    const dur = stop - start;
+    let lo = 0;
+    let hi = DAY_MINUTES - dur;
+    for (let j = 0; j < MAX_WINDOWS; j++) {
+      if (j === index) continue;
+      const other = this._segs[j];
+      if (!other.enabled || !other.days.has(key)) continue;
+      const otherStart = minutesOf(other.startHM);
+      const otherStop = minutesOf(other.stopHM);
+      if (otherStop <= start) lo = Math.max(lo, otherStop);
+      if (otherStart >= stop) hi = Math.min(hi, otherStart - dur);
+    }
+    return { lo, hi: Math.max(lo, hi) };
+  }
+
   _startDragShared(event, planKey) {
     this._withPlan(planKey, () => {
       const handle = event.target.closest('.handle');
       const bar = event.target.closest('.bar');
-      if (!handle || !bar) return;
+      if (!bar) return;
       const index = Number(bar.dataset.index);
       if (!Number.isFinite(index)) return;
       const seg = this._segs[index];
       if (!seg || !seg.enabled || !seg.days.has(this._selectedKey())) return;
+      if (this._blockEditIfForced()) return;
+      if (!seg.forced && !handle) return;
       event.preventDefault();
+      const forced = !!seg.forced;
       this._drag = {
         index,
-        which: handle.classList.contains('left') ? 'left' : 'right',
+        which: forced ? "move" : (handle.classList.contains('left') ? 'left' : 'right'),
         plan: planKey,
         bar,
+        startHM: { ...seg.startHM },
+        stopHM: { ...seg.stopHM },
+        startRaw: null,
       };
       bar.classList.add('dragging');
       window.addEventListener('pointermove', this._onPointerMove);
@@ -5811,14 +5890,19 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _startDrag(event, index) {
     const handle = event.target.closest(".handle");
-    if (!handle) return;
     const seg = this._segs[index];
     if (!seg || !seg.enabled || !seg.days.has(this._selectedKey())) return;
+    if (this._blockEditIfForced()) return;
+    if (!seg.forced && !handle) return;
     event.preventDefault();
+    const forced = !!seg.forced;
     this._drag = {
       index,
-      which: handle.classList.contains("left") ? "left" : "right",
+      which: forced ? "move" : (handle.classList.contains("left") ? "left" : "right"),
       plan: this._plan,
+      startHM: { ...seg.startHM },
+      stopHM: { ...seg.stopHM },
+      startRaw: null,
     };
     window.addEventListener("pointermove", this._onPointerMove);
     window.addEventListener("pointerup", this._onPointerUp);
@@ -5837,13 +5921,24 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (rect.width <= 0) return;
       const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
       const raw = Math.round((ratio * DAY_MINUTES) / this._slot) * this._slot;
-      const bounds = this._dragBounds(index);
-      const start = minutesOf(seg.startHM);
-      const stop = minutesOf(seg.stopHM);
-      if (which === "left") {
-        seg.startHM = timeOf(clamp(raw, bounds.lo, stop - this._slot));
+      if (which === "move") {
+        if (this._drag.startRaw === null) this._drag.startRaw = raw;
+        const start0 = minutesOf(this._drag.startHM);
+        const stop0 = minutesOf(this._drag.stopHM);
+        const dur = stop0 - start0;
+        const bounds = this._moveBlockBounds(index, this._drag.startHM, this._drag.stopHM);
+        const newStart = clamp(start0 + (raw - this._drag.startRaw), bounds.lo, bounds.hi);
+        seg.startHM = timeOf(newStart);
+        seg.stopHM = timeOf(newStart + dur);
       } else {
-        seg.stopHM = timeOf(clamp(raw, start + this._slot, bounds.hi));
+        const bounds = this._dragBounds(index);
+        const start = minutesOf(seg.startHM);
+        const stop = minutesOf(seg.stopHM);
+        if (which === "left") {
+          seg.startHM = timeOf(clamp(raw, bounds.lo, stop - this._slot));
+        } else {
+          seg.stopHM = timeOf(clamp(raw, start + this._slot, bounds.hi));
+        }
       }
       this._dirty = true;
       this._renderRow(index);
@@ -5888,6 +5983,7 @@ class GoodweTouPlannerCard extends HTMLElement {
                 ? seg.pct
                 : -seg.pct,
           days: days.join(","),
+          ...(seg.forced ? { forced: true } : {}),
         });
       } else {
         windows.push({ start: "00:00:00", stop: "00:00:00", power: 0, days: "none" });
@@ -6202,6 +6298,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._segs.forEach((seg, index) => {
       if (index === dynamicIndex) return;
       seg.enabled = false;
+      seg.forced = false;
       seg.mode = "charge";
       seg.pct = 100;
       seg.days = new Set();
@@ -6212,6 +6309,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       if (!seg) return;
       seg.startHM = parseHM(window.start);
       seg.stopHM = parseHM(window.stop);
+      seg.forced = !!window.forced;
       const power = Number(window.power) || 0;
       if (power < 0) {
         seg.mode = -power <= PAUSE_MAX_PCT ? "pause" : "charge";
@@ -6250,6 +6348,7 @@ class GoodweTouPlannerCard extends HTMLElement {
 
   _apply() {
     if (this._applying) return;
+    if (this._blockEditIfForced()) return;
     const todayWindows = this._withPlan("today", () => this._collectWindows());
     const tomorrowWindows = this._withPlan("tomorrow", () => this._collectWindows());
     const windows = todayWindows.concat(tomorrowWindows);
@@ -6317,6 +6416,7 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _openAddSchemeModal(planKey, startMin, pointerEvent = null) {
+    if (this._blockEditIfForced()) return;
     if (!this._addSchemeModalEl) return;
     this._addSchemePending = { planKey, startMin };
     if (this._addSchemeTimeEl) this._addSchemeTimeEl.textContent = fmtHM(timeOf(startMin));

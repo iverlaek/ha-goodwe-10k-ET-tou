@@ -489,3 +489,8 @@ def test_planner_card_marks_and_caps_forced_balancing_charge() -> None:
     assert "attrs.cell_balance_active" in text
     assert "remainingChargeKwh" in text
     assert "battery capacity-capped for BMS balancing" in text
+    assert "#34d5eb" in text
+    assert "forcedBlockTitle" in text
+    assert "_moveBlockBounds" in text
+    assert "_forcedEditBlocked" in text
+    assert "BMS · fixed" in text

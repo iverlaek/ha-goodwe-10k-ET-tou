@@ -360,7 +360,7 @@ def next_retry_delay(previous: float | None = None) -> float:
 
 def window_to_dict(window: TouWindow) -> dict[str, Any]:
     """Serialise a window for a service response (see ``calculate_cheapest_hours``)."""
-    return {
+    data = {
         "start": window.start.strftime("%H:%M"),
         "stop": window.stop.strftime("%H:%M"),
         "power": window.signed_power,
@@ -368,6 +368,9 @@ def window_to_dict(window: TouWindow) -> dict[str, Any]:
         "mode": window.mode,
         "enabled": window.enabled,
     }
+    if window.forced:
+        data["forced"] = True
+    return data
 
 
 def _as_time(value: Any) -> dt.time:
@@ -4929,14 +4932,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._check_window_overlap(windows)
         plan: list[TouWindow] = []
         for item in windows:
-            plan.append(
-                TouWindow.from_signed_power(
-                    start=_as_time(item["start"]),
-                    stop=_as_time(item["stop"]),
-                    signed_power=int(item["power"]),
-                    days=str(item.get("days") or "all"),
-                )
+            window = TouWindow.from_signed_power(
+                start=_as_time(item["start"]),
+                stop=_as_time(item["stop"]),
+                signed_power=int(item["power"]),
+                days=str(item.get("days") or "all"),
             )
+            window.forced = bool(item.get("forced"))
+            plan.append(window)
         now = dt.datetime.now(dt.UTC).astimezone()
         physical = self._rolling_windows_for_inverter(plan, now)
         after = dict(zip(WINDOWS, physical, strict=True))
@@ -5525,19 +5528,42 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception:  # pragma: no cover - notification is best effort
                 _LOGGER.debug("Could not schedule BMS warning notification", exc_info=True)
 
+    async def _async_notify_mobile_users(
+        self, title: str, message: str, *, tag: str
+    ) -> None:
+        """Push a warning to every connected mobile_app notify service."""
+        services = self.hass.services.async_services().get("notify", {})
+        for name in sorted(services):
+            if not name.startswith("mobile_app_"):
+                continue
+            try:
+                await self.hass.services.async_call(
+                    "notify",
+                    name,
+                    {
+                        "title": title,
+                        "message": message,
+                        "data": {"tag": tag, "group": "GoodWe TOU"},
+                    },
+                    blocking=False,
+                )
+            except Exception:
+                _LOGGER.debug("Mobile notification %s failed", name, exc_info=True)
+
     async def _async_sync_bms_warning(self, warning: Mapping[str, Any]) -> None:
-        if not self.hass.services.has_service("persistent_notification", "create"):
-            return
         if warning.get("level") == "ok":
             if self._bms_notification_active:
-                try:
-                    await self.hass.services.async_call(
-                        "persistent_notification",
-                        "dismiss",
-                        {"notification_id": "goodwe_tou_bms_warning"},
-                        blocking=False,
-                    )
-                finally:
+                if self.hass.services.has_service("persistent_notification", "dismiss"):
+                    try:
+                        await self.hass.services.async_call(
+                            "persistent_notification",
+                            "dismiss",
+                            {"notification_id": "goodwe_tou_bms_warning"},
+                            blocking=False,
+                        )
+                    finally:
+                        self._bms_notification_active = False
+                else:
                     self._bms_notification_active = False
             return
         cell_v = int(warning.get("min_cell_voltage_mv") or 0)
@@ -5554,20 +5580,25 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             spread=spread,
             limit=limit,
         )
-        try:
-            await self.hass.services.async_call(
-                "persistent_notification",
-                "create",
-                {
-                    "notification_id": "goodwe_tou_bms_warning",
-                    "title": self._t("bms.notification_title"),
-                    "message": message,
-                },
-                blocking=False,
-            )
-            self._bms_notification_active = True
-        except Exception:  # pragma: no cover - notification is best effort
-            _LOGGER.debug("Could not create BMS warning notification", exc_info=True)
+        title = self._t("bms.notification_title")
+        if self.hass.services.has_service("persistent_notification", "create"):
+            try:
+                await self.hass.services.async_call(
+                    "persistent_notification",
+                    "create",
+                    {
+                        "notification_id": "goodwe_tou_bms_warning",
+                        "title": title,
+                        "message": message,
+                    },
+                    blocking=False,
+                )
+                self._bms_notification_active = True
+            except Exception:  # pragma: no cover - notification is best effort
+                _LOGGER.debug("Could not create BMS warning notification", exc_info=True)
+        await self._async_notify_mobile_users(
+            title, message, tag="goodwe_tou_bms_warning"
+        )
 
     def _power_settings(
         self, overrides: Mapping[str, Any]
@@ -5967,6 +5998,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return min(100.0, base + 20.0), "weak_cells"
         return None, None
 
+    def _cell_protection_active(self) -> bool:
+        min_soc = max(20.0, float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
+        cap, reason = self._cell_soc_cap(min_soc)
+        return cap is not None or reason is not None
+
     def _watched_soc(self, min_soc: float, default: float = 100.0) -> tuple[float, float, float | None, str | None]:
         """Return (soc used by planner, raw soc, cell cap, reason)."""
         raw = self._raw_watched_soc(default)
@@ -6118,12 +6154,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         base_plan: Plan,
         warning_text: str,
     ) -> Plan | None:
-        """Wait for moderate prices, then fully charge and balance the cells.
+        """Standby until the price is below day-average −10%, then charge to 100%.
 
-        Weak-cell imbalance is best corrected by a long, uninterrupted top
-        charge rather than short economical bursts. Avoid the expensive peak,
-        pick the earliest moderate-price block long enough to reach 100% plus
-        two hours of BMS balancing, and hold the pack on reserve meanwhile.
+        Weak-cell imbalance is corrected by an uninterrupted charge to 100%
+        followed by a four-hour hold for BMS balancing. Until the price drops
+        below 90% of that day's average the battery stays on standby.
         """
         future = [slot for slot in slots if slot.time >= now]
         if not future or capacity_kwh <= 0:
@@ -6132,62 +6167,60 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             0.0,
             (target_soc - max(0.0, min(100.0, float(soc_now)))) / 100.0 * capacity_kwh,
         )
-        # Real LFP charging tapers well before 100% and the BMS needs time at the
-        # top to equalise cells. Budget conservatively (65% of nominal power) and
-        # keep the full-power window active for at least four extra hours so the
-        # pack actually reaches 100% and gets a proper top-balance period.
+        # Real LFP charging tapers below nominal power: size the charge block
+        # conservatively so it reaches 100%, then hold for 4h of balancing.
         usable_charge_kw = max(
             0.5, float(charge_kw) * max(0.1, float(rte)) * 0.65
         )
-        need_hours = need_kwh / usable_charge_kw
-        balance_hours = min(12.0, max(4.0, need_hours + 4.0))
+        charge_hours = min(10.0, max(0.5, need_kwh / usable_charge_kw))
         slot_minutes = 15
-        wanted = max(8, min(48, int(math.ceil(balance_hours * 60.0 / slot_minutes))))
+        charge_slots_n = max(4, int(math.ceil(charge_hours * 60.0 / slot_minutes)))
 
-        pool = [
+        day_prices: dict[dt.date, list[float]] = {}
+        for slot in slots:
+            day_prices.setdefault(slot.time.date(), []).append(float(slot.price))
+        day_average = {
+            day: sum(values) / len(values)
+            for day, values in day_prices.items()
+            if values
+        }
+        # Only look ahead a few days; if no slot meets the threshold, fall back
+        # to the cheapest block within the first day.
+        search_pool = [
             slot
             for slot in future
-            if slot.time < now + dt.timedelta(hours=24)
+            if slot.time < now + dt.timedelta(hours=72)
         ]
-        if len(pool) < wanted:
-            pool = future[: max(wanted, len(pool))]
-            if len(pool) < wanted:
-                wanted = len(pool)
-        if wanted <= 0 or len(pool) < wanted:
-            return None
-
-        sorted_prices = sorted(float(slot.price) for slot in pool)
-        mid = len(sorted_prices) // 2
-        base_avg = (
-            sorted_prices[mid]
-            if len(sorted_prices) % 2
-            else (sorted_prices[mid - 1] + sorted_prices[mid]) / 2.0
-        )
-        best: tuple[int, list[Any], float] | None = None
-        best_avg = float("inf")
-        chosen: tuple[int, list[Any], float] | None = None
-        for start_idx in range(0, len(pool) - wanted + 1):
-            block = pool[start_idx : start_idx + wanted]
-            avg = sum(float(slot.price) for slot in block) / len(block)
-            block_max = max(float(slot.price) for slot in block)
-            if avg < best_avg and block_max <= max(base_avg * 2.5, 0.001):
-                best = (start_idx, block, avg)
-                best_avg = avg
-            if (
-                float(block[0].price) <= base_avg * 1.05
-                and avg <= base_avg
-                and block_max <= max(base_avg * 2.5, 0.001)
-            ):
-                chosen = (start_idx, block, avg)
+        chosen_idx: int | None = None
+        for idx, slot in enumerate(search_pool):
+            if idx + charge_slots_n > len(search_pool):
                 break
-        if chosen is None:
-            chosen = best
-        if chosen is None:
+            day_avg = day_average.get(slot.time.date())
+            if day_avg is not None and float(slot.price) < day_avg * 0.9:
+                chosen_idx = idx
+                break
+        if chosen_idx is None:
+            limit = min(len(search_pool), 96)
+            if limit < charge_slots_n:
+                charge_slots_n = max(1, limit)
+            candidates = range(0, max(1, limit - charge_slots_n + 1))
+            if search_pool:
+                chosen_idx = min(
+                    candidates,
+                    key=lambda i: float(search_pool[i].price),
+                )
+        if chosen_idx is None or not search_pool:
             return None
-        _, block, avg_price = chosen
+        block = search_pool[chosen_idx : chosen_idx + charge_slots_n]
+        if not block:
+            return None
+        avg_price = sum(float(slot.price) for slot in block) / len(block)
         start_dt = block[0].time
         end_dt = block[-1].time + dt.timedelta(minutes=slot_minutes)
         duration_hours = (end_dt - start_dt).total_seconds() / 3600.0
+        start_day_avg = day_average.get(start_dt.date(), avg_price)
+        start_threshold = start_day_avg * 0.9
+        start_price = float(block[0].price)
 
         def split_windows(
             begin: dt.datetime, finish: dt.datetime, power: int
@@ -6217,6 +6250,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         mode="charge",
                         power=power,
                         days=mask_to_days(day_bit(cursor.date())),
+                        forced=True,
                     )
                 )
                 cursor = boundary
@@ -6225,7 +6259,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         wait_text = self._t(
             "plan.cell_balance_wait",
             start=f"{start_dt:%H:%M}",
-            avg=base_avg,
+            avg=start_day_avg,
+            threshold=start_threshold,
+            price=start_price,
         )
         charge_text = self._t(
             "plan.cell_balance_charge",
@@ -6244,12 +6280,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for window in split_windows(start_dt, end_dt, 100):
             windows.append(window)
             reasons.append(PlanReason(len(windows), "charge", charge_text))
-        # Once the balancing charge finishes, keep the battery at 100% with a
-        # 1% trickle until the end of that day. Without this window the inverter
-        # falls back to general self-consumption and drains the freshly balanced
-        # pack during cheap/moderate hours before the next expensive period.
-        hold_until = dt.datetime.combine(
-            end_dt.date(), dt.time(23, 59), tzinfo=end_dt.tzinfo
+        # Hold at 100% for at least four hours for balancing, then keep holding
+        # until the end of that day so self-consumption cannot drain the pack.
+        hold_until = max(
+            end_dt + dt.timedelta(hours=4),
+            dt.datetime.combine(
+                end_dt.date(), dt.time(23, 59), tzinfo=end_dt.tzinfo
+            ),
         )
         hold_text = self._t("plan.cell_balance_hold")
         if end_dt < hold_until:
@@ -6281,6 +6318,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 stop=f"{end_dt:%H:%M}",
                 hours=duration_hours,
                 avg=avg_price,
+                threshold=start_threshold,
             )
         ]
         if warning_text:
@@ -6859,15 +6897,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @staticmethod
     def _windows_from_staged(staged: Sequence[Mapping[str, Any]]) -> list[TouWindow]:
         """Turn service-shaped windows back into inverter windows."""
-        return [
-            TouWindow.from_signed_power(
+        windows: list[TouWindow] = []
+        for item in staged:
+            window = TouWindow.from_signed_power(
                 start=_as_time(item["start"]),
                 stop=_as_time(item["stop"]),
                 signed_power=int(item["power"]),
                 days=str(item.get("days") or "all"),
             )
-            for item in staged
-        ]
+            window.forced = bool(item.get("forced"))
+            windows.append(window)
+        return windows
 
     def _apply_planner_manual_mode(self, mode: str) -> str:
         order = ["auto", "aggressive", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"]
@@ -6907,9 +6947,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         nxt = self._apply_planner_manual_mode(mode)
         if nxt in ("auto", "aggressive"):
             try:
-                await self.async_recalculate_costs(force=True)
+                if self._cell_protection_active():
+                    # Returning to Auto must immediately re-plan the fixed cell
+                    # balancing block, even after manual edits.
+                    await self.async_auto_replan(force=True)
+                else:
+                    await self.async_recalculate_costs(force=True)
             except Exception:
                 _LOGGER.debug("Immediate recalculation after mode change failed", exc_info=True)
+                try:
+                    await self.async_recalculate_costs(force=True)
+                except Exception:
+                    pass
         return nxt
 
     async def async_stage_tomorrow(

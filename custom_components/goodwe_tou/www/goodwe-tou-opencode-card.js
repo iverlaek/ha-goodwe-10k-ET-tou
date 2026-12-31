@@ -1,4 +1,4 @@
-const CARD_VERSION = "4.4.28";
+const CARD_VERSION = "4.4.29";
 class GoodweTouOpencodeCard extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._render(); }
   set hass(hass) { this._hass = hass; this._render(); }

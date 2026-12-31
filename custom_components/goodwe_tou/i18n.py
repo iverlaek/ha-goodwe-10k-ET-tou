@@ -124,23 +124,25 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "bms.cleared": "BMS-waarschuwing opgeheven; celspanning en -balans weer binnen de grenzen.",
         "plan.cell_balance_wait": (
-            "Celbeveiliging: wacht met laden tot de prijzen matig zijn "
-            "(gemiddeld €{avg:.3f}/kWh); batterij blijft op de reserve en laadt "
-            "pas vanaf {start}."
+            "Celbeveiliging: batterij op standby tot de prijs onder het "
+            "daggemiddelde −10% komt (dagavg €{avg:.3f}/kWh, drempel "
+            "€{threshold:.3f}/kWh); laden start om {start} (€{price:.3f}/kWh)."
         ),
         "plan.cell_balance_charge": (
             "Celbeveiliging / BMS-balans: laad naar {soc:.0f}% van {start} tot "
-            "{stop} ({hours:.1f} uur, gemiddeld €{avg:.3f}/kWh), inclusief extra "
-            "balanceertijd voor het BMS."
+            "{stop} ({hours:.1f} uur, gemiddeld €{avg:.3f}/kWh); daarna 4 uur "
+            "vasthouden voor balanceren."
         ),
         "plan.cell_balance_note": (
-            "Celbeveiliging: wacht op matige prijzen en laad daarna langdurig "
-            "vanaf {start} tot {stop} ({hours:.1f} uur, gem. €{avg:.3f}/kWh) "
-            "naar 100% met extra balanceertijd."
+            "Celbeveiliging: standby tot prijs onder daggemiddelde −10% "
+            "(€{threshold:.3f}/kWh); laad daarna van {start} tot {stop} "
+            "({hours:.1f} uur, gem. €{avg:.3f}/kWh) naar 100% en houd 4 uur "
+            "vast voor BMS-balancering."
         ),
         "plan.cell_balance_hold": (
-            "Celbeveiliging: batterij op 100% vasthouden met 1% laden tot het "
-            "einde van de dag, zodat hij niet onnodig ontlaadt."
+            "Celbeveiliging: batterij op 100% vasthouden met 1% laden "
+            "(minimaal 4 uur) voor BMS-balancering en tot einde dag, zodat hij "
+            "niet onnodig ontlaadt."
         ),
         "plan.high_price_force_charge": (
             "Geforceerd laden vanwege hoge prijzen: prijs {peak:.3f} €/kWh is meer "
@@ -542,22 +544,26 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "bms.cleared": "BMS warning cleared; cell voltage and balance are back within limits.",
         "plan.cell_balance_wait": (
-            "Cell protection: wait for moderate prices (average €{avg:.3f}/kWh) "
-            "before charging; battery stays on reserve and starts charging at {start}."
+            "Cell protection: battery on standby until the price drops below "
+            "day-average −10% (day avg €{avg:.3f}/kWh, threshold "
+            "€{threshold:.3f}/kWh); charging starts at {start} "
+            "(€{price:.3f}/kWh)."
         ),
         "plan.cell_balance_charge": (
             "Cell protection / BMS balance: charge to {soc:.0f}% from {start} to "
-            "{stop} ({hours:.1f} h, average €{avg:.3f}/kWh), including extra BMS "
-            "balancing time."
+            "{stop} ({hours:.1f} h, average €{avg:.3f}/kWh); then hold 4 hours "
+            "for balancing."
         ),
         "plan.cell_balance_note": (
-            "Cell protection: wait for moderate prices, then charge continuously "
-            "from {start} to {stop} ({hours:.1f} h, avg €{avg:.3f}/kWh) to 100% "
-            "with extra balancing time."
+            "Cell protection: standby until price below day-average −10% "
+            "(€{threshold:.3f}/kWh); charge from {start} to {stop} "
+            "({hours:.1f} h, avg €{avg:.3f}/kWh) to 100%, then hold 4 hours "
+            "for BMS balancing."
         ),
         "plan.cell_balance_hold": (
-            "Cell protection: hold the battery at 100% with 1% charge until the "
-            "end of the day so it does not self-consume."
+            "Cell protection: hold the battery at 100% with 1% charge (at least "
+            "4 hours) for BMS balancing and until the end of the day so it does "
+            "not self-consume."
         ),
         "plan.high_price_force_charge": (
             "Force charge because of high prices: price {peak:.3f} EUR/kWh is more "
@@ -1033,23 +1039,26 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         'bms.cleared': 'BMS-Warnung aufgehoben; Zellspannung und -balance wieder im Bereich.',
         'plan.cell_balance_wait': (
-            'Zellschutz: mit dem Laden auf moderate Preise warten '
-            '(Durchschnitt €{avg:.3f}/kWh); Batterie bleibt auf Reserve und lädt '
-            'erst ab {start}.'
+            'Zellschutz: Batterie auf Standby, bis der Preis unter '
+            'Tagesdurchschnitt −10% fällt (Tages-Ø €{avg:.3f}/kWh, Schwelle '
+            '€{threshold:.3f}/kWh); Laden beginnt um {start} '
+            '(€{price:.3f}/kWh).'
         ),
         'plan.cell_balance_charge': (
             'Zellschutz / BMS-Balance: laden auf {soc:.0f}% von {start} bis '
-            '{stop} ({hours:.1f} Std., Durchschnitt €{avg:.3f}/kWh), inklusive '
-            'zusätzlicher BMS-Balancierungszeit.'
+            '{stop} ({hours:.1f} Std., Durchschnitt €{avg:.3f}/kWh); danach '
+            '4 Stunden für die Balancierung halten.'
         ),
         'plan.cell_balance_note': (
-            'Zellschutz: auf moderate Preise warten, dann durchgehend von {start} '
-            'bis {stop} ({hours:.1f} Std., Ø €{avg:.3f}/kWh) auf 100% laden mit '
-            'zusätzlicher Balancierungszeit.'
+            'Zellschutz: Standby bis Preis unter Tagesdurchschnitt −10% '
+            '(€{threshold:.3f}/kWh); laden von {start} bis {stop} '
+            '({hours:.1f} Std., Ø €{avg:.3f}/kWh) auf 100%, danach 4 Stunden '
+            'für BMS-Balancierung halten.'
         ),
         'plan.cell_balance_hold': (
-            'Zellschutz: Batterie mit 1% Ladung auf 100% halten bis Tagesende, '
-            'damit sie nicht unnötig selbst entlädt.'
+            'Zellschutz: Batterie mit 1% Ladung auf 100% halten (mindestens '
+            '4 Stunden) für BMS-Balancierung und bis Tagesende, damit sie '
+            'nicht unnötig selbst entlädt.'
         ),
         'plan.high_price_force_charge': (
             'Erzwungenes Laden wegen hoher Preise: Preis {peak:.3f} EUR/kWh ist '
