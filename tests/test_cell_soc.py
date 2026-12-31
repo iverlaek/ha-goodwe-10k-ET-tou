@@ -160,6 +160,19 @@ def test_warning_fires_on_fast_cell_drop():
     assert "snelle celdaling" in warning["text"]
 
 
+def test_fast_drop_at_high_voltage_is_not_a_weak_cell_warning():
+    coord = _coordinator(states={"sensor.battery_discharge_limit": 120.0})
+    now = dt.datetime.now(dt.UTC)
+    coord._cell_history = [(now - dt.timedelta(minutes=20), 3420)]
+
+    warning = coord._evaluate_cell_warning(
+        {"min_cell_voltage": 3360, "cell_spread": 20}, now
+    )
+
+    assert warning["level"] == "ok"
+    assert warning["cell_fast_drop"] is False
+
+
 def test_bms_protection_is_critical_warning():
     coord = _coordinator(states={"sensor.battery_discharge_limit": 0.0})
     now = dt.datetime.now(dt.UTC)

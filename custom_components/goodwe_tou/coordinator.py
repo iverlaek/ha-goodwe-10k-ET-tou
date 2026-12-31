@@ -931,6 +931,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cell_history: list[tuple[dt.datetime, int]] = []
         self._bms_warning_state: tuple[str, tuple[str, ...]] | None = None
         self._bms_notification_active: bool = False
+        self._bms_mobile_active: bool = False
+        self._bms_mobile_last_at: dt.datetime | None = None
         self._high_price_notice_sig: tuple[str, float, float, float] | None = None
         self._high_price_notification_active: bool = False
         #: Display-only demo plan for the cell-balancing protocol; never written.
@@ -5438,10 +5440,18 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             codes.append("cell_low")
             if threshold > 0 and cell_v <= threshold:
                 critical = True
+        # A fast voltage sag is only a weak-cell warning when the cell is
+        # already in the low-voltage part of the LFP curve. At high SOC the
+        # normal charge/load swings (e.g. 3.35–3.45 V) are not danger signs and
+        # must not spam warnings/notifications.
         fast_drop = (
-            (drops[15] is not None and drops[15] >= 40)
-            or (drops[30] is not None and drops[30] >= 60)
-            or (drops[60] is not None and drops[60] >= 80)
+            cell_v is not None
+            and cell_v <= 3300
+            and (
+                (drops[15] is not None and drops[15] >= 40)
+                or (drops[30] is not None and drops[30] >= 60)
+                or (drops[60] is not None and drops[60] >= 80)
+            )
         )
         if fast_drop:
             codes.append("cell_fast_drop")
@@ -5514,18 +5524,40 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         previous = self._bms_warning_state
         self._bms_warning_state = signature
-        if warning["level"] != "ok":
+        prev_level = previous[0] if previous else "ok"
+        level = str(warning["level"])
+        notify_mobile = False
+        clear_mobile = False
+        if level != "ok":
             message = str(warning.get("text") or "BMS warning")
             _LOGGER.warning("%s", message)
             self._record("bms_warning", result="error", reason=message)
+            now = dt.datetime.now(dt.UTC)
+            entering = prev_level == "ok"
+            escalating_to_critical = level == "critical" and prev_level != "critical"
+            cooldown_ok = (
+                self._bms_mobile_last_at is None
+                or (now - self._bms_mobile_last_at) >= dt.timedelta(minutes=30)
+            )
+            notify_mobile = (
+                (entering and cooldown_ok)
+                or (escalating_to_critical and level == "critical")
+            )
+            if notify_mobile:
+                self._bms_mobile_last_at = now
         elif previous is not None:
             message = self._t("bms.cleared")
             _LOGGER.info("%s", message)
             self._record("bms_warning", result="ok", reason=message)
-        if warning["level"] != "ok" or self._bms_notification_active:
+            clear_mobile = prev_level != "ok"
+        if level != "ok" or self._bms_notification_active or clear_mobile or self._bms_mobile_active:
             try:
                 self.hass.async_create_task(
-                    self._async_sync_bms_warning(dict(warning))
+                    self._async_sync_bms_warning(
+                        dict(warning),
+                        notify_mobile=notify_mobile,
+                        clear_mobile=clear_mobile,
+                    )
                 )
             except Exception:  # pragma: no cover - notification is best effort
                 _LOGGER.debug("Could not schedule BMS warning notification", exc_info=True)
@@ -5552,7 +5584,37 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception:
                 _LOGGER.debug("Mobile notification %s failed", name, exc_info=True)
 
-    async def _async_sync_bms_warning(self, warning: Mapping[str, Any]) -> None:
+    async def _async_clear_mobile_bms_warning(self) -> None:
+        if not self._bms_mobile_active:
+            return
+        services = self.hass.services.async_services().get("notify", {})
+        for name in sorted(services):
+            if not name.startswith("mobile_app_"):
+                continue
+            try:
+                await self.hass.services.async_call(
+                    "notify",
+                    name,
+                    {
+                        "message": "clear_notification",
+                        "data": {
+                            "tag": "goodwe_tou_bms_warning",
+                            "group": "GoodWe TOU",
+                        },
+                    },
+                    blocking=False,
+                )
+            except Exception:
+                _LOGGER.debug("Mobile clear %s failed", name, exc_info=True)
+        self._bms_mobile_active = False
+
+    async def _async_sync_bms_warning(
+        self,
+        warning: Mapping[str, Any],
+        *,
+        notify_mobile: bool = True,
+        clear_mobile: bool = False,
+    ) -> None:
         if warning.get("level") == "ok":
             if self._bms_notification_active:
                 if self.hass.services.has_service("persistent_notification", "dismiss"):
@@ -5567,6 +5629,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self._bms_notification_active = False
                 else:
                     self._bms_notification_active = False
+            if clear_mobile:
+                await self._async_clear_mobile_bms_warning()
             return
         cell_v = int(warning.get("min_cell_voltage_mv") or 0)
         spread = int(warning.get("cell_spread_mv") or 0)
@@ -5598,9 +5662,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._bms_notification_active = True
             except Exception:  # pragma: no cover - notification is best effort
                 _LOGGER.debug("Could not create BMS warning notification", exc_info=True)
-        await self._async_notify_mobile_users(
-            title, message, tag="goodwe_tou_bms_warning"
-        )
+        if notify_mobile:
+            await self._async_notify_mobile_users(
+                title, message, tag="goodwe_tou_bms_warning"
+            )
+            self._bms_mobile_active = True
 
     def _power_settings(
         self, overrides: Mapping[str, Any]
