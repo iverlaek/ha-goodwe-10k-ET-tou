@@ -1115,6 +1115,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.auto_replan_enabled = False
             if "write_blocked" in stored:
                 self.write_blocked = bool(stored.get("write_blocked"))
+            if self.planner_manual_mode not in ("auto", "aggressive"):
+                # Manual schedules must survive reboot and must not be replaced
+                # by a stale rolling ABC slot schedule from an earlier auto plan.
+                self._slot_schedule = []
+                self._plan["slot_schedule"] = []
             try:
                 now = dt.datetime.now(dt.UTC).astimezone()
                 wins = self._windows_from_staged(stored.get("windows") or [])
@@ -4982,7 +4987,11 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             rolling_candidates.extend(tomorrow_windows)
             self._plan["rolling_windows"] = [window_to_dict(w) for w in self._rolling_windows_for_inverter(rolling_candidates, now)]
             self._plan["planned_at"] = now.isoformat(timespec="seconds")
-            self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+            # A manual window set is the schedule now; drop any stale rolling
+            # ABC slot schedule so auto/startup logic cannot overwrite it.
+            self._slot_schedule = []
+            self._plan["slot_schedule"] = []
+            await self._plan_store.async_save(dict(self._plan))
             self._publish(self.data)
 
     async def async_set_window_time(
@@ -7160,6 +7169,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_set_planner_manual_mode(self, mode: str) -> str:
         """Set planner mode directly and refresh automatic modes immediately."""
         nxt = self._apply_planner_manual_mode(mode)
+        try:
+            await self._plan_store.async_save(dict(self._plan or {}))
+        except Exception:
+            _LOGGER.debug("Could not save planner mode immediately", exc_info=True)
         if nxt in ("auto", "aggressive"):
             try:
                 if self._cell_protection_active():
@@ -7192,7 +7205,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "summary": reason or "",
             "notes": [],
         }
-        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        self._slot_schedule = []
+        self._plan["slot_schedule"] = []
+        await self._plan_store.async_save(dict(self._plan))
         self._publish(self.data)
 
     async def async_copy_today_to_tomorrow(self) -> None:
@@ -7661,7 +7676,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._plan is None:
             self._plan = {}
         self._plan["slot_schedule"] = list(self._slot_schedule)
-        self._plan_store.async_delay_save(lambda: self._plan, 2.0)
+        await self._plan_store.async_save(dict(self._plan))
         self._publish(self.data)
 
     # -- quarter-hour re-check ---------------------------------------------
@@ -7954,11 +7969,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self._publish(self.data)
             except Exception:
                 pass
-        has_schedule = bool(self._slot_schedule)
-        if not self.auto_replan_enabled and not force and not has_schedule:
-            # Manual planning must not write the inverter, but the calculated
-            # plan/notes/costs still need to follow new prices and profiles.
-            await self.async_recalculate_costs(force=True)
+        if not force and (
+            not self.auto_replan_enabled
+            or self.planner_manual_mode not in ("auto", "aggressive")
+        ):
+            # Manual mode (M/M1) is a hard stop: never recompute over the stored
+            # schedule and never write to the inverter, even if an old rolling
+            # slot schedule exists.
             return None
         now = dt.datetime.now(dt.UTC).astimezone()
         # The dedicated 23:59 job owns the last write of the day; a quarter-hour
