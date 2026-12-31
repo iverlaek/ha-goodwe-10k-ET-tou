@@ -1069,16 +1069,52 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def seed_plan_from_inverter(self) -> None:
         """On cold start, show current inverter windows as today's plan."""
-        if (self._plan or {}).get("windows"):
+        manual = self.planner_manual_mode not in ("auto", "aggressive")
+        if (self._plan or {}).get("windows") and not manual:
             return
         wins = list((self.data or {}).get("windows", {}).values())
         if not wins:
             return
         if not isinstance(self._plan, dict):
             self._plan = {}
-        self._plan["windows"] = [window_to_dict(w) for w in wins]
-        self._plan["summary"] = self._t("log.loaded_from_inverter")
-        self._plan["planned_at"] = dt.datetime.now(dt.UTC).astimezone().isoformat(timespec="seconds")
+        now = dt.datetime.now(dt.UTC).astimezone()
+        if manual:
+            # The inverter is the source of truth for a manual schedule. Rebuild
+            # the displayed today/tomorrow windows from its registers so a
+            # stale plan store (or a startup price update) cannot hide the
+            # freshly restored windows after reboot.
+            today_bit = day_bit(now)
+            tomorrow_bit = day_bit(now + dt.timedelta(days=1))
+            today_wins = [w for w in wins if w.mask & today_bit]
+            tomorrow_wins = [w for w in wins if w.mask & tomorrow_bit]
+            self._plan["windows"] = [window_to_dict(w) for w in today_wins]
+            if tomorrow_wins:
+                prev = self._plan.get("tomorrow") or {}
+                self._plan["tomorrow"] = {
+                    "windows": [window_to_dict(w) for w in tomorrow_wins],
+                    "reasons": prev.get("reasons") or [],
+                    "summary": prev.get("summary") or "",
+                    "notes": prev.get("notes") or [],
+                }
+            else:
+                self._plan["tomorrow"] = None
+            self._slot_schedule = []
+            self._plan["slot_schedule"] = []
+            try:
+                rolling_candidates = list(today_wins)
+                rolling_candidates.extend(tomorrow_wins)
+                self._plan["rolling_windows"] = [
+                    window_to_dict(w)
+                    for w in self._rolling_windows_for_inverter(rolling_candidates, now)
+                ]
+            except Exception:
+                pass
+            if not self._plan.get("summary"):
+                self._plan["summary"] = self._t("log.loaded_from_inverter")
+        else:
+            self._plan["windows"] = [window_to_dict(w) for w in wins]
+            self._plan["summary"] = self._t("log.loaded_from_inverter")
+        self._plan["planned_at"] = now.isoformat(timespec="seconds")
         self._plan_store.async_delay_save(lambda: dict(self._plan), 2.0)
         self._publish(self.data)
 
@@ -6006,9 +6042,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._published_tomorrow_price_sig = signature
         if self.planner_manual_mode in ("auto", "aggressive"):
             return await self.async_auto_replan()
-        # Manual planning: refresh the calculated preview/plan data only, without
-        # touching the inverter windows the user is managing by hand.
-        return await self.async_recalculate_costs(force=True)
+        # Manual schedules live on the inverter and in the stored plan. A price
+        # update (also fired at startup) must never recompute over them.
+        return None
 
     async def _async_refresh_tibber_prices(self) -> None:
         """Fetch selected price sources on demand if their coordinator is empty.
@@ -7917,7 +7953,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Recompute plan/costs every 15 min without writing to inverter."""
         try:
             await self._async_refresh_tibber_prices()
-            if not force and self.planner_manual_mode not in ("auto", "aggressive"):
+            if self.planner_manual_mode not in ("auto", "aggressive"):
+                # Manual mode (M/M1): the stored schedule is the user's plan.
+                # Never replace it with a freshly computed cheapest-hours plan.
                 self._record_training_snapshot("interval")
                 return None
             plan = self._plan_cheapest_hours()
