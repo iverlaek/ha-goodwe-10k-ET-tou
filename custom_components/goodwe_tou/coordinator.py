@@ -1138,14 +1138,14 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if mode in ("auto", "aggressive", "permanent", "until_tomorrow", "keep_today", "keep_tomorrow"):
                 self.planner_manual_mode = mode
             self.planner_manual_resume_at = stored.get("planner_manual_resume_at")
+            if "planner_manual_mode" not in stored:
+                # Very old plan stores had no explicit mode; keep auto replan on.
+                self.planner_manual_mode = "auto"
+                self.planner_manual_resume_at = None
             if "auto_replan_enabled" in stored:
                 self.auto_replan_enabled = bool(stored.get("auto_replan_enabled"))
             else:
-                # Old plan store had no explicit flag; default to enabled.
-                self.auto_replan_enabled = True
-                if self.planner_manual_mode not in ("auto", "aggressive"):
-                    self.planner_manual_mode = "auto"
-                    self.planner_manual_resume_at = None
+                self.auto_replan_enabled = self.planner_manual_mode in ("auto", "aggressive")
             # manual modes always disable auto replan
             if self.planner_manual_mode not in ("auto", "aggressive"):
                 self.auto_replan_enabled = False
@@ -7136,6 +7136,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "rolling_windows": [window_to_dict(w) for w in rolling],
             "planner_manual_mode": self.planner_manual_mode,
             "planner_manual_resume_at": self.planner_manual_resume_at,
+            "auto_replan_enabled": self.auto_replan_enabled,
             "planned_at": now.isoformat(timespec="seconds"),
             "decision_history": history,
         }

@@ -25,11 +25,12 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.37)
+## Current status (v4.4.38)
 
-- Release: `v4.4.37` (manifest/tag aligned).
+- Release: `v4.4.38` (manifest/tag aligned).
 - Manual/manual-until-tomorrow schedules now persist across reboot: manual mode never writes or recomputes over the stored plan, stale rolling slot schedules are cleared when a manual window set is applied/loaded, and plan/schedule saves are flushed immediately on apply/mode change.
 - On startup the inverter registers are the source of truth for a manual schedule: the displayed today/tomorrow windows are rebuilt from the inverter, and startup price updates no longer recompute over a manual plan.
+- The stored plan now always keeps `auto_replan_enabled`; loading a manual-mode plan without that flag no longer silently switches back to Auto mode.
 - Reduced BMS notification spam: fast-cell-drop warnings only apply near the low-voltage knee (≤3.30 V), mobile notifications are sent only once per new warning episode (30-minute cooldown) and critical escalations, and clearing the warning also clears the mobile notification tag.
 - Demo forced-block start time now uses today's date at the requested time (even if that time just passed) instead of rolling to tomorrow.
 - Cell-balancing charge now follows the normal routine power cap (configured charge-control cap, currently 70%) instead of being forced at 100%.

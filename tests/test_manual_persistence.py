@@ -13,8 +13,11 @@ from custom_components.goodwe_tou.registers import TouWindow
 
 
 class _Store:
-    def __init__(self):
-        self.saved = None
+    def __init__(self, initial=None):
+        self.saved = initial
+
+    async def async_load(self):
+        return self.saved
 
     async def async_save(self, data):
         self.saved = dict(data)
@@ -26,6 +29,7 @@ class _Store:
 def _coordinator(now=None, *, mode="permanent"):
     coord = object.__new__(GoodweTouCoordinator)
     coord._plan = {}
+    coord.data = {}
     coord._slot_schedule = [{"time": "2026-12-31T15:00:00+01:00", "mode": "off", "power": 0}]
     coord.planner_manual_mode = mode
     coord._plan_store = _Store()
@@ -105,3 +109,24 @@ async def test_price_update_skips_recalculate_in_manual_mode():
     await coord.async_check_price_update()
 
     assert called == []
+
+
+@pytest.mark.asyncio
+async def test_load_plan_keeps_manual_mode_when_auto_flag_missing():
+    coord = _coordinator()
+    coord.auto_replan_enabled = True
+    coord.planner_manual_resume_at = None
+    coord._plan_store = _Store(
+        {
+            "planner_manual_mode": "permanent",
+            "windows": [{"start": "16:00", "stop": "18:00", "power": -100, "days": "thu"}],
+            "tomorrow": {"windows": [{"start": "00:00", "stop": "10:15", "power": -1, "days": "fri"}]},
+            "slot_schedule": [{"time": "stale"}],
+        }
+    )
+
+    await coord.async_load_plan()
+
+    assert coord.planner_manual_mode == "permanent"
+    assert coord.auto_replan_enabled is False
+    assert coord._slot_schedule == []
