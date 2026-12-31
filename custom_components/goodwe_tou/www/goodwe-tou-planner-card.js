@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.30";
+const CARD_VERSION = "4.4.31";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -4991,7 +4991,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const seg = this._segs[i];
     const focused = this.shadowRoot.activeElement;
     const applies = seg.days.has(this._selectedKey());
-    const expired = this._isExpired(seg);
+    const expired = this._isExpired(seg) && !seg.forced;
 
     r.row.style.display = seg.enabled ? "" : "none";
     r.row.classList.toggle("off", !seg.enabled);
@@ -5150,7 +5150,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const r = this._rows[i];
     const seg = this._segs[i];
     const applies = seg.days.has(this._selectedKey());
-    const expired = this._isExpired(seg);
+    const expired = this._isExpired(seg) && !seg.forced;
     const track = (this._plans[this._plan] && this._plans[this._plan].sharedTrackEl) || r.track;
     let bar = track.querySelector(`.bar[data-index="${i}"]`);
     // current time marker on shared track (today only). Band already renders .now.
