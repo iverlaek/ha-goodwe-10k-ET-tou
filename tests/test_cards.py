@@ -528,8 +528,10 @@ def test_test_temperature_buttons_side_by_side_today_left_tomorrow_right() -> No
 
 def test_write_to_inverter_sits_next_to_calculate_cheapest_hours() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    today_row = text[text.index('id="calc" type="button"'):]
-    assert today_row.index('id="apply"') < today_row.index('id="addmenu-today"')
+    start = text.index('id="calc" type="button"')
+    apply_pos = text.index('id="apply" type="button"', start)
+    addmenu_pos = text.index('id="addmenu-${key}"', start)
+    assert start < apply_pos < addmenu_pos
     actions = text[text.index('<div class="actions">'):text.index('<div class="actions test-actions">')]
     assert 'id="apply"' not in actions
     assert '.addbtn.applybtn.primary' in text
