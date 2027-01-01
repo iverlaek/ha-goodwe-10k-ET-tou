@@ -58,6 +58,7 @@ from .const import (
     CONF_MANUAL_WINDOW,
     CONF_MIN_CELL_VOLTAGE,
     CONF_END_TIME_INCLUSIVE_FIX,
+    CONF_EXTRA_SAFETY_MARGIN,
     CONF_MIN_SOC,
     CONF_PORT,
     CONF_POWER_KW,
@@ -161,6 +162,7 @@ from .const import (
     DEFAULT_MANUAL_WINDOW,
     DEFAULT_MIN_CELL_VOLTAGE,
     DEFAULT_END_TIME_INCLUSIVE_FIX,
+    DEFAULT_EXTRA_SAFETY_MARGIN,
     DEFAULT_MIN_SOC,
     DEFAULT_PORT,
     DEFAULT_POWER_KW,
@@ -413,6 +415,7 @@ class GoodweTouOptionsFlow(OptionsFlow):
         schema = vol.Schema({
             vol.Optional(CONF_TARGET_SOC, default=d(CONF_TARGET_SOC, DEFAULT_TARGET_SOC)): vol.All(int, vol.Range(min=0, max=100)),
             vol.Optional(CONF_MIN_SOC, default=d(CONF_MIN_SOC, DEFAULT_MIN_SOC)): vol.All(int, vol.Range(min=0, max=100)),
+            vol.Optional(CONF_EXTRA_SAFETY_MARGIN, default=d(CONF_EXTRA_SAFETY_MARGIN, DEFAULT_EXTRA_SAFETY_MARGIN)): vol.All(int, vol.Range(min=0, max=80)),
             vol.Optional(CONF_RECHECK_MINUTES, default=d(CONF_RECHECK_MINUTES, DEFAULT_RECHECK_MINUTES)): vol.In(RECHECK_CHOICES),
             vol.Optional(CONF_CHARGE_WINDOWS, default=d(CONF_CHARGE_WINDOWS, DEFAULT_CHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),
             vol.Optional(CONF_DISCHARGE_WINDOWS, default=d(CONF_DISCHARGE_WINDOWS, DEFAULT_DISCHARGE_WINDOWS)): vol.All(int, vol.Range(min=0, max=8)),

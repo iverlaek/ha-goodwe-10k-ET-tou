@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.39)
+## Current status (v4.4.40)
 
-- Release: `v4.4.39` (manifest/tag aligned).
+- Release: `v4.4.40` (manifest/tag aligned).
+- Adaptive extra safety margin: base minimum SOC reserve + a hard extra margin that is raised automatically to the SOC level of a low-voltage cell alarm (e.g. 20+3% extra safety margin at an alarm at 23% SOC). It is stored in the integration options (persistent across Home Assistant restarts), visible/editable on the settings page with clear explanations, recorded in the activity/HA log, and included in planning logs whenever it is non-zero.
 - Energy-cost graph: BMS SOC and adjusted SOC are both drawn (including the forecast projection) with a shaded band between the two lines; actual load now uses measured 5-minute statistics for elapsed hours.
 - Manual/manual-until-tomorrow schedules now persist across reboot: manual mode never writes or recomputes over the stored plan, stale rolling slot schedules are cleared when a manual window set is applied/loaded, and plan/schedule saves are flushed immediately on apply/mode change.
 - On startup the inverter registers are the source of truth for a manual schedule: the displayed today/tomorrow windows are rebuilt from the inverter, and startup price updates no longer recompute over a manual plan.

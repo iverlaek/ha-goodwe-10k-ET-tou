@@ -43,6 +43,12 @@ CONF_HIGH_PRICE_THRESHOLD: Final = "high_price_threshold"
 CONF_EXPORT_LIMIT: Final = "export_limit"
 CONF_TARGET_SOC: Final = "target_soc"
 CONF_MIN_SOC: Final = "min_soc"
+#: Extra hard reserve added on top of min_soc after a low-voltage cell alarm.
+#: Stored in the config entry options so it survives Home Assistant restarts.
+CONF_EXTRA_SAFETY_MARGIN: Final = "extra_safety_margin"
+CONF_EXTRA_SAFETY_MARGIN_AT: Final = "extra_safety_margin_at"
+CONF_EXTRA_SAFETY_MARGIN_SOC: Final = "extra_safety_margin_soc"
+CONF_EXTRA_SAFETY_MARGIN_VOLTAGE: Final = "extra_safety_margin_voltage_mv"
 CONF_PV_FACTOR: Final = "pv_factor"
 CONF_RTE: Final = "rte"
 CONF_BATTERY_COST_PER_KWH: Final = "battery_cost"
@@ -246,6 +252,7 @@ DEFAULT_HOLD_WINDOW_PERCENT: Final = 1
 DEFAULT_EXPORT_LIMIT: Final = 10000
 DEFAULT_TARGET_SOC: Final = 100
 DEFAULT_MIN_SOC: Final = 20
+DEFAULT_EXTRA_SAFETY_MARGIN: Final = 0
 DEFAULT_PV_FACTOR: Final = 0.5
 #: Round-trip efficiency of the battery (energy in vs energy out).
 DEFAULT_RTE: Final = 0.95

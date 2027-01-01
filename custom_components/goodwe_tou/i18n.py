@@ -172,6 +172,7 @@ CATALOG: dict[str, dict[str, str]] = {
             "BMS-SOC {bms:.0f}% maar planner rekent met lage SOC {soc:.0f}% "
             "(batterij bijna leeg)."
         ),
+        "plan.extra_safety_margin": "{base:.0f}+{extra:.0f}% extra safety margin",
         "plan.overview": "Geplande tijdvakken \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
         "plan.overview_item": "{verb} {start}\u2013{stop}",
@@ -322,6 +323,11 @@ CATALOG: dict[str, dict[str, str]] = {
             "Automatisering gestopt: laagste celspanning {voltage} mV is onder de "
             "drempel van {threshold} mV. Laad de batterij bij via de SEMS/SolarGo "
             "app en zet de automatisering daarna weer aan."
+        ),
+        "log.extra_safety_margin_raised": (
+            "Extra veiligheidsmarge hard verhoogd naar {label} na een "
+            "low-voltage celalarm bij {soc:.1f}% SOC (laagste cel {voltage} mV). "
+            "Deze waarde blijft bewaard na een herstart en is aan te passen op de instellingenpagina."
         ),
         "log.manual_charge": (
             "Handmatig laden: venster {n} laadt nu op {power}%. Start, stop en "
@@ -597,6 +603,7 @@ CATALOG: dict[str, dict[str, str]] = {
             "BMS SOC {bms:.0f}% but planner uses low SOC {soc:.0f}% "
             "(battery nearly empty)."
         ),
+        "plan.extra_safety_margin": "{base:.0f}+{extra:.0f}% extra safety margin",
         "plan.overview": "Window plan \u2014 {parts}.",
         "plan.overview_day": "{day}: {items}",
         "plan.overview_item": "{verb} {start}\u2013{stop}",
@@ -739,6 +746,11 @@ CATALOG: dict[str, dict[str, str]] = {
             "Automation stopped: the lowest cell voltage {voltage} mV is below "
             "the {threshold} mV threshold. Charge the battery via the SEMS/"
             "SolarGo app and then switch the automation back on."
+        ),
+        "log.extra_safety_margin_raised": (
+            "Extra safety margin hard-raised to {label} after a low-voltage cell "
+            "alarm at {soc:.1f}% SOC (lowest cell {voltage} mV). This value "
+            "persists across restarts and can be edited on the settings page."
         ),
         "log.manual_charge": (
             "Manual charge: window {n} charges now at {power}%. Start, stop and "
@@ -966,6 +978,7 @@ CATALOG: dict[str, dict[str, str]] = {
         'log.copied_from_today': 'Von heute kopiert',
         'log.copied_from_tomorrow': 'Von morgen kopiert',
         'log.guard': 'Automatisierung gestoppt: niedrigste Zellspannung {voltage} mV liegt unter dem Grenzwert von {threshold} mV. Batterie über die SEMS/SolarGo-App laden und die Automatisierung danach wieder einschalten.',
+        'log.extra_safety_margin_raised': 'Extra-Sicherheitsmarge dauerhaft auf {label} erhöht nach einem Niederspannungs-Zellalarm bei {soc:.1f}% SOC (niedrigste Zelle {voltage} mV). Der Wert bleibt nach einem Neustart erhalten und kann auf der Einstellungsseite angepasst werden.',
         'log.guard_spread': 'Zellspannungsdifferenz {spread} mV (Min. {voltage} mV) ist hoch; Automatisierung gestoppt',
         'log.guard_temp_max_high': 'Max. Zelltemperatur {temp:.1f}°C liegt über der Warnzone von 50°C; Batterie nicht verfügbar',
         'log.guard_temp_max_low': 'Max. Zelltemperatur {temp:.1f}°C liegt unter 0°C; Batterie nicht verfügbar',
@@ -1013,6 +1026,7 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.coming_period': 'im kommenden Zeitraum',
         'plan.critical_cell_charge': 'Notladen: niedrigste Zellspannung {voltage} mV liegt auf/unter dem Sicherheitsgrenzwert ({threshold} mV). Laden wird erzwungen und Entladen blockiert, bis sich die Zellspannung erholt.',
         'plan.cell_limited_soc': 'Zellschutz: niedrigste Zelle {voltage} mV, Spread {spread} mV; BMS-SOC {bms:.0f}%, aber Planer rechnet mit niedrigem SOC {soc:.0f}% (Batterie fast leer).',
+        'plan.extra_safety_margin': '{base:.0f}+{extra:.0f}% extra safety margin',
         'plan.discharge_reason': 'Teuerste {minutes:.0f} Min. von {when} (Durchschnitt €{avg:.3f}/kWh). Mit {power:.0f} kW werden hier {kwh:.1f} kWh entladen; das bringt etwa €{revenue:.2f}.',
         'plan.export_cap_note': 'Entladen ist auf {cap:.1f} kWh pro Tag begrenzt (max. {hours:.1f} Stunden Einspeisung bei Volllast pro Tag), damit die Batterie nicht zu früh leerläuft; über {min_soc:.0f}% sind {avail:.1f} kWh verfügbar.',
         'plan.export_skipped': 'Einspeisung übersprungen: Die teuerste Stunde erreicht €{best:.3f}/kWh; die Differenz von €{actual:.3f}/kWh (Verkaufspreis − Einkauf €{buy:.3f}/kWh) liegt unter €{spread:.2f}/kWh.',

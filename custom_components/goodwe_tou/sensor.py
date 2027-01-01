@@ -245,8 +245,19 @@ class TouPlanSensor(GoodweTouEntity, SensorEntity):
             "min_soc": float(
                 plan.get("min_soc")
                 if plan.get("min_soc") is not None
-                else (opts.get("min_soc", 20) or 20)
+                else self.coordinator._effective_min_soc()
             ),
+            "min_soc_base": float(self.coordinator._base_min_soc()),
+            "extra_safety_margin": float(
+                plan.get("extra_safety_margin")
+                if plan.get("extra_safety_margin") is not None
+                else self.coordinator._extra_safety_margin()
+            ),
+            "safety_margin_label": self.coordinator._safety_margin_label(),
+            "extra_safety_margin_at": str(
+                self.coordinator._option("extra_safety_margin_at", "") or ""
+            ),
+            "extra_safety_margin_soc": self.coordinator._option("extra_safety_margin_soc", None),
             "target_soc": 100.0,
             "soc_used": plan.get("soc_used"),
             "soc_raw": plan.get("soc_raw"),

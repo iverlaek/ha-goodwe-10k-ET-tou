@@ -271,7 +271,7 @@
           "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
           "export_limit": "Exportlimit (W, 0 = kein Limit)",
           "target_soc": "Ziel-SOC (%)",
-          "min_soc": "Minimale SOC-Reserve (%)",
+          "min_soc": "Basis-Mindestreserve SOC (%)",
           "pv_factor": "PV-Gutschriftfaktor (0-1)",
           "rte": "Round-Trip-Effizienz (0-1)",
           "charge_windows": "Max. Ladefenster",
@@ -289,11 +289,12 @@
           "profile_temp_entity": "Außentemperatur-Sensor",
           "profile_temp_fallback": "Wetter-Fallback (z. B. weather.home)",
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
-          "end_time_inclusive_fix": "Endzeit inklusiv (Kompatibilität)"
+          "end_time_inclusive_fix": "Endzeit inklusiv (Kompatibilität)",
+          "extra_safety_margin": "Zusätzliche Sicherheitsmarge (%)"
         },
         "data_description": {
           "target_soc": "Planungsziel für den Batterie-SOC in Prozent. Der Planer darf bis zu diesem Wert laden; unabhängig von der Mindestreserve des Wechselrichters. Vorgeschlagener Wert: 80 %.",
-          "min_soc": "Mindest-SOC-Reserve in Prozent, die der Planer freihalten muss. Unterhalb dieses Werts wird die Batterie geschützt und nicht weiter entladen; höher bedeutet mehr Sicherheitsreserve, aber weniger nutzbare Energie. Vorgeschlagener Wert: 0 %.",
+          "min_soc": "Basis-Mindestreserve SOC in Prozent, die der Planer immer freihält (Standard 20%; GoodWe DoD 80% bedeutet 80% nutzbar). Unterhalb dieser Grenze plant der Planer keine Entladung. Die harte Untergrenze ist diese Basisreserve plus die zusätzliche Sicherheitsmarge unten; der konfigurierte SOC-Sensor muss den rohen BMS-SOC liefern (z. B. sensor.battery_state_of_charge), keinen Sensor, von dem bereits eine Reserve abgezogen wurde.",
           "fixed_price_kwh": "Fester Vergleichstarif (€/kWh)",
           "high_price_threshold": "Hoher-Preis-Schwelle (€/kWh)",
           "battery_cost_per_kwh": "Batteriekosten (€/kWh)",
@@ -309,7 +310,8 @@
           "low_spread_buffer_enabled": "Puffer bei kleiner Spread aktiv",
           "low_spread_buffer_threshold": "Puffer-Schwelle kleine Spread (€/kWh)",
           "manual_window": "Welches nummerierte Time-of-Use-Fenster (1-8) die manuellen Lade-/Entladeknöpfe verwenden. Fenster 1 ist der erste Wechselrichterplatz; die Knöpfe ändern nur dieses Fenster.",
-          "end_time_inclusive_fix": "Fenster-Endzeiten als inklusiv für Kompatibilität mit historischem Verhalten behandeln. Einschalten, außer strikte Endzeitbehandlung ist nötig. Vorgeschlagener Wert: ein (true)."
+          "end_time_inclusive_fix": "Fenster-Endzeiten als inklusiv für Kompatibilität mit historischem Verhalten behandeln. Einschalten, außer strikte Endzeitbehandlung ist nötig. Vorgeschlagener Wert: ein (true).",
+          "extra_safety_margin": "Harte Zusatzreserve auf der Basisreserve. Sie wird automatisch auf das SOC-Niveau erhöht, bei dem ein Niederspannungs-Zellalarm auftrat (Beispiel: Alarm bei 23% SOC mit Basis 20% ergibt 20+3% extra safety margin, also wird die harte Untergrenze 23%). Der Wert wird dauerhaft gespeichert und bleibt nach einem Neustart von Home Assistant erhalten. Du kannst ihn hier später sehen, manuell ändern oder auf 0 setzen, um die Zusatzmarge zu löschen. Ist er nicht 0, steht im Planungsprotokoll jeweils z. B. '20+3% extra safety margin'."
         }
       },
       "battery": {

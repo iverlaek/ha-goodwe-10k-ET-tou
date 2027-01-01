@@ -723,3 +723,39 @@ get_gas_series:
       required: false
       selector:
         text:
+
+set_min_soc:
+  name: Set minimum SOC reserve and extra safety margin
+  description: >-
+    Configure the base minimum SOC reserve and the persistent extra safety
+    margin. The effective hard floor is base + extra. The extra margin is
+    raised automatically to the SOC level of a low-voltage cell alarm and
+    survives Home Assistant restarts. Setting it to 0 clears the extra margin.
+  fields:
+    min_soc:
+      name: Base minimum SOC reserve (%)
+      description: >-
+        Permanent base reserve in percent that the planner keeps free (minimum
+        20%, matching the GoodWe 80% DoD). The planner will not discharge below
+        base + extra safety margin.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+    extra_safety_margin:
+      name: Extra safety margin (%)
+      description: >-
+        Persistent hard reserve added on top of the base reserve. Automatically
+        raised to the SOC at a low-voltage cell alarm (for example 20+3% extra
+        safety margin after an alarm at 23% SOC). Leave empty to keep the
+        current value; set to 0 to clear it.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 80
+          step: 1
+          unit_of_measurement: "%"

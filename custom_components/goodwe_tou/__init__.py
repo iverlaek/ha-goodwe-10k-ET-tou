@@ -40,6 +40,7 @@ from .const import (
     CONF_EXPORT_HOURS,
     CONF_EXPORT_MIN_SPREAD,
     CONF_EXPORT_LIMIT,
+    CONF_EXTRA_SAFETY_MARGIN,
     CONF_HOST,
     CONF_MIN_CELL_VOLTAGE,
     CONF_MIN_SOC,
@@ -361,6 +362,7 @@ SERVICE_GET_PREREQUISITES_SCHEMA = vol.Schema({})
 
 SERVICE_SET_MIN_SOC_SCHEMA = vol.Schema({
     vol.Required("min_soc"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    vol.Optional("extra_safety_margin"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
 })
 
 SERVICE_LOAD_SUPPLIER_PROFILE_SCHEMA = vol.Schema({vol.Required("profile"): cv.string})
@@ -1251,6 +1253,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
             coord = coordinators[0]
             min_soc = int(call.data["min_soc"])
             new_options = {**coord.config_entry.options, CONF_MIN_SOC: min_soc}
+            if "extra_safety_margin" in call.data:
+                base = max(20, min_soc)
+                extra = max(0, min(int(call.data["extra_safety_margin"]), max(0, 100 - base)))
+                new_options[CONF_EXTRA_SAFETY_MARGIN] = extra
             hass.config_entries.async_update_entry(coord.config_entry, options=new_options)
             coord._publish(coord.data)
 

@@ -263,7 +263,7 @@
           "high_price_threshold": "High price threshold (€/kWh)",
           "export_limit": "Grid export limit (W)",
           "target_soc": "Target SOC (%)",
-          "min_soc": "Minimum state of charge (%)",
+          "min_soc": "Base minimum SOC reserve (%)",
           "pv_factor": "PV credit factor (0-1)",
           "rte": "Battery round-trip efficiency (0.1-1)",
           "charge_windows": "Number of charge windows (0-4)",
@@ -281,11 +281,12 @@
           "profile_temp_entity": "Outdoor temperature sensor (profile binning)",
           "profile_temp_fallback": "Fallback outdoor temperature sensor",
           "fixed_price_kwh": "Fixed price (€/kWh) for comparison",
-          "end_time_inclusive_fix": "Stop time inclusive (compatibility)"
+          "end_time_inclusive_fix": "Stop time inclusive (compatibility)",
+          "extra_safety_margin": "Extra safety margin (%)"
         },
         "data_description": {
           "target_soc": "Planning target for battery state of charge in percent. The planner may charge up to this level; it is separate from the inverter minimum reserve. Suggested value: 80%.",
-          "min_soc": "Minimum SOC reserve in percent that the planner must keep available. Below this level the battery is protected and is not planned to discharge further; higher means more safety margin but less usable energy. Suggested value: 0%.",
+          "min_soc": "Base minimum SOC reserve in percent the planner always keeps free (default 20%; GoodWe DoD 80% means 80% usable). Below this floor the planner will not schedule discharge. The hard floor is this base reserve plus the extra safety margin below; the configured SOC sensor must report raw BMS SOC (for example sensor.battery_state_of_charge), not a sensor that already subtracts a reserve.",
           "fixed_price_kwh": "Fixed comparison tariff in €/kWh (all-in). Used only for the dynamic-vs-fixed comparison chart/card, not for real TOU optimization.",
           "high_price_threshold": "Price threshold (€/kWh) used by planning logic to treat slots as expensive. Lower = more slots considered expensive.",
           "battery_cost_per_kwh": "Estimated battery degradation/cycle cost per kWh throughput. Used by the optimizer to avoid charging/discharging when the price spread is too small to be worth it.",
@@ -301,7 +302,8 @@
           "low_spread_buffer_enabled": "When price spread is small, keep a battery buffer instead of trying to arbitrage tiny differences.",
           "low_spread_buffer_threshold": "Spread threshold (€/kWh) below which the low-spread buffer logic activates.",
           "manual_window": "Which numbered Time-of-Use window (1-8) the manual charge/discharge buttons use. Window 1 is the first inverter slot; the buttons change only this window.",
-          "end_time_inclusive_fix": "Treat window stop times as inclusive for compatibility with historical behaviour. Enable unless you need strict stop-time handling. Suggested value: on (true)."
+          "end_time_inclusive_fix": "Treat window stop times as inclusive for compatibility with historical behaviour. Enable unless you need strict stop-time handling. Suggested value: on (true).",
+          "extra_safety_margin": "Hard extra reserve on top of the base reserve. It is raised automatically to the SOC level where a low-voltage cell alarm occurred (example: an alarm at 23% SOC with a 20% base gives 20+3% extra safety margin, so the hard minimum becomes 23%). The value is stored persistently and survives Home Assistant restarts. You can inspect it here later, edit it manually, or set it to 0 to clear the extra margin. Whenever it is not 0, the planning log shows for example '20+3% extra safety margin'."
         }
       },
       "battery": {

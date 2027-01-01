@@ -271,7 +271,7 @@
           "high_price_threshold": "Hoge-prijs drempel (€/kWh)",
           "export_limit": "Terugleverlimiet (W)",
           "target_soc": "Doel-SOC (%)",
-          "min_soc": "Minimale laadstatus (%)",
+          "min_soc": "Basisreserve minimum-SOC (%)",
           "pv_factor": "PV-kortingsfactor (0-1)",
           "rte": "Rendement batterij rondreis (0,1-1)",
           "charge_windows": "Aantal laadvensters (0-4)",
@@ -289,11 +289,12 @@
           "profile_temp_entity": "Buitentemperatuursensor (profiel per temperatuur)",
           "profile_temp_fallback": "Reserve buitentemperatuursensor",
           "fixed_price_kwh": "Vast tarief (€/kWh) voor vergelijking",
-          "end_time_inclusive_fix": "Eindtijd inclusief (compatibiliteit)"
+          "end_time_inclusive_fix": "Eindtijd inclusief (compatibiliteit)",
+          "extra_safety_margin": "Extra veiligheidsmarge (%)"
         },
         "data_description": {
           "target_soc": "Planningsdoel voor batterij-SOC in procent. De planner mag tot dit niveau laden; dit staat los van de minimumreserve van de omvormer. Bijvoorbeeld dit: 80%.",
-          "min_soc": "Minimale SOC-reserve in procent die de planner vrij moet houden. Onder dit niveau wordt de batterij beschermd en niet verder gepland ontladen; hoger geeft meer veiligheidsmarge maar minder bruikbare energie. Bijvoorbeeld dit: 0%.",
+          "min_soc": "Basisreserve minimum-SOC in procent die de planner altijd vrijhoudt (standaard 20%; GoodWe DoD 80% betekent 80% bruikbaar). Onder deze grens plant de planner geen ontlading. De harde ondergrens is deze basisreserve plus de extra veiligheidsmarge hieronder; de ingestelde SOC-sensor moet de ruwe BMS-SOC rapporteren (bijvoorbeeld sensor.battery_state_of_charge), niet een sensor waar al een reserve vanaf is getrokken.",
           "fixed_price_kwh": "Vast vergelijkingstarief in €/kWh (all-in). Alleen gebruikt voor de dynamisch-vs-vast vergelijkingsgrafiek/kaart, niet voor de echte TOU-optimalisatie.",
           "high_price_threshold": "Prijsdrempel (€/kWh) die de planning gebruikt om slots als duur te beschouwen. Lager = meer slots worden als duur behandeld.",
           "battery_cost_per_kwh": "Geschatte batterijslijtage/cycluskost per kWh doorvoer. De optimizer gebruikt dit om laden/ontladen te vermijden wanneer het prijsverschil te klein is.",
@@ -309,7 +310,8 @@
           "low_spread_buffer_enabled": "Bij kleine prijs-spread batterijbuffer aanhouden in plaats van op mini-verschillen te arbitreren.",
           "low_spread_buffer_threshold": "Spread-drempel (€/kWh) waaronder de lage-spread bufferlogica actief wordt.",
           "manual_window": "Welk genummerd Time-of-Use-venster (1-8) de knoppen handmatig laden/ontladen gebruiken. Venster 1 is de eerste omvormerplaats; de knoppen wijzigen alleen dit venster.",
-          "end_time_inclusive_fix": "Behandel venstereindtijden als inclusief voor compatibiliteit met historisch gedrag. Inschakelen tenzij je strikte eindtijdverwerking nodig hebt. Bijvoorbeeld dit: aan (true)."
+          "end_time_inclusive_fix": "Behandel venstereindtijden als inclusief voor compatibiliteit met historisch gedrag. Inschakelen tenzij je strikte eindtijdverwerking nodig hebt. Bijvoorbeeld dit: aan (true).",
+          "extra_safety_margin": "Harde extra reserve bovenop de basisreserve. Deze wordt automatisch verhoogd tot het SOC-niveau waarop een low-voltage celalarm optrad (voorbeeld: alarm bij 23% SOC met basis 20% geeft 20+3% extra safety margin, dus de harde ondergrens wordt 23%). De waarde wordt persistent opgeslagen en blijft bewaard na een herstart van Home Assistant. Je kunt hem hier later bekijken, handmatig aanpassen of op 0 zetten om de extra marge te wissen. Als hij niet 0 is, staat in de planningslog steeds bijvoorbeeld '20+3% extra safety margin'."
         }
       },
       "battery": {

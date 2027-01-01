@@ -86,6 +86,10 @@ from .const import (
     CONF_MAX_CHARGE_POWER,
     CONF_MIN_CELL_VOLTAGE,
     CONF_END_TIME_INCLUSIVE_FIX,
+    CONF_EXTRA_SAFETY_MARGIN,
+    CONF_EXTRA_SAFETY_MARGIN_AT,
+    CONF_EXTRA_SAFETY_MARGIN_SOC,
+    CONF_EXTRA_SAFETY_MARGIN_VOLTAGE,
     CONF_MIN_SOC,
     CONF_POWER_KW,
     CONF_PRICE_ENTITY,
@@ -199,6 +203,7 @@ from .const import (
     DEFAULT_MAX_CELL_SPREAD,
     DEFAULT_MIN_CELL_VOLTAGE,
     DEFAULT_END_TIME_INCLUSIVE_FIX,
+    DEFAULT_EXTRA_SAFETY_MARGIN,
     DEFAULT_MIN_SOC,
     DEFAULT_PRICE_ENTITY,
     DEFAULT_PRICE_SOURCE,
@@ -933,6 +938,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._bms_notification_active: bool = False
         self._bms_mobile_active: bool = False
         self._bms_mobile_last_at: dt.datetime | None = None
+        self._extra_safety_margin_pending: int = 0
         self._high_price_notice_sig: tuple[str, float, float, float] | None = None
         self._high_price_notification_active: bool = False
         #: Display-only demo plan for the cell-balancing protocol; never written.
@@ -2868,7 +2874,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {
             "checks": checks,
             "integration_version": ver,
-            "min_soc": int(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC)),
+            "min_soc": int(self._base_min_soc()),
+            "extra_safety_margin": int(self._extra_safety_margin()),
+            "effective_min_soc": int(round(self._effective_min_soc())),
+            "extra_safety_margin_at": str(self._option(CONF_EXTRA_SAFETY_MARGIN_AT, "") or ""),
+            "extra_safety_margin_soc": self._option(CONF_EXTRA_SAFETY_MARGIN_SOC, None),
+            "extra_safety_margin_voltage_mv": self._option(CONF_EXTRA_SAFETY_MARGIN_VOLTAGE, None),
             "missing_entities": sorted(
                 missing_by_entity.values(),
                 key=lambda item: (not item.get("required"), str(item.get("entity_id"))),
@@ -5559,11 +5570,91 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
         return self._t("bms.text", parts=", ".join(parts))
 
+    def _maybe_raise_extra_safety_margin(self, warning: Mapping[str, Any]) -> None:
+        """Make a low-voltage alarm at the current SOC the new hard floor.
+
+        Example: an alarm at 23% with a 20% base reserve raises the persisted
+        extra safety margin to 3%, so the planner keeps 20+3% = 23% as a hard
+        minimum reserve from then on (also across Home Assistant restarts).
+        """
+        if not warning.get("cell_low"):
+            return
+        hass = getattr(self, "hass", None)
+        if hass is None:
+            return
+        soc = self._float_state(DEFAULT_SOC_ENTITY, None)
+        if soc is None:
+            soc = self._float_state(self._configured_soc_entity(), None)
+        if soc is None:
+            return
+        base = self._base_min_soc()
+        if float(soc) <= base:
+            return
+        needed = int(math.ceil(float(soc) - base))
+        current = int(round(self._extra_safety_margin()))
+        pending = int(getattr(self, "_extra_safety_margin_pending", 0) or 0)
+        if max(current, pending) >= needed:
+            return
+        self._extra_safety_margin_pending = needed
+        try:
+            hass.async_create_task(
+                self._async_raise_extra_safety_margin(
+                    needed,
+                    soc=float(soc),
+                    voltage=warning.get("min_cell_voltage_mv"),
+                )
+            )
+        except Exception:
+            self._extra_safety_margin_pending = 0
+            _LOGGER.debug("Could not schedule extra safety margin update", exc_info=True)
+
+    async def _async_raise_extra_safety_margin(
+        self, extra: int, *, soc: float, voltage: Any = None
+    ) -> None:
+        """Persist a hard extra min-SOC reserve after a low-voltage alarm."""
+        try:
+            base = self._base_min_soc()
+            extra = max(0, min(int(round(extra)), max(0, int(100 - base))))
+            current = int(round(self._extra_safety_margin()))
+            if extra <= current:
+                return
+            now = dt.datetime.now(dt.UTC).astimezone()
+            label = self._safety_margin_label(base, float(extra))
+            message = self._t(
+                "log.extra_safety_margin_raised",
+                label=label,
+                soc=float(soc),
+                voltage=int(round(float(voltage))) if voltage is not None else 0,
+            )
+            _LOGGER.warning("%s", message)
+            self._record("safety_margin", result="ok", reason=message)
+            try:
+                await self._activity_store.async_save(list(self._activity))
+                if hasattr(self.hass, "async_add_executor_job"):
+                    await self.hass.async_add_executor_job(self._mirror_activity_files)
+            except Exception:
+                _LOGGER.debug("Could not flush safety-margin activity", exc_info=True)
+            options = dict(self.config_entry.options)
+            options[CONF_EXTRA_SAFETY_MARGIN] = int(extra)
+            options[CONF_EXTRA_SAFETY_MARGIN_AT] = now.isoformat(timespec="seconds")
+            options[CONF_EXTRA_SAFETY_MARGIN_SOC] = round(float(soc), 1)
+            if voltage is not None:
+                try:
+                    options[CONF_EXTRA_SAFETY_MARGIN_VOLTAGE] = int(round(float(voltage)))
+                except (TypeError, ValueError):
+                    pass
+            self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        except Exception:
+            _LOGGER.warning("Could not update the extra safety margin", exc_info=True)
+        finally:
+            self._extra_safety_margin_pending = 0
+
     def _attach_cell_warning(self, data: dict[str, Any]) -> None:
         now = dt.datetime.now(dt.UTC)
         self._record_cell_sample(data, now)
         warning = self._evaluate_cell_warning(data, now)
         data["bms_warning"] = warning
+        self._maybe_raise_extra_safety_margin(warning)
         signature = (str(warning["level"]), tuple(warning["codes"]))
         if signature == self._bms_warning_state:
             return
@@ -6057,6 +6148,49 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             await prices.async_refresh()
 
+    def _base_min_soc(self) -> float:
+        """Configured base minimum SOC reserve (at least 20% for a 80% DoD)."""
+        try:
+            value = float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC) or DEFAULT_MIN_SOC)
+        except (TypeError, ValueError):
+            value = float(DEFAULT_MIN_SOC)
+        return max(20.0, min(100.0, value))
+
+    def _extra_safety_margin(self) -> float:
+        """Persisted extra hard reserve raised after a low-voltage cell alarm."""
+        try:
+            value = float(self._option(CONF_EXTRA_SAFETY_MARGIN, DEFAULT_EXTRA_SAFETY_MARGIN) or 0)
+        except (TypeError, ValueError):
+            value = 0.0
+        return float(max(0.0, min(100.0, round(value))))
+
+    def _min_soc_with_extra(self, base_min_soc: float, extra: float | None = None) -> float:
+        margin = self._extra_safety_margin() if extra is None else float(extra)
+        return max(0.0, min(100.0, float(base_min_soc) + max(0.0, margin)))
+
+    def _effective_min_soc(self) -> float:
+        """Hard planning floor: configured base reserve + extra safety margin."""
+        return self._min_soc_with_extra(self._base_min_soc())
+
+    def _plan_min_soc(self, overrides: Mapping[str, Any] | None = None) -> float:
+        """Minimum SOC for a forecast call.
+
+        An explicit ``min_soc`` override is already a final floor (for example
+        the planner card passes the plan's effective floor), so the configured
+        extra margin is not added a second time.
+        """
+        if overrides and overrides.get(CONF_MIN_SOC) is not None:
+            return max(20.0, min(100.0, float(overrides[CONF_MIN_SOC])))
+        return self._effective_min_soc()
+
+    def _safety_margin_label(self, base: float | None = None, extra: float | None = None) -> str:
+        """Format the extra safety margin for logs, e.g. ``20+3% extra safety margin``."""
+        base_v = self._base_min_soc() if base is None else float(base)
+        extra_v = self._extra_safety_margin() if extra is None else float(extra)
+        if extra_v <= 0:
+            return ""
+        return self._t("plan.extra_safety_margin", base=base_v, extra=extra_v)
+
     def _soc_reserve_adjustment(self) -> float:
         """Extra reserve above GoodWe BMS reserve (danger zone)."""
         danger = float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC) or 20)
@@ -6112,7 +6246,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return None, None
 
     def _cell_protection_active(self) -> bool:
-        min_soc = max(20.0, float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
+        min_soc = self._effective_min_soc()
         cap, reason = self._cell_soc_cap(min_soc)
         return cap is not None or reason is not None
 
@@ -6643,8 +6777,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         high_price_force = high_price_event is not None
         # Full charge is the target for the planner calculation.
         target_soc = 100.0
+        override_min_soc = overrides.get(CONF_MIN_SOC) is not None
         base_min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
-        min_soc = max(base_min_soc, 30.0) if high_price_force else base_min_soc
+        applied_extra_margin = 0.0 if override_min_soc else self._extra_safety_margin()
+        min_soc = self._min_soc_with_extra(base_min_soc, applied_extra_margin)
+        if high_price_force:
+            min_soc = max(min_soc, 30.0)
         high_price_message = self._schedule_high_price_notice(
             high_price_event,
             min_soc=min_soc,
@@ -6978,10 +7116,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 day_plan.cell_soc_reason = cell_reason
                 day_plan.cell_balance_active = balance_applied
                 day_plan.min_soc_used = min_soc
+                day_plan.extra_safety_margin = applied_extra_margin
                 day_plan.high_price_force_charge = high_price_force
 
         if not plan.windows:
             plan.notes.insert(0, self._t("plan.self_consumption_mode"))
+        margin_label = self._safety_margin_label(base_min_soc, applied_extra_margin)
+        if margin_label:
+            plan.notes.insert(0, margin_label)
+            for day_plan in [plan.tomorrow, *plan.outlook.values()]:
+                if day_plan is not None and margin_label not in day_plan.notes:
+                    day_plan.notes.insert(0, margin_label)
         return plan
 
     def decisions(
@@ -7039,6 +7184,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cell_soc_reason": getattr(plan, "cell_soc_reason", None),
             "cell_balance_active": bool(getattr(plan, "cell_balance_active", False)),
             "high_price_force_charge": bool(getattr(plan, "high_price_force_charge", False)),
+            "extra_safety_margin": self._extra_safety_margin(),
+            "safety_margin_label": self._safety_margin_label(),
             "min_cell_voltage_mv": self.data.get("min_cell_voltage"),
             "cell_spread_mv": self.data.get("cell_spread"),
             "bms_discharge_protection": self._bms_discharge_protection(),
@@ -7091,8 +7238,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "min_soc": float(
                 getattr(plan, "min_soc_used", None)
                 if getattr(plan, "min_soc_used", None) is not None
-                else (self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC) or 0)
+                else self._effective_min_soc()
             ),
+            "extra_safety_margin": float(getattr(plan, "extra_safety_margin", self._extra_safety_margin()) or 0),
+            "safety_margin_label": self._safety_margin_label(),
             "target_soc": 100.0,
             "soc_used": getattr(plan, "soc_used", None),
             "soc_raw": getattr(plan, "soc_raw", None),
@@ -7508,7 +7657,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         charge_kw, discharge_kw = self._power_settings(overrides)
         standby_kw = self._standby_setting(overrides)
         target_soc = float(setting(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
-        min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
+        min_soc = self._plan_min_soc(overrides)
         max_soc = float(overrides.get("max_soc", DEFAULT_TARGET_SOC))
         rte = float(setting(CONF_RTE, DEFAULT_RTE))
 
@@ -7616,7 +7765,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             actual_points = []
 
         def soc_at(moment: dt.datetime) -> float:
-            value = self._watched_soc(max(20.0, float(self._option(CONF_MIN_SOC, DEFAULT_MIN_SOC))))[0]
+            value = self._watched_soc(self._effective_min_soc())[0]
             for point_time, point_soc in actual_points:
                 if point_time <= moment:
                     value = float(point_soc)
