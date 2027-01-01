@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.41";
+const CARD_VERSION = "4.4.42";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -4313,7 +4313,9 @@ class GoodweTouPlannerCard extends HTMLElement {
       `Battery: ${Number(summary.batteryStartSoc || 0).toFixed(0)}% → ${Number(summary.batteryEndSoc || 0).toFixed(0)}%, RTE ${(Number(summary.rte || 0.95) * 100).toFixed(0)}% (1 kWh stored needs ${(1 / Number(summary.rte || 0.95)).toFixed(3)} kWh grid), charge cost €${Number(summary.batteryCostPerKwh || 0).toFixed(3)}/kWh added on top of import price for grid charging.\n` +
       `This year (${pr.currentYear || new Date().getFullYear()}): import fee €${Number(cur.importFee||0).toFixed(4)}/kWh, sell fee €${Number(cur.sellFee||0).toFixed(4)}/kWh, export adj €${Number(cur.exportFee||0).toFixed(4)}/kWh, tax €${Number(cur.tax||0).toFixed(4)}/kWh, fixed €${(Number(cur.networkMonthly||0)+Number(cur.supplierMonthly||0)).toFixed(2)}/mo.\n` +
       (pr.nextAvailable ? `Next year (from ${pr.nextDisplayDate}): import fee €${Number(ny.importFee||0).toFixed(4)}/kWh, sell fee €${Number(ny.sellFee||0).toFixed(4)}/kWh, export adj €${Number(ny.exportFee||0).toFixed(4)}/kWh, tax €${Number(ny.tax||0).toFixed(4)}/kWh, fixed €${(Number(ny.networkMonthly||0)+Number(ny.supplierMonthly||0)).toFixed(2)}/mo.\n` : "") +
-      `Post-saldering export adj €${pr.postAdj.toFixed(4)}/kWh, saldering ${salder}.` +
+      ((pr.salderingActive || Math.abs(Number(pr.postAdjRaw || 0)) > 1e-9)
+        ? `Post-saldering export adj €${pr.postAdj.toFixed(4)}/kWh, saldering ${salder}.`
+        : "") +
 
       (pr.netExporter ? `\nNet exporter 2026 rule active: no energy tax+BTW refund on export surplus (tax ${Number(pr.taxThisYear||0).toFixed(4)} × ${(1+Number(pr.vatPercent||21)/100).toFixed(2)}).` : "");
       });

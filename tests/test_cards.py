@@ -511,3 +511,9 @@ def test_tooltip_next_year_only_when_a_next_tax_profile_exists() -> None:
         assert "next_year_available === true" in text
         assert "pr.nextAvailable ? `Next year (from ${pr.nextDisplayDate})" in text
         assert "This year (${pr.currentYear" in text
+
+
+def test_tooltip_hides_stale_post_saldering_line() -> None:
+    for name in ("goodwe-tou-planner-card.js", "goodwe-tou-planner-72h-card.js"):
+        text = (_WWW / name).read_text(encoding="utf-8")
+        assert "pr.salderingActive || Math.abs(Number(pr.postAdjRaw || 0)) > 1e-9" in text
