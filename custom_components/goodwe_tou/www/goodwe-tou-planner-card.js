@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.44";
+const CARD_VERSION = "4.4.45";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -208,6 +208,8 @@ const LANGS = {
     testTempAuto: "auto",
     testTempAutoOption: "Automatisch (normale voorspelling)",
     testTempApply: "Toepassen",
+    calcNeededTitle: "Er is iets veranderd sinds de laatste berekening — klik om opnieuw te berekenen.",
+    calcUpToDateTitle: "Geen wijzigingen sinds de laatste berekening.",
     pvSummary: "PV",
     pvSaved: "bespaart",
     pvForecast: "PV-voorspelling",
@@ -414,6 +416,8 @@ const LANGS = {
     testTempAuto: "auto",
     testTempAutoOption: "Automatic (normal prediction)",
     testTempApply: "Apply",
+    calcNeededTitle: "Something changed since the last calculation — click to recalculate.",
+    calcUpToDateTitle: "No changes since the last calculation.",
     pvSummary: "PV",
     pvSaved: "saves",
     pvForecast: "PV forecast",
@@ -620,6 +624,8 @@ const LANGS = {
     testTempAuto: "auto",
     testTempAutoOption: "Automatisch (normale Prognose)",
     testTempApply: "Anwenden",
+    calcNeededTitle: "Seit der letzten Berechnung hat sich etwas geändert — zum Neuberechnen klicken.",
+    calcUpToDateTitle: "Keine Änderungen seit der letzten Berechnung.",
     pvSummary: "PV",
     pvSaved: "spart",
     pvForecast: "PV-Prognose",
@@ -867,7 +873,8 @@ const STYLES = `
   .daycost { font-size: .86rem; color: var(--secondary-text-color); margin: -4px 0 8px; min-height: 1em; font-variant-numeric: tabular-nums; }
   .addrow { margin: 4px 0 8px; position: relative; }
   .addbtn { font: inherit; font-size: .78rem; padding: 4px 10px; border-radius: 8px; border: 1px solid #2e7d32; background: #2e7d32; color: #fff; cursor: pointer; }
-  .addbtn.calcbtn { margin-left: 8px; background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .addbtn.calcbtn { margin-left: 8px; background: var(--secondary-background-color); border-color: var(--divider-color); color: var(--primary-text-color); }
+  .addbtn.calcbtn.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .addbtn.applybtn { margin-left: 8px; background: var(--secondary-background-color); border-color: var(--divider-color); color: var(--primary-text-color); }
   .addbtn.applybtn.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .addmenu { display: none; position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 4px; background: var(--card-background-color, #1e1e1e); border: 1px solid var(--divider-color); border-radius: 8px; padding: 6px; min-width: 220px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
@@ -1014,6 +1021,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._pendingHeavy = false;
     this._hassSchedule = 0;
     this._dirty = false;
+    this._calcDirty = false;
+    this._calcBaselineSig = null;
     this._inverterRows = false;
     this._drag = null;
     this._plan = "today";
@@ -1351,6 +1360,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._day = this._todayIdx;
     this._dayOffset = 0;
     this._syncEconomics();
+    this._refreshCalcDirty();
     this._renderModes();
     this._renderPower();
     this._renderGrid();
@@ -3956,8 +3966,62 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (tomChip) tomChip.title = this._t('tomorrowCostTitle') || "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.";
   }
 
+  _calcInputSignature() {
+    const priceSig = (this._priceSlots || [])
+      .map((slot) => {
+        const t = slot.t instanceof Date ? slot.t.getTime() : String(slot.t || "");
+        return `${t}:${Number(slot.price) || 0}:${Number(slot.exportPrice) || 0}:${slot.predicted ? 1 : 0}`;
+      })
+      .join("|");
+    const profileId = typeof this._profileEntityId === "function" ? this._profileEntityId() : "";
+    const profile = profileId ? this._state(profileId) : null;
+    const profileSig = profile
+      ? `${profile.state}|${profile.last_updated || profile.last_changed || ""}`
+      : "";
+    const temp = (v) => (Number.isFinite(v) ? String(Math.round(v)) : "auto");
+    return [
+      Number(this._spreadCt).toFixed(3),
+      Number(this._batteryCostCt).toFixed(3),
+      Number(this._rtePct).toFixed(3),
+      temp(this._testTodayTemp),
+      temp(this._testTomorrowTemp),
+      priceSig,
+      profileSig,
+    ].join("~");
+  }
+
+  _refreshCalcDirty() {
+    const sig = this._calcInputSignature();
+    if (this._calcBaselineSig === null) {
+      this._calcBaselineSig = sig;
+      this._calcDirty = false;
+      return;
+    }
+    if (sig !== this._calcBaselineSig) {
+      this._calcDirty = true;
+    }
+  }
+
+  _markCalculated() {
+    this._calcBaselineSig = this._calcInputSignature();
+    this._calcDirty = false;
+  }
+
+  _renderCalcButtons() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const need = !!this._calcDirty;
+    root.querySelectorAll(".calcbtn").forEach((btn) => {
+      btn.classList.toggle("primary", need);
+      btn.title = need
+        ? (this._t("calcNeededTitle") || "Something changed since the last calculation — click to recalculate.")
+        : (this._t("calcUpToDateTitle") || "No changes since the last calculation.");
+    });
+  }
+
   _renderApplyButtons() {
     const root = this.shadowRoot;
+    this._renderCalcButtons();
     const blocked = this._writeBlocked();
     const indicator = root && root.querySelector("#rw_indicator");
     if (indicator) {
@@ -4071,6 +4135,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._profilePayload = null;
     this._forecastSocAt = 0;
     this._renderTestButtons();
+    this._calcDirty = true;
+    this._renderCalcButtons();
     this._calc();
   }
 
@@ -6028,6 +6094,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       // Give the state updates from the inverter read a moment to arrive.
       await new Promise((resolve) => setTimeout(resolve, 250));
       this._applyInverterRows();
+      this._markCalculated();
+      this._renderApplyButtons();
       this._setApplyStatus(this._t("readOk"));
       setTimeout(() => this._setApplyStatus(""), 3000);
     } catch (err) {
@@ -6086,6 +6154,10 @@ class GoodweTouPlannerCard extends HTMLElement {
         if (today) this._todaySig = "";
         if (tomorrow) this._tomorrowSig = "";
       }
+      if (today || tomorrow) {
+        this._calcDirty = true;
+        this._renderApplyButtons();
+      }
       this._setApplyStatus("OK");
       setTimeout(() => this._setApplyStatus(""), 3000);
     } catch (err) {
@@ -6105,6 +6177,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._forecastSocAt = 0;
       void this._loadExpectedSoc();
     }
+    this._calcDirty = true;
+    this._renderCalcButtons();
     this._renderCompare();
   }
 
@@ -6257,6 +6331,8 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._renderCostChips();
         this._renderCompare();
         this._renderTestButtons();
+        this._markCalculated();
+        this._renderApplyButtons();
         this._planningHintAt = 0;
         void this._loadExpectedSoc();
         void this._loadPlanningHints(true);
@@ -6401,6 +6477,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._currentWindows = windows;
         this._dirty = false;
         this._applying = false;
+        this._markCalculated();
         this._renderApplyButtons();
         this._applyChecks("✓ ✓ ✓");
         this._setApplyStatus("OK", false);

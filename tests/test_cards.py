@@ -535,3 +535,12 @@ def test_write_to_inverter_sits_next_to_calculate_cheapest_hours() -> None:
     actions = text[text.index('<div class="actions">'):text.index('<div class="actions test-actions">')]
     assert 'id="apply"' not in actions
     assert '.addbtn.applybtn.primary' in text
+
+
+def test_calculate_button_is_only_blue_when_inputs_changed() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert ".addbtn.calcbtn { margin-left: 8px; background: var(--secondary-background-color);" in text
+    assert ".addbtn.calcbtn.primary { background: var(--primary-color);" in text
+    assert "_refreshCalcDirty()" in text
+    assert "_markCalculated()" in text
+    assert "btn.classList.toggle(\"primary\", need)" in text

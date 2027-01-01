@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.44)
+## Current status (v4.4.45)
 
-- Release: `v4.4.44` (manifest/tag aligned).
+- Release: `v4.4.45` (manifest/tag aligned).
+- The "Calculate cheapest hours" button is neutral by default and only highlighted blue when calculation inputs changed since the last calculation or the user edited windows/test temperatures.
 - Moved "Write to inverter" into today's action row next to "Calculate cheapest hours"; removed it from the bottom actions row.
 - Planner test-temperature buttons are placed side by side in their own row: Today on the left, Tomorrow on the right.
 - Planner tooltip hides the "Post-saldering export adj …" line once saldering has ended and no explicit post-saldering adjustment is configured; it only shows when saldering is still active or a non-zero post-saldering adjustment applies.
