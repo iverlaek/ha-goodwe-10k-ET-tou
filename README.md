@@ -25,10 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.46)
+## Current status (v4.4.47)
 
-- Release: `v4.4.46` (manifest/tag aligned).
-- Added a "Window count" checkbox to the right of the planner legend; when enabled it shows the number of visible window rows (today + tomorrow) as a badge, persisted in the browser.
+- Release: `v4.4.47` (manifest/tag aligned).
+- Added a "Visible panels" selector to the right of the planner legend (1–7, persisted in the browser): selecting 2 shows today and tomorrow and hides the other forecast-day panels; selecting 3 also shows the day after tomorrow, and so on.
 - The "Calculate cheapest hours" button is neutral by default and only highlighted blue when calculation inputs changed since the last calculation or the user edited windows/test temperatures.
 - Moved "Write to inverter" into today's action row next to "Calculate cheapest hours"; removed it from the bottom actions row.
 - Planner test-temperature buttons are placed side by side in their own row: Today on the left, Tomorrow on the right.

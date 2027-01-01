@@ -546,10 +546,11 @@ def test_calculate_button_is_only_blue_when_inputs_changed() -> None:
     assert "btn.classList.toggle(\"primary\", need)" in text
 
 
-def test_legend_has_optional_window_count_checkbox_right_side() -> None:
+def test_legend_has_visible_panel_count_selector_right_side() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
-    assert "WINDOW_COUNT_STORAGE_KEY" in text
-    assert 'id="show_window_count"' in text
-    assert 'id="window_count"' in text
-    assert ".graph-legend .window-count-wrap { margin-left: auto;" in text
-    assert "_renderWindowCount()" in text
+    assert "VISIBLE_PANELS_STORAGE_KEY" in text
+    assert 'id="visible_panel_count"' in text
+    assert ".graph-legend .visible-panels-wrap { margin-left: auto;" in text
+    assert "_panelVisibleByCount(" in text
+    assert "_applyPanelVisibility()" in text
+    assert "selecting 2 shows today and tomorrow" not in text  # tooltip wording is localized

@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.46";
+const CARD_VERSION = "4.4.47";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -66,7 +66,7 @@ const PAUSE_MAX_PCT = 2;
 // solar/battery power, i.e. self consumption (general mode on the inverter).
 const MODES = ["charge", "discharge", "pause", "general"];
 const LEGEND_STORAGE_KEY = "goodwe_tou_planner_legend_v1";
-const WINDOW_COUNT_STORAGE_KEY = "goodwe_tou_planner_window_count_v1";
+const VISIBLE_PANELS_STORAGE_KEY = "goodwe_tou_planner_visible_panels_v1";
 const LEGEND_DEFAULT = { price: true, house: true, pv: true, gas: true, soc: true };
 
 // Everything the card says, per language. The Dutch table mirrors the original
@@ -211,8 +211,8 @@ const LANGS = {
     testTempApply: "Toepassen",
     calcNeededTitle: "Er is iets veranderd sinds de laatste berekening — klik om opnieuw te berekenen.",
     calcUpToDateTitle: "Geen wijzigingen sinds de laatste berekening.",
-    legendWindowCount: "Aantal vensters",
-    legendWindowCountTitle: "Toon het aantal zichtbare vensters naast de legenda.",
+    legendVisiblePanels: "Zichtbare vensters",
+    legendVisiblePanelsTitle: "Kies hoeveel dagpanelen zichtbaar zijn: 2 toont vandaag en morgen, de overige panelen blijven verborgen.",
     pvSummary: "PV",
     pvSaved: "bespaart",
     pvForecast: "PV-voorspelling",
@@ -421,8 +421,8 @@ const LANGS = {
     testTempApply: "Apply",
     calcNeededTitle: "Something changed since the last calculation — click to recalculate.",
     calcUpToDateTitle: "No changes since the last calculation.",
-    legendWindowCount: "Window count",
-    legendWindowCountTitle: "Show the number of visible windows next to the legend.",
+    legendVisiblePanels: "Visible panels",
+    legendVisiblePanelsTitle: "Choose how many day panels are visible: 2 shows today and tomorrow, the other panels stay hidden.",
     pvSummary: "PV",
     pvSaved: "saves",
     pvForecast: "PV forecast",
@@ -631,8 +631,8 @@ const LANGS = {
     testTempApply: "Anwenden",
     calcNeededTitle: "Seit der letzten Berechnung hat sich etwas geändert — zum Neuberechnen klicken.",
     calcUpToDateTitle: "Keine Änderungen seit der letzten Berechnung.",
-    legendWindowCount: "Fensteranzahl",
-    legendWindowCountTitle: "Anzahl der sichtbaren Fenster neben der Legende anzeigen.",
+    legendVisiblePanels: "Sichtbare Fenster",
+    legendVisiblePanelsTitle: "Wähle, wie viele Tagesfenster sichtbar sind: 2 zeigt heute und morgen, die übrigen Fenster bleiben verborgen.",
     pvSummary: "PV",
     pvSaved: "spart",
     pvForecast: "PV-Prognose",
@@ -860,8 +860,8 @@ const STYLES = `
   .graph-legend .lg-swatch.pv { width: 12px; height: 10px; border-radius: 2px; background: var(--energy-solar-color, #ff9800); opacity: .65; }
   .graph-legend .lg-swatch.gas { width: 16px; height: 0; border-top: 3px solid var(--energy-gas-color, #8E021B); }
   .graph-legend .lg-swatch.soc { width: 16px; height: 0; border-top: 2px solid #4fc3f7; }
-  .graph-legend .window-count-wrap { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
-  .graph-legend .window-count-badge { display: none; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 700; font-size: .74rem; font-variant-numeric: tabular-nums; }
+  .graph-legend .visible-panels-wrap { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .graph-legend .visible-panels-wrap select { font: inherit; font-size: .74rem; padding: 2px 5px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color, var(--secondary-background-color)); color: var(--primary-text-color); }
   .ruler,
   .band,
   .wtrack { margin-left: 38px; margin-right: 38px; }
@@ -1071,9 +1071,10 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._seriesVisibility = { ...LEGEND_DEFAULT };
     this._loadLegendState();
     try {
-      this._showWindowCount = localStorage.getItem(WINDOW_COUNT_STORAGE_KEY) === "1";
+      const storedPanels = parseInt(localStorage.getItem(VISIBLE_PANELS_STORAGE_KEY), 10);
+      this._visiblePanelCount = Number.isFinite(storedPanels) ? Math.max(1, Math.min(7, storedPanels)) : 7;
     } catch (_) {
-      this._showWindowCount = false;
+      this._visiblePanelCount = 7;
     }
     this._legendEventHandler = (event) => this._applyLegendState(event && event.detail);
     window.addEventListener("goodwe-tou-planner-legend", this._legendEventHandler);
@@ -1477,12 +1478,15 @@ class GoodweTouPlannerCard extends HTMLElement {
       ["gas", this._tf("gasLabel", "Gas")],
       ["soc", this._tf("legendSoc", "SOC")],
     ];
+    const panelOptions = Array.from({ length: 7 }, (_, i) => i + 1)
+      .map((n) => `<option value="${n}" ${n === Number(this._visiblePanelCount) ? "selected" : ""}>${n}</option>`)
+      .join("");
     return `<div class="graph-legend" id="graph_legend">${items
       .map(
         ([key, label]) =>
           `<label><input type="checkbox" data-series="${key}" ${this._seriesVisible(key) ? "checked" : ""}> <span class="lg-swatch ${key}"></span>${escapeHtml(label)}</label>`
       )
-      .join("")}<span class="window-count-wrap"><label title="${escapeHtml(this._t("legendWindowCountTitle") || "Show the number of visible windows next to the legend.")}"><input type="checkbox" id="show_window_count" ${this._showWindowCount ? "checked" : ""}> ${escapeHtml(this._t("legendWindowCount") || "Window count")}</label><span class="window-count-badge" id="window_count"></span></span></div>`;
+      .join("")}<span class="visible-panels-wrap"><label title="${escapeHtml(this._t("legendVisiblePanelsTitle") || "Choose how many day panels are visible: 2 shows today and tomorrow, the other panels stay hidden.")}">${escapeHtml(this._t("legendVisiblePanels") || "Visible panels")} <select id="visible_panel_count">${panelOptions}</select></label></span></div>`;
   }
 
   _applyLegendState(detail) {
@@ -2204,12 +2208,13 @@ class GoodweTouPlannerCard extends HTMLElement {
         this._setSeriesVisible(cb.dataset.series, cb.checked)
       );
     });
-    root.querySelector("#show_window_count")?.addEventListener("change", (event) => {
-      this._showWindowCount = !!event.target.checked;
+    root.querySelector("#visible_panel_count")?.addEventListener("change", (event) => {
+      const value = parseInt(event.target.value, 10);
+      this._visiblePanelCount = Number.isFinite(value) ? Math.max(1, Math.min(7, value)) : 7;
       try {
-        localStorage.setItem(WINDOW_COUNT_STORAGE_KEY, this._showWindowCount ? "1" : "0");
+        localStorage.setItem(VISIBLE_PANELS_STORAGE_KEY, String(this._visiblePanelCount));
       } catch (_) {}
-      this._renderWindowCount();
+      this._renderBoth();
     });
     const socBar = root.querySelector("#soc-bar-today");
     if (socBar) {
@@ -4038,30 +4043,11 @@ class GoodweTouPlannerCard extends HTMLElement {
         ? (this._t("calcNeededTitle") || "Something changed since the last calculation — click to recalculate.")
         : (this._t("calcUpToDateTitle") || "No changes since the last calculation.");
     });
-    this._renderWindowCount();
-  }
-
-  _renderWindowCount() {
-    const root = this.shadowRoot;
-    const el = root && root.querySelector("#window_count");
-    if (!el) return;
-    let todayCount = 0;
-    let tomorrowCount = 0;
-    try {
-      todayCount = (this._plans?.today?.segs || []).filter((seg) => seg && seg.enabled).length;
-      tomorrowCount = (this._plans?.tomorrow?.segs || []).filter((seg) => seg && seg.enabled).length;
-    } catch (_) {}
-    const total = todayCount + tomorrowCount;
-    const show = !!this._showWindowCount;
-    el.style.display = show ? "inline-flex" : "none";
-    el.textContent = show ? String(total) : "";
-    el.title = this._t("legendWindowCountTitle") || "Show the number of visible windows next to the legend.";
   }
 
   _renderApplyButtons() {
     const root = this.shadowRoot;
     this._renderCalcButtons();
-    this._renderWindowCount();
     const blocked = this._writeBlocked();
     const indicator = root && root.querySelector("#rw_indicator");
     if (indicator) {
@@ -6397,9 +6383,37 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (typeof this._renderForecastDays === "function") this._renderForecastDays();
   }
 
+  _panelVisibleByCount(key) {
+    const keys = this._planKeys();
+    const idx = keys.indexOf(key);
+    const limit = Math.max(1, Math.min(keys.length, Number(this._visiblePanelCount) || keys.length));
+    return idx >= 0 && idx < limit;
+  }
+
+  _applyPanelVisibility() {
+    if (!this._built) return;
+    const baseDay = startOfDay(this._now || new Date());
+    for (let index = 0; index < this._planKeys().length; index += 1) {
+      const key = this._planKeys()[index];
+      const plan = this._plans[key];
+      if (!plan || !plan.panelEl) continue;
+      let show = this._panelVisibleByCount(key);
+      if (show && index > 1) {
+        const offset = this._offsetForKey(key);
+        const dayStart = addDays(baseDay, offset);
+        const next = addDays(dayStart, 1);
+        show = (this._priceSlots || []).some(
+          (slot) => slot.t >= dayStart && slot.t < next
+        );
+      }
+      plan.panelEl.style.display = show ? "" : "none";
+    }
+  }
+
   _renderForecastDays() {
     if (!this._built) return;
     const baseDay = startOfDay(this._now || new Date());
+    this._applyPanelVisibility();
     const previous = {
       plan: this._plan,
       day: this._day,
@@ -6415,7 +6429,6 @@ class GoodweTouPlannerCard extends HTMLElement {
       const hasPrices = (this._priceSlots || []).some(
         (slot) => slot.t >= dayStart && slot.t < next
       );
-      plan.panelEl.style.display = hasPrices ? "" : "none";
       if (!hasPrices) continue;
       this._plan = key;
       this._day = (this._todayIdx + offset) % 7;
