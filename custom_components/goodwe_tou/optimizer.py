@@ -1698,6 +1698,44 @@ def build_plan(
         if in_standby and standby_start is not None:
             standby_runs.append((standby_start, len(future) - 1))
 
+    # -- explicit pause between separate charge runs on the same day --------
+    # Outside programmed windows the inverter falls back to general mode and
+    # self-consumes the battery. A 1% charge window holds the battery between
+    # two charge windows, so energy charged in the first window is still there
+    # for the next cheap window instead of draining away during the gap.
+    pause_runs: list[tuple[int, int]] = []
+    charge_action_idx = sorted(
+        set(charge_idx) | set(extra_charge_idx) | set(protective_charge_idx)
+    )
+    charge_action_runs = _group_runs(charge_action_idx) if charge_action_idx else []
+    if len(charge_action_runs) >= 2:
+        occupied: set[int] = set()
+        if hold_run is not None:
+            occupied.update(range(hold_run[0], hold_run[1] + 1))
+        for run_start, run_stop in standby_runs:
+            occupied.update(range(run_start, run_stop + 1))
+        for run_start, run_stop in discharge_runs:
+            occupied.update(range(run_start, run_stop + 1))
+        occupied.update(idx for idx, pct in bulb_discharge_pct.items() if pct > 0)
+        for (_, run_a_stop), (run_b_start, _) in zip(
+            charge_action_runs, charge_action_runs[1:]
+        ):
+            if future[run_a_stop].time.date() != future[run_b_start].time.date():
+                continue
+            gap_start = run_a_stop + 1
+            gap_end = run_b_start - 1
+            if gap_start > gap_end:
+                continue
+            cursor = gap_start
+            while cursor <= gap_end:
+                if cursor in occupied:
+                    cursor += 1
+                    continue
+                pause_start = cursor
+                while cursor <= gap_end and cursor not in occupied:
+                    cursor += 1
+                pause_runs.append((pause_start, cursor - 1))
+
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
     if standby_runs:
@@ -2027,6 +2065,15 @@ def build_plan(
                 DEFAULT_HOLD_WINDOW_PERCENT,
             )
         )
+    for run in pause_runs:
+        planned.append(
+            (
+                "pause",
+                run,
+                charge_power_kw * DEFAULT_HOLD_WINDOW_PERCENT / 100.0,
+                DEFAULT_HOLD_WINDOW_PERCENT,
+            )
+        )
     planned.sort(key=lambda item: item[1][0])
 
     windows: list[TouWindow] = []
@@ -2037,7 +2084,13 @@ def build_plan(
         # and the per-day overview call it "hold".
         physical_mode = (
             "charge"
-            if mode in ("hold", "extra_charge", "protective_charge", "standby")
+            if mode in (
+                "hold",
+                "extra_charge",
+                "protective_charge",
+                "standby",
+                "pause",
+            )
             else mode
         )
         first_number = len(windows) + 1
@@ -2049,6 +2102,8 @@ def build_plan(
             continue
         if mode == "standby":
             text = translate(lang, "plan.standby_reason", soc=min_soc)
+        elif mode == "pause":
+            text = translate(lang, "plan.pause_reason")
         elif mode == "hold":
             peak = max(
                 (slot.price for slot in future[run[1] + 1 :]), default=0.0
@@ -2146,6 +2201,9 @@ def build_plan(
     standby_set = set()
     for run_start, run_stop in standby_runs:
         standby_set.update(range(run_start, run_stop + 1))
+    pause_set = set()
+    for run_start, run_stop in pause_runs:
+        pause_set.update(range(run_start, run_stop + 1))
     hold_set = set()
     if hold_run is not None:
         hold_set = set(range(hold_run[0], hold_run[1] + 1))
@@ -2153,7 +2211,7 @@ def build_plan(
     for idx, slot in enumerate(future):
         if idx in hold_set:
             mode, pct = "charge", int(DEFAULT_HOLD_WINDOW_PERCENT)
-        elif idx in standby_set:
+        elif idx in standby_set or idx in pause_set:
             mode, pct = "pause", int(DEFAULT_HOLD_WINDOW_PERCENT)
         elif idx in protective_set:
             mode, pct = "protective_charge", int(power_percent)

@@ -11,7 +11,7 @@
  *   language: nl                                         # optional override
  */
 
-const CARD_VERSION = "4.4.48";
+const CARD_VERSION = "4.4.49";
 
 const LANGS = {
   nl: {
