@@ -494,3 +494,12 @@ def test_planner_card_marks_and_caps_forced_balancing_charge() -> None:
     assert "_moveBlockBounds" in text
     assert "_forcedEditBlocked" in text
     assert "BMS · fixed" in text
+
+
+def test_energy_cost_card_shows_soc_band_between_bms_and_adjusted() -> None:
+    text = (_WWW / "goodwe-tou-energy-cost-card.js").read_text(encoding="utf-8")
+    assert "brown band between real and adjusted" in text
+    assert "socDelta" in text
+    assert "projAdjPts" in text
+    assert "projAdjD" in text
+    assert "fill=\"rgba(121,85,72,0.28)\"" in text

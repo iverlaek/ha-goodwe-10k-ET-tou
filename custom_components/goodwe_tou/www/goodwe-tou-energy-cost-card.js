@@ -3,12 +3,13 @@
  * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
  * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.4.38";
+const CARD_VERSION = "4.4.39";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];
 const BATT_OUT = ['sensor.total_battery_discharge'];
 const BATT_IN = ['sensor.total_battery_charge'];
+const LOAD = ['sensor.total_load'];
 const PRICE = 'sensor.goodwe_time_of_use_stroomprijzen';
 const COLORS = {
   grid: 'var(--energy-grid-consumption-color, #488fc2)',
@@ -83,16 +84,17 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         endHour = new Date(startHour); endHour.setDate(endHour.getDate()+2); endHour.setHours(0,0,0,0); // tomorrow end (48h)
       }
       const start = new Date(startHour); const end = new Date(endHour);
-      const [imp,exp,pv,bat,batIn] = await Promise.all([
+      const [imp,exp,pv,bat,batIn,loadRes] = await Promise.all([
         this._stats(GRID_IMPORT,start,end,'hour'),
         this._stats(GRID_EXPORT,start,end,'hour'),
         this._stats(PV,start,end,'hour'),
         this._stats(BATT_OUT,start,end,'hour'),
         this._stats(BATT_IN,start,end,'hour'),
+        this._stats(LOAD,start,end,'5minute'),
       ]);
       // sumChange keyed by hour only loses day info; rebuild with day|hour key
       const sumByKey=(res)=>{ const m=new Map(); for(const [id, arr] of Object.entries(res||{})){ const f=unitFactor(this._hass,id); for(const row of (arr||[])){ const t=new Date(row.start); if(Number.isNaN(t.getTime())) continue; const k=dk(t)+'|'+t.getHours(); const v=finite(row.change); if(v==null) continue; m.set(k,(m.get(k)||0)+Math.max(0,v)*f); } } return m; };
-      const imK=sumByKey(imp), exK=sumByKey(exp), pvK=sumByKey(pv), batK=sumByKey(bat), batInK=sumByKey(batIn);
+      const imK=sumByKey(imp), exK=sumByKey(exp), pvK=sumByKey(pv), batK=sumByKey(bat), batInK=sumByKey(batIn), loadK=sumByKey(loadRes);
       const has = (k)=> (imK.has(k)||exK.has(k)||pvK.has(k)||batK.has(k)||batInK.has(k));
 
       // Gas: optional, converted m3 → kWh with the caloric value and added to
@@ -168,7 +170,8 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         const p=priceFor(pm,t,h,fallback);
         const isFuture = t > now;
         const actual = has(k);
-        const loadKwh=load? (load[h*4]+load[h*4+1]+load[h*4+2]+load[h*4+3]) : 0;
+        const profileLoadKwh=load? (load[h*4]+load[h*4+1]+load[h*4+2]+load[h*4+3]) : 0;
+        const loadKwh=(!isFuture && loadK.has(k)) ? loadK.get(k) : profileLoadKwh;
         const dayDate = new Date(t.getFullYear(),t.getMonth(),t.getDate());
         const todayDate = new Date(now.getFullYear(),now.getMonth(),now.getDate());
         const diffDays = Math.round((dayDate-todayDate)/86400000);
@@ -499,9 +502,23 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         out+=`<path d="${d}" fill="rgba(121,85,72,0.28)" stroke="none"/>`;
       }
     }
+    const lastSocVal = (pts) => { const arr=(pts||[]).filter(p=>p.t<=(this._now||new Date()) && Number.isFinite(p.soc)).sort((a,b)=>a.t-b.t); return arr.length ? arr[arr.length-1].soc : null; };
+    const bmsNowVal = lastSocVal(realPts);
+    const adjNowVal = lastSocVal(adjPts);
+    const socDelta = (bmsNowVal != null && adjNowVal != null) ? (adjNowVal - bmsNowVal) : null;
+    const predPts = (this._socPred||[]).filter(p=>p.t>=start && p.t<=endWindow && Number.isFinite(p.soc)).sort((a,b)=>a.t-b.t);
+    const projAdjPts = (socDelta != null) ? predPts.map(p=>({t:p.t, soc:Math.max(0,Math.min(100,p.soc+socDelta))})) : [];
+    if (socDelta != null && predPts.length>1 && Math.abs(socDelta)>0.05) {
+      let d=`M ${xForT(predPts[0].t).toFixed(1)} ${ySoc(predPts[0].soc).toFixed(1)} `;
+      for(let i=1;i<predPts.length;i++) d+=`L ${xForT(predPts[i].t).toFixed(1)} ${ySoc(predPts[i].soc).toFixed(1)} `;
+      for(let i=projAdjPts.length-1;i>=0;i--) d+=`L ${xForT(projAdjPts[i].t).toFixed(1)} ${ySoc(projAdjPts[i].soc).toFixed(1)} `;
+      d+='Z';
+      out+=`<path d="${d}" fill="rgba(121,85,72,0.28)" stroke="none"/>`;
+    }
     const realD=socPath(realPts,false); if(realD) out+=`<path d="${realD}" fill="none" stroke="#4caf50" stroke-width="1.8"/>`;
     const adjD=socPath(adjPts,false); if(adjD) out+=`<path d="${adjD}" fill="none" stroke="#795548" stroke-width="1.8"/>`;
-    const predD=socPath(this._socPred||[],true); if(predD) out+=`<path d="${predD}" fill="none" stroke="#4caf50" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.9"/>`;
+    const predD=socPath(predPts,true); if(predD) out+=`<path d="${predD}" fill="none" stroke="#4caf50" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.9"/>`;
+    const projAdjD=socPath(projAdjPts,true); if(projAdjD && socDelta != null) out+=`<path d="${projAdjD}" fill="none" stroke="#795548" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.85"/>`;
     // SOC axis labels
     out+=`<text x="${pL+2}" y="${pT+10}" fill="#4caf50" font-size="9">SOC 100%</text>`;
     out+=`<text x="${pL+2}" y="${y0-2}" fill="#4caf50" font-size="9">0%</text>`;

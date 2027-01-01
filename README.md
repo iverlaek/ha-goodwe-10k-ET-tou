@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.38)
+## Current status (v4.4.39)
 
-- Release: `v4.4.38` (manifest/tag aligned).
+- Release: `v4.4.39` (manifest/tag aligned).
+- Energy-cost graph: BMS SOC and adjusted SOC are both drawn (including the forecast projection) with a shaded band between the two lines; actual load now uses measured 5-minute statistics for elapsed hours.
 - Manual/manual-until-tomorrow schedules now persist across reboot: manual mode never writes or recomputes over the stored plan, stale rolling slot schedules are cleared when a manual window set is applied/loaded, and plan/schedule saves are flushed immediately on apply/mode change.
 - On startup the inverter registers are the source of truth for a manual schedule: the displayed today/tomorrow windows are rebuilt from the inverter, and startup price updates no longer recompute over a manual plan.
 - The stored plan now always keeps `auto_replan_enabled`; loading a manual-mode plan without that flag no longer silently switches back to Auto mode.
