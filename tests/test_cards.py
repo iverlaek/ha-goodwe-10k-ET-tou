@@ -517,3 +517,10 @@ def test_tooltip_hides_stale_post_saldering_line() -> None:
     for name in ("goodwe-tou-planner-card.js", "goodwe-tou-planner-72h-card.js"):
         text = (_WWW / name).read_text(encoding="utf-8")
         assert "pr.salderingActive || Math.abs(Number(pr.postAdjRaw || 0)) > 1e-9" in text
+
+
+def test_test_temperature_buttons_side_by_side_today_left_tomorrow_right() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    block = text[text.index('class="actions test-actions"'):]
+    assert block.index('id="test_today"') < block.index('id="test_tomorrow"')
+    assert '.actions.test-actions { margin-top: 8px; flex-wrap: nowrap; }' in text

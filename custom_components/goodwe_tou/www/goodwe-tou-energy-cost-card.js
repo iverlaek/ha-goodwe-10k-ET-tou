@@ -3,7 +3,7 @@
  * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
  * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.4.42";
+const CARD_VERSION = "4.4.43";
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];

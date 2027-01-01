@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.42)
+## Current status (v4.4.43)
 
-- Release: `v4.4.42` (manifest/tag aligned).
+- Release: `v4.4.43` (manifest/tag aligned).
+- Planner test-temperature buttons are placed side by side in their own row: Today on the left, Tomorrow on the right.
 - Planner tooltip hides the "Post-saldering export adj …" line once saldering has ended and no explicit post-saldering adjustment is configured; it only shows when saldering is still active or a non-zero post-saldering adjustment applies.
 - Planner cost tooltips are tax-year aware: the "This year" line shows the tariff active now (for example 2027 after the 2027-01-01 switchover), and the "Next year" line is only shown when a tax profile file exists for the next calendar year (for example nl_2028.yaml). Without such a file the stale "Next year (from 2027)" line is omitted.
 - Adaptive extra safety margin: base minimum SOC reserve + a hard extra margin that is raised automatically to the SOC level of a low-voltage cell alarm (e.g. 20+3% extra safety margin at an alarm at 23% SOC). It is stored in the integration options (persistent across Home Assistant restarts), visible/editable on the settings page with clear explanations, recorded in the activity/HA log, and included in planning logs whenever it is non-zero.

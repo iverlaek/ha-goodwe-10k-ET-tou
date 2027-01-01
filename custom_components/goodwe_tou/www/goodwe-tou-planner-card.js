@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.42";
+const CARD_VERSION = "4.4.43";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -956,6 +956,8 @@ const STYLES = `
   .actions button.test-active { background: #6a1b9a; border-color: #6a1b9a; color: #fff; }
   .actions button ha-icon { --mdc-icon-size: 18px; color: var(--primary-color); vertical-align: -3px; margin-right: 4px; }
   .actions button:active { transform: translateY(1px); }
+  .actions.test-actions { margin-top: 8px; flex-wrap: nowrap; }
+  .actions.test-actions button { flex: 1 1 50%; }
   .apply-checks { min-height: 1em; margin-top: 6px; font-size: .9rem; font-weight: 700; color: var(--success-color, #16a34a); letter-spacing: .18em; }
   .apply-status { display:none; margin-top:6px; padding:8px 10px; border-radius:8px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size:.82rem; }
   .apply-status.show { display:block; }
@@ -2019,10 +2021,12 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div class="actions">
           <button id="read" type="button">${this._t("read")}</button>
           <button id="apply" type="button">${this._t("apply")}</button>
-          <button id="test_today" type="button"></button>
-          <button id="test_tomorrow" type="button"></button>
           <button id="more_info" type="button"><ha-icon icon="mdi:information"></ha-icon>${this._t('moreInfo') || 'More info about planning decisions'}</button>
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
+        </div>
+        <div class="actions test-actions">
+          <button id="test_today" type="button"></button>
+          <button id="test_tomorrow" type="button"></button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
         <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>
