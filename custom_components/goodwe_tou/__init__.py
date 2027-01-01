@@ -149,13 +149,20 @@ _CARD_FILES = [
 ]
 _FRONTEND_KEY = "__frontend__"
 
+_INTEGRATION_VERSION_CACHE: str | None = None
+
+
 def _integration_version() -> str:
+    global _INTEGRATION_VERSION_CACHE
+    if _INTEGRATION_VERSION_CACHE is not None:
+        return _INTEGRATION_VERSION_CACHE
     try:
         import json as _json
         manifest = _json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8"))
-        return str(manifest.get("version") or "0")
+        _INTEGRATION_VERSION_CACHE = str(manifest.get("version") or "0")
     except Exception:
-        return "0"
+        _INTEGRATION_VERSION_CACHE = "0"
+    return _INTEGRATION_VERSION_CACHE
 
 SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
     {
@@ -569,8 +576,11 @@ async def _async_sync_dashboard(hass: HomeAssistant, coordinator: GoodweTouCoord
         dash_path = Path(hass.config.path("dashboards/goodwe_tou.yaml"))
     if not dash_path.exists():
         return
-    import yaml
-    config = yaml.safe_load(dash_path.read_text(encoding="utf-8")) or {}
+    def _read_dashboard() -> Any:
+        import yaml
+        return yaml.safe_load(dash_path.read_text(encoding="utf-8")) or {}
+
+    config = await hass.async_add_executor_job(_read_dashboard)
     config = json.loads(json.dumps(config))
     if "views" not in config:
         return
@@ -636,6 +646,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         retries=DEFAULT_RETRIES,
     )
     coordinator = GoodweTouCoordinator(hass, entry, client)
+    coordinator.integration_version = await hass.async_add_executor_job(
+        _integration_version
+    )
+    await coordinator.async_load_tax_profiles()
 
     await coordinator.async_load_activity()
     await coordinator.async_load_plan()
@@ -650,14 +664,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_load_calibration()
     await coordinator.async_config_entry_first_refresh()
     coordinator.seed_plan_from_inverter()
-
-    # Build the quarter-hour consumption profile from the recorder once at setup,
-    # then refresh it a few times a day. It is only a read of the statistics
-    # database, and a failure leaves the planner on its flat standby load.
-    try:
-        await coordinator.async_refresh_profile()
-    except Exception:  # pragma: no cover - never let the profile block setup
-        _LOGGER.warning("Could not build the consumption profile", exc_info=True)
 
     # The Tibber price sensor has its own 15-minute coordinator so the price card
     # keeps working when the inverter is unreachable, and so the cloud is not hit
@@ -753,8 +759,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.options.get(CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY) or ""
     )
     if price_entity:
-        async def _on_price_entity_change(_event: Any) -> None:
-            await _run_price_update()
+        def _on_price_entity_change(_event: Any) -> None:
+            # Price entities often become available during HA startup; do not
+            # make the startup wrapper wait for the full replan.
+            hass.async_create_task(_run_price_update())
 
         entry.async_on_unload(
             async_track_state_change_event(
@@ -769,10 +777,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.warning("Could not sync GoodWe TOU dashboard", exc_info=True)
     _async_register_services(hass)
 
-    try:
-        await coordinator.async_refresh_trust()
-    except Exception:  # pragma: no cover - forecasts must never block setup
-        _LOGGER.warning("Could not refresh the forecast trust", exc_info=True)
+    async def _startup_background_refresh() -> None:
+        """Refresh heavy recorder-derived data after startup, off the UI path."""
+        try:
+            await coordinator.async_refresh_profile()
+        except Exception:  # pragma: no cover - profile refresh is best effort
+            _LOGGER.debug("Startup profile refresh failed", exc_info=True)
+        try:
+            await coordinator.async_refresh_trust()
+        except Exception:  # pragma: no cover - forecasts are best effort
+            _LOGGER.debug("Startup forecast trust refresh failed", exc_info=True)
 
     async def _startup_replan() -> None:
         """Recalculate after HA has started and the needed inputs are loaded."""
@@ -783,25 +797,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
             except Exception:  # pragma: no cover - weather is best effort
                 _LOGGER.debug("Startup weather forecast refresh failed", exc_info=True)
-            try:
-                await coordinator.async_refresh_profile()
-            except Exception:  # pragma: no cover - profile refresh is best effort
-                _LOGGER.debug("Startup profile refresh failed", exc_info=True)
-            for _attempt in range(12):
+            def _price_ready() -> bool:
                 try:
-                    await coordinator._async_refresh_tibber_prices()
-                    if coordinator._price_slots_for({}):
-                        break
+                    return bool(coordinator._price_slots_for({}))
                 except Exception:
-                    pass
-                await asyncio.sleep(5)
-            try:
-                await coordinator.async_auto_replan()
-            except Exception as err:  # pragma: no cover - never let startup planning block setup
-                coordinator.record_auto_replan_error(err)
-                _LOGGER.warning("Automatic re-planning on startup failed", exc_info=True)
+                    return False
+
+            price_ready = _price_ready()
+            if not price_ready:
+                # Short bounded check only; the stored plan is already usable and
+                # price updates trigger a background replan once they arrive.
+                for attempt in range(3):
+                    try:
+                        await coordinator._async_refresh_tibber_prices()
+                        if _price_ready():
+                            price_ready = True
+                            break
+                    except Exception:
+                        pass
+                    if attempt < 2:
+                        await asyncio.sleep(1)
+            if price_ready or not coordinator._plan:
+                try:
+                    await coordinator.async_auto_replan()
+                except Exception as err:  # pragma: no cover - never let startup planning block setup
+                    coordinator.record_auto_replan_error(err)
+                    _LOGGER.warning("Automatic re-planning on startup failed", exc_info=True)
+                else:
+                    coordinator.clear_auto_replan_error()
             else:
-                coordinator.clear_auto_replan_error()
+                _LOGGER.debug(
+                    "Startup plan kept until price data is available"
+                )
         finally:
             coordinator.set_startup_initializing(False)
 
@@ -916,6 +943,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     second=0,
                 )
             )
+
+    if coordinator._plan:
+        # The stored plan is already available to the card; do not keep the
+        # "Initialiseren..." toast while background refreshes finish.
+        coordinator.set_startup_initializing(False)
+
+    # Heavy recorders (profile + forecast trust) refresh in the background once
+    # per setup; the stored profile/trust data is used by the planner meanwhile.
+    hass.async_create_task(_startup_background_refresh())
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
@@ -1361,6 +1397,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 if data.get('switchover_date'):
                     options['pricing_switchover_date'] = str(data['switchover_date'])
                     changed = True
+                coord.invalidate_tax_profile_cache()
+                await coord.async_load_tax_profiles()
                 if changed:
                     hass.config_entries.async_update_entry(coord.entry, options=options)
                     try: coord.async_update_listeners()

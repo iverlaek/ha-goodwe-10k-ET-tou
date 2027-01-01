@@ -80,3 +80,28 @@ def test_next_year_is_shown_only_when_a_tax_file_exists(tmp_path):
     assert meta["next_year_year"] == 2028
     assert meta["next_year_switchover"] == "2028-01-01"
     assert meta["next_year_values"]["tax"] == 0.105
+
+
+def test_tax_profiles_are_cached_and_invalidated_after_reload(tmp_path):
+    taxes = tmp_path / "goodwe_tou_tariffs" / "taxes"
+    taxes.mkdir(parents=True)
+    (taxes / "nl_2027.yaml").write_text(
+        "energy_tax_this_year_per_kwh: 0.0916\n",
+        encoding="utf-8",
+    )
+    coord = _coordinator(_options(), tmp_path)
+
+    first = coord._tax_profile_years()
+    assert 2027 in first
+    assert 2028 not in first
+
+    (taxes / "nl_2028.yaml").write_text(
+        "energy_tax_this_year_per_kwh: 0.1050\n",
+        encoding="utf-8",
+    )
+    assert 2028 not in coord._tax_profile_years()
+
+    coord.invalidate_tax_profile_cache()
+    refreshed = coord._tax_profile_years()
+    assert refreshed[2027]["tax"] == 0.0916
+    assert refreshed[2028]["tax"] == 0.1050

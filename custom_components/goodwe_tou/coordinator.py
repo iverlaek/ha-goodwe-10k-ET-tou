@@ -977,6 +977,12 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, 1, f"{DOMAIN}_profile_{entry.entry_id}"
         )
         self._profile_consumers: list[str] = []
+        #: Cached tax-profile files; loaded in the executor at setup so the
+        #: event loop never scans/reads YAML during a plan save.
+        self._tax_profile_cache: dict[int, dict[str, Any]] | None = None
+        #: Integration version, filled by async_setup_entry; avoids blocking
+        #: manifest reads on the event loop when prerequisites are requested.
+        self.integration_version: str = "unknown"
         #: Forecast outside temperature per day (iso date -> °C), for temp-binned
         #: profile selection during planning.
         self._forecast_day_temps: dict[str, float] = {}
@@ -2245,7 +2251,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         temp_history_warning = None
         # Fallback: if meteo/weather history is sparse, find a temp sensor with
         # long-term statistics whose current value matches meteo.
-        _LOGGER.warning("Profile temp fallback check: merged=%s days=%s min=%s", len(day_temps_merged), days, min(days,14))
+        _LOGGER.debug("Profile temp fallback check: merged=%s days=%s min=%s", len(day_temps_merged), days, min(days,14))
         if len(day_temps_merged) < min(days, 14):
             meteo_now = self._profile_default_temp()
             best_eid = None
@@ -2265,7 +2271,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     stat_days = len(t_res.get(eid, []))
                 except Exception as err:
-                    _LOGGER.warning("Profile temp fallback day-count failed %s: %s", eid, err)
+                    _LOGGER.debug("Profile temp fallback day-count failed %s: %s", eid, err)
                     stat_days = 0
                 if stat_days <= best_days or known_stat:
                     # Imported hourly-only stats may have no daily rollup.
@@ -2284,15 +2290,15 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                 v = v / 1000.0
                             return dt.datetime.fromtimestamp(v, dt.UTC).date()
                         stat_days_h = len({_ts_day(r["start"]) for r in rows_h if r.get("start")})
-                        _LOGGER.warning("Profile temp fallback hour-res %s keys=%s rows=%s stat_days=%s sample=%s", eid, list(t_res_h.keys())[:3], len(rows_h), stat_days_h, sample_start)
+                        _LOGGER.debug("Profile temp fallback hour-res %s keys=%s rows=%s stat_days=%s sample=%s", eid, list(t_res_h.keys())[:3], len(rows_h), stat_days_h, sample_start)
                         if stat_days_h > stat_days:
                             stat_days = stat_days_h
                             hourly_only = True
                     except Exception as err:
-                        _LOGGER.warning("Profile temp fallback hour-count failed %s: %s", eid, err)
+                        _LOGGER.debug("Profile temp fallback hour-count failed %s: %s", eid, err)
                 if stat_days <= best_days and not (known_stat and stat_days > 0):
                     return
-                _LOGGER.warning("Profile temp fallback fetch %s hourly_only=%s stat_days=%s", eid, hourly_only, stat_days)
+                _LOGGER.debug("Profile temp fallback fetch %s hourly_only=%s stat_days=%s", eid, hourly_only, stat_days)
                 tp = []
                 if not hourly_only:
                     try:
@@ -2301,7 +2307,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         )
                         tp = self._profile_points(t_result2.get(eid))
                     except Exception as err:
-                        _LOGGER.warning("Profile temp fallback 5m-pts failed %s: %s", eid, err)
+                        _LOGGER.debug("Profile temp fallback 5m-pts failed %s: %s", eid, err)
                         tp = []
                 if not tp:
                     try:
@@ -2310,9 +2316,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         )
                         tp = self._profile_points(t_result2.get(eid))
                     except Exception as err:
-                        _LOGGER.warning("Profile temp fallback hour-pts failed %s: %s", eid, err)
+                        _LOGGER.debug("Profile temp fallback hour-pts failed %s: %s", eid, err)
                         tp = []
-                _LOGGER.warning("Profile temp fallback points %s tp=%s", eid, len(tp))
+                _LOGGER.debug("Profile temp fallback points %s tp=%s", eid, len(tp))
                 if not tp:
                     return
                 tp = [(m, v) for m, v in tp if v is not None and -30.0 <= v <= 55.0]
@@ -2325,7 +2331,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     day_sums2[d] = day_sums2.get(d, 0.0) + v
                     day_counts2[d] = day_counts2.get(d, 0) + 1
                 merged2 = {d: day_sums2[d] / day_counts2[d] for d in day_sums2 if day_counts2.get(d)}
-                _LOGGER.warning("Profile temp fallback candidate %s: stat_days=%s merged=%s", eid, stat_days, len(merged2))
+                _LOGGER.debug("Profile temp fallback candidate %s: stat_days=%s merged=%s", eid, stat_days, len(merged2))
                 if len(merged2) > best_days:
                     best_days = len(merged2)
                     best_eid = eid
@@ -2551,7 +2557,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except (TypeError, ValueError):
                 pass
         try:
-            profile = await self.hass.async_add_executor_job(self._collect_profile, temp_cands)
+            profile = await self._async_recorder_job(self._collect_profile, temp_cands)
         except Exception:  # pragma: no cover - executor/DB hiccups
             _LOGGER.warning("Could not build the consumption profile", exc_info=True)
             return self._profile
@@ -2865,12 +2871,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         note_entity(CONF_GAS_ENTITY, DEFAULT_GAS_ENTITY, purpose="gas", warn_default=False)
         note_entity(CONF_WATER_ENTITY, DEFAULT_WATER_ENTITY, purpose="water", warn_default=False)
         note_entity(CONF_SOLCAST_ENTITY, DEFAULT_SOLCAST_ENTITY, purpose="Solcast", warn_default=False)
-        try:
-            import json as _json
-            from pathlib import Path as _Path
-            ver = str((_json.loads((_Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")) or {}).get("version") or "unknown")
-        except Exception:
-            ver = "unknown"
+        ver = str(getattr(self, "integration_version", "") or "unknown")
         return {
             "checks": checks,
             "integration_version": ver,
@@ -2917,8 +2918,8 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 total += float(val)
             return total if found else None
 
-        month = await self.hass.async_add_executor_job(_sum, start_month)
-        year = await self.hass.async_add_executor_job(_sum, start_year)
+        month = await self._async_recorder_job(_sum, start_month)
+        year = await self._async_recorder_job(_sum, start_year)
         return {
             "source_entity": entity,
             "month_kwh": None if month is None else round(month, 3),
@@ -3658,7 +3659,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {"error": "invalid_date", "has_gas": False, "days": []}
         if end_d < start_d:
             start_d, end_d = end_d, start_d
-        payload = await self.hass.async_add_executor_job(
+        payload = await self._async_recorder_job(
             self._gas_series_payload, start_d, end_d, False
         )
         days = payload.get("days") or []
@@ -3736,7 +3737,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vermindering_eb_per_day=float(self._option(CONF_VERMINDERING_EB_PER_DAY_EUR, DEFAULT_VERMINDERING_EB_PER_DAY_EUR) or -1.4242),
         )
         # Add gas per day (actual for passed days; forecast only if no actual).
-        gas_payload = await self.hass.async_add_executor_job(
+        gas_payload = await self._async_recorder_job(
             self._gas_series_payload, start_d, end_d, True
         )
         gas_days = gas_payload.get("days") or []
@@ -4256,7 +4257,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:  # pragma: no cover - the weather service is best effort
             _LOGGER.debug("Could not fetch the hourly weather forecast", exc_info=True)
         self._capture_solar_forecast(now)
-        await self.hass.async_add_executor_job(self._fill_forecast_actuals, now)
+        await self._async_recorder_job(self._fill_forecast_actuals, now)
         self._trust = scores_summary(self._trust_records, now)
         self._schedule_save_trust()
         self._publish(self.data)
@@ -4328,6 +4329,17 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Run a blocking client call in the executor, one at a time."""
         async with self._io_lock:
             return await self.hass.async_add_executor_job(func, *args)
+
+    async def _async_recorder_job(self, func: Callable[..., Any], *args: Any) -> Any:
+        """Run a synchronous recorder query on the recorder database executor."""
+        try:
+            from homeassistant.components.recorder import get_instance
+
+            recorder = get_instance(self.hass)
+        except Exception:
+            # Test/stub hass without a recorder instance: generic executor.
+            return await self.hass.async_add_executor_job(func, *args)
+        return await recorder.async_add_executor_job(func, *args)
 
     def _read_block(
         self,
@@ -5932,8 +5944,30 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = when or dt.datetime.now(dt.UTC).astimezone()
         return now.date() < end
 
+    def invalidate_tax_profile_cache(self) -> None:
+        """Drop cached tax-profile file contents after changing a profile."""
+        self._tax_profile_cache = None
+
+    async def async_load_tax_profiles(self) -> None:
+        """Read tax-profile files off the event loop (called once at setup)."""
+        try:
+            self._tax_profile_cache = await self.hass.async_add_executor_job(
+                self._read_tax_profile_years
+            )
+        except Exception:
+            self._tax_profile_cache = {}
+
     def _tax_profile_years(self) -> dict[int, dict[str, Any]]:
         """Available tax profile YAML files keyed by their calendar year."""
+        cached = getattr(self, "_tax_profile_cache", None)
+        if cached is not None:
+            return cached
+        data = self._read_tax_profile_years()
+        self._tax_profile_cache = data
+        return data
+
+    def _read_tax_profile_years(self) -> dict[int, dict[str, Any]]:
+        """Read the tax profile YAML files from disk (executor)."""
         try:
             base = Path(self.hass.config.path("goodwe_tou_tariffs", "taxes"))
         except Exception:
