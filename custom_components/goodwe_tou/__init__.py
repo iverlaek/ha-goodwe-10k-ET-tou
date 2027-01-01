@@ -761,8 +761,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if price_entity:
         def _on_price_entity_change(_event: Any) -> None:
             # Price entities often become available during HA startup; do not
-            # make the startup wrapper wait for the full replan.
-            hass.async_create_task(_run_price_update())
+            # make the startup wrapper wait for the full replan. The state
+            # change callback can arrive from a worker thread, so hop back to
+            # the event loop before creating the task.
+            hass.loop.call_soon_threadsafe(
+                lambda: hass.async_create_task(_run_price_update())
+            )
 
         entry.async_on_unload(
             async_track_state_change_event(
