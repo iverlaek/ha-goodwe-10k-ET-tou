@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.45";
+const CARD_VERSION = "4.4.46";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -66,6 +66,7 @@ const PAUSE_MAX_PCT = 2;
 // solar/battery power, i.e. self consumption (general mode on the inverter).
 const MODES = ["charge", "discharge", "pause", "general"];
 const LEGEND_STORAGE_KEY = "goodwe_tou_planner_legend_v1";
+const WINDOW_COUNT_STORAGE_KEY = "goodwe_tou_planner_window_count_v1";
 const LEGEND_DEFAULT = { price: true, house: true, pv: true, gas: true, soc: true };
 
 // Everything the card says, per language. The Dutch table mirrors the original
@@ -210,6 +211,8 @@ const LANGS = {
     testTempApply: "Toepassen",
     calcNeededTitle: "Er is iets veranderd sinds de laatste berekening — klik om opnieuw te berekenen.",
     calcUpToDateTitle: "Geen wijzigingen sinds de laatste berekening.",
+    legendWindowCount: "Aantal vensters",
+    legendWindowCountTitle: "Toon het aantal zichtbare vensters naast de legenda.",
     pvSummary: "PV",
     pvSaved: "bespaart",
     pvForecast: "PV-voorspelling",
@@ -418,6 +421,8 @@ const LANGS = {
     testTempApply: "Apply",
     calcNeededTitle: "Something changed since the last calculation — click to recalculate.",
     calcUpToDateTitle: "No changes since the last calculation.",
+    legendWindowCount: "Window count",
+    legendWindowCountTitle: "Show the number of visible windows next to the legend.",
     pvSummary: "PV",
     pvSaved: "saves",
     pvForecast: "PV forecast",
@@ -626,6 +631,8 @@ const LANGS = {
     testTempApply: "Anwenden",
     calcNeededTitle: "Seit der letzten Berechnung hat sich etwas geändert — zum Neuberechnen klicken.",
     calcUpToDateTitle: "Keine Änderungen seit der letzten Berechnung.",
+    legendWindowCount: "Fensteranzahl",
+    legendWindowCountTitle: "Anzahl der sichtbaren Fenster neben der Legende anzeigen.",
     pvSummary: "PV",
     pvSaved: "spart",
     pvForecast: "PV-Prognose",
@@ -853,6 +860,8 @@ const STYLES = `
   .graph-legend .lg-swatch.pv { width: 12px; height: 10px; border-radius: 2px; background: var(--energy-solar-color, #ff9800); opacity: .65; }
   .graph-legend .lg-swatch.gas { width: 16px; height: 0; border-top: 3px solid var(--energy-gas-color, #8E021B); }
   .graph-legend .lg-swatch.soc { width: 16px; height: 0; border-top: 2px solid #4fc3f7; }
+  .graph-legend .window-count-wrap { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .graph-legend .window-count-badge { display: none; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 700; font-size: .74rem; font-variant-numeric: tabular-nums; }
   .ruler,
   .band,
   .wtrack { margin-left: 38px; margin-right: 38px; }
@@ -1061,6 +1070,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._pricesUsingTomorrowFallback = false;
     this._seriesVisibility = { ...LEGEND_DEFAULT };
     this._loadLegendState();
+    try {
+      this._showWindowCount = localStorage.getItem(WINDOW_COUNT_STORAGE_KEY) === "1";
+    } catch (_) {
+      this._showWindowCount = false;
+    }
     this._legendEventHandler = (event) => this._applyLegendState(event && event.detail);
     window.addEventListener("goodwe-tou-planner-legend", this._legendEventHandler);
     this._pvForecastCache = null;
@@ -1468,7 +1482,7 @@ class GoodweTouPlannerCard extends HTMLElement {
         ([key, label]) =>
           `<label><input type="checkbox" data-series="${key}" ${this._seriesVisible(key) ? "checked" : ""}> <span class="lg-swatch ${key}"></span>${escapeHtml(label)}</label>`
       )
-      .join("")}</div>`;
+      .join("")}<span class="window-count-wrap"><label title="${escapeHtml(this._t("legendWindowCountTitle") || "Show the number of visible windows next to the legend.")}"><input type="checkbox" id="show_window_count" ${this._showWindowCount ? "checked" : ""}> ${escapeHtml(this._t("legendWindowCount") || "Window count")}</label><span class="window-count-badge" id="window_count"></span></span></div>`;
   }
 
   _applyLegendState(detail) {
@@ -2189,6 +2203,13 @@ class GoodweTouPlannerCard extends HTMLElement {
       cb.addEventListener("change", () =>
         this._setSeriesVisible(cb.dataset.series, cb.checked)
       );
+    });
+    root.querySelector("#show_window_count")?.addEventListener("change", (event) => {
+      this._showWindowCount = !!event.target.checked;
+      try {
+        localStorage.setItem(WINDOW_COUNT_STORAGE_KEY, this._showWindowCount ? "1" : "0");
+      } catch (_) {}
+      this._renderWindowCount();
     });
     const socBar = root.querySelector("#soc-bar-today");
     if (socBar) {
@@ -4017,11 +4038,30 @@ class GoodweTouPlannerCard extends HTMLElement {
         ? (this._t("calcNeededTitle") || "Something changed since the last calculation — click to recalculate.")
         : (this._t("calcUpToDateTitle") || "No changes since the last calculation.");
     });
+    this._renderWindowCount();
+  }
+
+  _renderWindowCount() {
+    const root = this.shadowRoot;
+    const el = root && root.querySelector("#window_count");
+    if (!el) return;
+    let todayCount = 0;
+    let tomorrowCount = 0;
+    try {
+      todayCount = (this._plans?.today?.segs || []).filter((seg) => seg && seg.enabled).length;
+      tomorrowCount = (this._plans?.tomorrow?.segs || []).filter((seg) => seg && seg.enabled).length;
+    } catch (_) {}
+    const total = todayCount + tomorrowCount;
+    const show = !!this._showWindowCount;
+    el.style.display = show ? "inline-flex" : "none";
+    el.textContent = show ? String(total) : "";
+    el.title = this._t("legendWindowCountTitle") || "Show the number of visible windows next to the legend.";
   }
 
   _renderApplyButtons() {
     const root = this.shadowRoot;
     this._renderCalcButtons();
+    this._renderWindowCount();
     const blocked = this._writeBlocked();
     const indicator = root && root.querySelector("#rw_indicator");
     if (indicator) {
