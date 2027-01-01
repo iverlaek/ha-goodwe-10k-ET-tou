@@ -503,3 +503,11 @@ def test_energy_cost_card_shows_soc_band_between_bms_and_adjusted() -> None:
     assert "projAdjPts" in text
     assert "projAdjD" in text
     assert "fill=\"rgba(121,85,72,0.28)\"" in text
+
+
+def test_tooltip_next_year_only_when_a_next_tax_profile_exists() -> None:
+    for name in ("goodwe-tou-planner-card.js", "goodwe-tou-planner-72h-card.js"):
+        text = (_WWW / name).read_text(encoding="utf-8")
+        assert "next_year_available === true" in text
+        assert "pr.nextAvailable ? `Next year (from ${pr.nextDisplayDate})" in text
+        assert "This year (${pr.currentYear" in text

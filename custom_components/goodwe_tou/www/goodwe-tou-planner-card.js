@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.40";
+const CARD_VERSION = "4.4.41";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2765,6 +2765,19 @@ class GoodweTouPlannerCard extends HTMLElement {
       tax: taxNext,
     };
     const identical = ["importFee","exportFee","sellFee","networkMonthly","supplierMonthly","tax"].every((k) => thisYear[k] === nextYear[k]);
+    const currentYear = Number(p.current_year) || new Date().getFullYear();
+    const curMeta = p.current_year_values || null;
+    const nextAvailable = p.next_year_available === true;
+    const nextMeta = p.next_year_values || null;
+    const currentDisplay = curMeta
+      ? { ...thisYear, ...curMeta }
+      : (today >= switchover ? { ...thisYear, ...nextYear } : { ...thisYear });
+    const nextDisplay = nextAvailable
+      ? (nextMeta ? { ...nextYear, ...nextMeta } : { ...nextYear })
+      : null;
+    const nextDisplayDate = nextAvailable
+      ? String(p.next_year_switchover || `${currentYear + 1}-01-01`)
+      : "";
     return {
       ...thisYear,
       switchoverDate: switchover,
@@ -2779,6 +2792,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       salderingActive,
       nextYear,
       identical,
+      currentYear,
+      currentDisplay,
+      nextAvailable,
+      nextDisplay,
+      nextDisplayDate,
       supplierName: String(p.supplier_name || 'Tibber'),
     };
   }
@@ -4284,7 +4302,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     const baseText = `${prefix} ${this._t('electricityCosts') || 'Electricity costs'}: ${fmt(x)} + ${fmt(y)} (${this._t('expected') || 'Expected'}) = ${fmt(z)}${gasPart} → ${fmt(totalCost)}${fixedNote}`;
     el.innerHTML = escapeHtml(baseText);
     const salder = pr.salderingActive ? `active (until ${pr.switchoverDate || pr.salderingEnd})` : `ended (${pr.switchoverDate || pr.salderingEnd})`;
-    const ny = pr.nextYear || {};
+    const cur = pr.currentDisplay || pr;
+    const ny = pr.nextDisplay || {};
     el.title =
       `Used: import cost − export revenue = ${fmt(x)}\n` +
       `Expected: forecast import cost − forecast export revenue, including battery charge/discharge and self-consumption = ${fmt(y)}\n` +
@@ -4292,8 +4311,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       (summary.hasGas ? `Gas: €${Number(summary.gasCost || 0).toFixed(2)} (${Number(summary.gasKwh || 0).toFixed(1)} kWh, ${Number(summary.gasM3 || 0).toFixed(2)} m³) → total electricity + gas €${totalCost.toFixed(2)}\n` : "") +
       `Today past: actual P1 import/export per slot × slot price. Future: house profile/PV/activity plan with battery SOC simulation between min and target SOC, valued at import/export slot prices.\n` +
       `Battery: ${Number(summary.batteryStartSoc || 0).toFixed(0)}% → ${Number(summary.batteryEndSoc || 0).toFixed(0)}%, RTE ${(Number(summary.rte || 0.95) * 100).toFixed(0)}% (1 kWh stored needs ${(1 / Number(summary.rte || 0.95)).toFixed(3)} kWh grid), charge cost €${Number(summary.batteryCostPerKwh || 0).toFixed(3)}/kWh added on top of import price for grid charging.\n` +
-      `This year: import fee €${pr.importFee.toFixed(4)}/kWh, sell fee €${pr.sellFee.toFixed(4)}/kWh, export adj €${pr.exportFee.toFixed(4)}/kWh, tax €${Number(pr.taxThisYear||0).toFixed(4)}/kWh, fixed €${(Number(pr.networkMonthly||0)+Number(pr.supplierMonthly||0)).toFixed(2)}/mo.\n` +
-      `Next year (from ${pr.switchoverDate}): import fee €${Number(ny.importFee||0).toFixed(4)}/kWh, sell fee €${Number(ny.sellFee||0).toFixed(4)}/kWh, export adj €${Number(ny.exportFee||0).toFixed(4)}/kWh, tax €${Number(ny.tax||0).toFixed(4)}/kWh, fixed €${(Number(ny.networkMonthly||0)+Number(ny.supplierMonthly||0)).toFixed(2)}/mo.\n` +
+      `This year (${pr.currentYear || new Date().getFullYear()}): import fee €${Number(cur.importFee||0).toFixed(4)}/kWh, sell fee €${Number(cur.sellFee||0).toFixed(4)}/kWh, export adj €${Number(cur.exportFee||0).toFixed(4)}/kWh, tax €${Number(cur.tax||0).toFixed(4)}/kWh, fixed €${(Number(cur.networkMonthly||0)+Number(cur.supplierMonthly||0)).toFixed(2)}/mo.\n` +
+      (pr.nextAvailable ? `Next year (from ${pr.nextDisplayDate}): import fee €${Number(ny.importFee||0).toFixed(4)}/kWh, sell fee €${Number(ny.sellFee||0).toFixed(4)}/kWh, export adj €${Number(ny.exportFee||0).toFixed(4)}/kWh, tax €${Number(ny.tax||0).toFixed(4)}/kWh, fixed €${(Number(ny.networkMonthly||0)+Number(ny.supplierMonthly||0)).toFixed(2)}/mo.\n` : "") +
       `Post-saldering export adj €${pr.postAdj.toFixed(4)}/kWh, saldering ${salder}.` +
 
       (pr.netExporter ? `\nNet exporter 2026 rule active: no energy tax+BTW refund on export surplus (tax ${Number(pr.taxThisYear||0).toFixed(4)} × ${(1+Number(pr.vatPercent||21)/100).toFixed(2)}).` : "");

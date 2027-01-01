@@ -5932,6 +5932,116 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = when or dt.datetime.now(dt.UTC).astimezone()
         return now.date() < end
 
+    def _tax_profile_years(self) -> dict[int, dict[str, Any]]:
+        """Available tax profile YAML files keyed by their calendar year."""
+        try:
+            base = Path(self.hass.config.path("goodwe_tou_tariffs", "taxes"))
+        except Exception:
+            return {}
+        if not base.is_dir():
+            return {}
+        try:
+            import re
+
+            import yaml
+        except Exception:
+            return {}
+        result: dict[int, dict[str, Any]] = {}
+        for path in sorted(base.glob("*.y*ml")):
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            except Exception:
+                continue
+            if not isinstance(data, dict):
+                continue
+            if isinstance(data.get("values"), dict):
+                data = {**data["values"]}
+            year: int | None = None
+            match = re.search(r"(20\d{2})", path.stem)
+            if match:
+                year = int(match.group(1))
+            else:
+                raw_date = str(
+                    data.get("pricing_switchover_date")
+                    or data.get("saldering_end_date")
+                    or ""
+                )
+                match = re.search(r"(20\d{2})", raw_date)
+                if match:
+                    year = int(match.group(1))
+            if year is None:
+                continue
+            tax: float | None = None
+            for key in (
+                "energy_tax_per_kwh",
+                "energy_tax_this_year_per_kwh",
+                "energy_tax_next_year_per_kwh",
+            ):
+                if data.get(key) is not None:
+                    try:
+                        tax = float(data[key])
+                    except (TypeError, ValueError):
+                        tax = None
+                    if tax is not None:
+                        break
+            result[year] = {"file": path.name, "tax": tax, "data": data}
+        return result
+
+    def _pricing_year_metadata(self, now: dt.datetime) -> dict[str, Any]:
+        """Visible current/next tax-year info for the planner card tooltips.
+
+        ``current_year_values`` always reflects the tariff active today (the
+        configured next-year values become current once the switchover date is
+        reached). ``next_year_available`` is only True when a tax profile file
+        exists for the next calendar year (for example nl_2028.yaml in 2027).
+        """
+        sw = self._pricing_switchover_date()
+        passed = sw is not None and now.date() >= sw
+        profile = self._pricing_profile(now)
+        tax_this = float(self._option(CONF_ENERGY_TAX_THIS_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_THIS_YEAR_PER_KWH) or 0)
+        tax_next = float(self._option(CONF_ENERGY_TAX_NEXT_YEAR_PER_KWH, DEFAULT_ENERGY_TAX_NEXT_YEAR_PER_KWH) or 0)
+        current_values = {
+            "importFee": float(profile["import_fee_per_kwh"]),
+            "exportFee": float(profile["export_fee_per_kwh"]),
+            "sellFee": float(profile["sell_fee_per_kwh"]),
+            "networkMonthly": float(profile["network_monthly_eur"]),
+            "supplierMonthly": float(profile["supplier_monthly_eur"]),
+            "tax": tax_next if passed else tax_this,
+        }
+        next_year = now.year + 1
+        profiles = self._tax_profile_years()
+        next_profile = profiles.get(next_year)
+        next_available = next_profile is not None
+        next_values: dict[str, float] = {}
+        next_switchover = ""
+        if next_available and next_profile is not None:
+            next_values = dict(current_values)
+            if sw is not None and sw.year == next_year:
+                next_values.update(
+                    {
+                        "importFee": float(self._option(CONF_IMPORT_FEE_NEXT_YEAR_PER_KWH, DEFAULT_IMPORT_FEE_NEXT_YEAR_PER_KWH) or 0),
+                        "exportFee": float(self._option(CONF_EXPORT_FEE_NEXT_YEAR_PER_KWH, DEFAULT_EXPORT_FEE_NEXT_YEAR_PER_KWH) or 0),
+                        "sellFee": float(self._option(CONF_SELL_FEE_NEXT_YEAR_PER_KWH, DEFAULT_SELL_FEE_NEXT_YEAR_PER_KWH) or 0),
+                        "networkMonthly": float(self._option(CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR, DEFAULT_NETWORK_MONTHLY_NEXT_YEAR_EUR) or 0),
+                        "supplierMonthly": float(self._option(CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR, DEFAULT_SUPPLIER_MONTHLY_NEXT_YEAR_EUR) or 0),
+                    }
+                )
+            if next_profile.get("tax") is not None:
+                next_values["tax"] = float(next_profile["tax"])
+            raw_switch = str(
+                next_profile.get("data", {}).get("pricing_switchover_date")
+                or f"{next_year}-01-01"
+            )
+            next_switchover = raw_switch if raw_switch[:4].isdigit() else f"{next_year}-01-01"
+        return {
+            "current_year": now.year,
+            "current_year_values": current_values,
+            "next_year_available": next_available,
+            "next_year_year": next_year if next_available else None,
+            "next_year_switchover": next_switchover,
+            "next_year_values": next_values if next_available else {},
+        }
+
     def _pricing_profile(self, when: dt.datetime | None = None) -> dict[str, float | str | bool]:
         sw = self._pricing_switchover_date()
         now = when or dt.datetime.now(dt.UTC).astimezone()
@@ -7279,6 +7389,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "network_monthly_eur": float(self._option(CONF_NETWORK_MONTHLY_NEXT_YEAR_EUR, DEFAULT_NETWORK_MONTHLY_NEXT_YEAR_EUR) or 0),
                     "supplier_monthly_eur": float(self._option(CONF_SUPPLIER_MONTHLY_NEXT_YEAR_EUR, DEFAULT_SUPPLIER_MONTHLY_NEXT_YEAR_EUR) or 0),
                 },
+                **self._pricing_year_metadata(now),
             },
             "tomorrow": staged,
             "slot_schedule": self._slot_schedule,
