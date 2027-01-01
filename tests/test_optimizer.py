@@ -604,6 +604,47 @@ def test_rte_sizes_the_charge_window():
     assert charge_minutes(0.85) > charge_minutes(1.0)
 
 
+def test_choose_charge_picks_individual_quarters_and_skips_expensive_gap():
+    """The algorithm may skip an expensive quarter between two cheap ones.
+
+    Adjacent selected quarters stay one continuous display/programming window:
+    (2, 3, 4) becomes 21:30-22:15 and (7, 8, 9, 10) becomes 22:45-23:45.
+    """
+    start = dt.datetime(2027, 1, 1, 21, 0)
+    prices = [
+        0.08, 0.09, 0.085, 0.08, 0.081,
+        0.25, 0.25,
+        0.082, 0.083, 0.084, 0.086, 0.20,
+        0.20, 0.20, 0.20, 0.20,
+    ]
+    slots = _slots_from_prices(start, prices)
+    choice = optimizer._choose_charge(
+        list(enumerate(slots)),
+        slots,
+        [0.2] * 96,
+        0.2,
+        15,
+        now=start,
+        soc_kwh=0.0,
+        usable_kwh=12.5,
+        charge_kw=7.0,
+        discharge_kw=7.0,
+        rte=0.95,
+        battery_cost_per_kwh=0.05,
+        hold_kw=0.0,
+        max_blocks=1,
+    )
+    chosen = set(choice.charge)
+    assert 5 not in chosen and 6 not in chosen, "expensive gap is skipped"
+    assert chosen == {0, 2, 3, 4, 7, 8, 9, 10}
+    runs = optimizer._group_runs(choice.charge)
+    assert runs == [(0, 0), (2, 4), (7, 10)]
+    windows = optimizer._run_to_windows((2, 4), slots, 15, "charge", 100)
+    assert len(windows) == 1
+    assert windows[0].start == dt.time(21, 30)
+    assert windows[0].stop == dt.time(22, 15)
+
+
 def test_forecast_soc_applies_round_trip_efficiency():
     day = dt.datetime(2026, 11, 16, 0, 0)  # a Monday
     window = optimizer.TouWindow(

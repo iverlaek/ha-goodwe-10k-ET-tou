@@ -873,13 +873,15 @@ def _choose_charge(
     pv_profile: Mapping[dt.datetime, float] | None = None,
     max_blocks: int = 1,
 ) -> _ChargeChoice:
-    """Choose charge blocks across the full horizon and the best hold window.
+    """Choose charge slots across the full horizon and the best hold window.
 
-    One contiguous charge block is considered per calendar day (up to
-    ``max_blocks``), using the projected SOC at that day's cheapest slots. This
-    lets a two-day / 192-slot horizon recharge again on the next day instead of
-    spending the whole horizon on a single block. ``cost`` is the predicted cost
-    of the winning option and ``baseline`` is the cost of doing nothing.
+    The algorithm works quarter-hour by quarter-hour: for each calendar day (up
+    to ``max_blocks``) it selects the cheapest individual slots needed to reach
+    the target SOC, so an expensive quarter between two cheap quarters is
+    skipped. Adjacent selected quarters are merged into continuous start-to-end
+    windows later by ``_group_runs`` / ``_run_to_windows`` for display and
+    inverter programming. ``cost`` is the predicted cost of the winning option
+    and ``baseline`` is the cost of doing nothing.
     """
     slot_hours = slot_minutes / 60.0
     common = dict(
@@ -904,9 +906,9 @@ def _choose_charge(
     if usable_kwh - soc_kwh > 1e-9 and max_blocks > 0:
         # Full-charge budget per calendar day across the whole horizon. For each
         # day, project the battery energy at the start of its cheapest charging
-        # block (including earlier charge blocks), because house load between
-        # now and then drains the battery. This covers all 192 quarter-hour slots
-        # of a two-day horizon and gives tomorrow its own recharge block.
+        # slots (including earlier days), because house load between now and
+        # then drains the battery. The selected quarter-hours are individual
+        # prices, not a forced contiguous block; adjacent ones are merged later.
         per_slot = max(1e-6, charge_kw * rte * slot_hours)
         days = sorted({slot.time.date() for slot in future})
         selected: set[int] = set()
@@ -937,7 +939,7 @@ def _choose_charge(
                 len(day_items),
                 max(1, math.ceil(max(0.0, usable_kwh - soc_start) / per_slot)),
             )
-            block = _lowest_price_block(day_items, count)
+            block = sorted(_select_indices(day_items, count, cheapest=True))
             for _ in range(8):
                 if not block:
                     break
@@ -960,7 +962,7 @@ def _choose_charge(
                 if new_count == count:
                     break
                 count = new_count
-                block = _lowest_price_block(day_items, count)
+                block = sorted(_select_indices(day_items, count, cheapest=True))
             if block:
                 blocks.append(block)
                 selected.update(block)

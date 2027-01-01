@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.47)
+## Current status (v4.4.48)
 
-- Release: `v4.4.47` (manifest/tag aligned).
+- Release: `v4.4.48` (manifest/tag aligned).
+- Charging is now optimised quarter-hour by quarter-hour instead of forcing one contiguous charge block per day, so a slightly more expensive quarter-hour inside a cheap period can be skipped. Adjacent selected quarter-hours are merged into one continuous start-to-end charge (or other same-action) window for the planner graph and inverter programming.
 - Added a "Visible panels" selector to the right of the planner legend (1–7, persisted in the browser): selecting 2 shows today and tomorrow and hides the other forecast-day panels; selecting 3 also shows the day after tomorrow, and so on.
 - The "Calculate cheapest hours" button is neutral by default and only highlighted blue when calculation inputs changed since the last calculation or the user edited windows/test temperatures.
 - Moved "Write to inverter" into today's action row next to "Calculate cheapest hours"; removed it from the bottom actions row.
