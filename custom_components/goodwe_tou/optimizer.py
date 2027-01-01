@@ -1704,10 +1704,17 @@ def build_plan(
     # two charge windows, so energy charged in the first window is still there
     # for the next cheap window instead of draining away during the gap.
     pause_runs: list[tuple[int, int]] = []
-    charge_action_idx = sorted(
-        set(charge_idx) | set(extra_charge_idx) | set(protective_charge_idx)
-    )
-    charge_action_runs = _group_runs(charge_action_idx) if charge_action_idx else []
+    charge_action_runs: list[tuple[int, int]] = []
+    for run_start, run_stop in sorted(
+        [*charge_runs, *extra_charge_runs, *protective_charge_runs]
+    ):
+        if charge_action_runs and run_start <= charge_action_runs[-1][1] + 1:
+            charge_action_runs[-1] = (
+                charge_action_runs[-1][0],
+                max(charge_action_runs[-1][1], run_stop),
+            )
+        else:
+            charge_action_runs.append((run_start, run_stop))
     if len(charge_action_runs) >= 2:
         occupied: set[int] = set()
         if hold_run is not None:

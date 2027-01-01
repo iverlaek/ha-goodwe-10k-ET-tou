@@ -25,10 +25,9 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.49)
+## Current status (v4.4.50)
 
-- Release: `v4.4.49` (manifest/tag aligned).
-- Gaps between separated charge windows are now explicit 1% pause (standby) windows in the plan and inverter programming, so the battery is held between cheap charging periods instead of self-consuming during the gap. The planner summary and reasons show these pauses, and adjacent selected quarters still merge into one continuous window.
+- Release: `v4.4.50` (manifest/tag aligned).- Gaps between separated charge windows are now explicit 1% pause (standby) windows in the plan and inverter programming, so the battery is held between cheap charging periods instead of self-consuming during the gap. The planner summary and reasons show these pauses, and adjacent selected quarters still merge into one continuous window. Pauses are computed from the final merged charge intervals so they can never overlap a charge window.
 - Charging is now optimised quarter-hour by quarter-hour instead of forcing one contiguous charge block per day, so a slightly more expensive quarter-hour inside a cheap period can be skipped. Adjacent selected quarter-hours are merged into one continuous start-to-end charge (or other same-action) window for the planner graph and inverter programming.
 - Added a "Visible panels" selector to the right of the planner legend (1–7, persisted in the browser): selecting 2 shows today and tomorrow and hides the other forecast-day panels; selecting 3 also shows the day after tomorrow, and so on.
 - The "Calculate cheapest hours" button is neutral by default and only highlighted blue when calculation inputs changed since the last calculation or the user edited windows/test temperatures.
