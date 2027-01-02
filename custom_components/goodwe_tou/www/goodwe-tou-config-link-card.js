@@ -11,7 +11,15 @@
  *   language: nl                                         # optional override
  */
 
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 
 const LANGS = {
   nl: {
@@ -145,10 +153,11 @@ class GoodweTouConfigLinkCard extends HTMLElement {
   _render() {
     if (!this._built || !this.shadowRoot) return;
     const root = this.shadowRoot;
-    root.querySelector(".title").textContent = this._title || this._t("title");
+    const cardTitle = normalizeCardTitle(this._title || this._t("title"));
+    root.querySelector(".title").textContent = cardTitle;
     root.querySelector(".desc").textContent = this._t("description");
     root.querySelector(".action-text").textContent = this._t("action");
-    root.querySelector("button.link").setAttribute("aria-label", `${this._title || this._t("title")}: ${this._t("action")}`);
+    root.querySelector("button.link").setAttribute("aria-label", `${cardTitle}: ${this._t("action")}`);
   }
 
   _open() {

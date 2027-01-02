@@ -53,7 +53,15 @@
  *   power_idle_w: 25                              # below this the icon is grey
  */
 
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const PRICE_DEFAULT = "sensor.average_electricity_price";
@@ -1352,7 +1360,7 @@ class GoodweTouCostCard extends HTMLElement {
         <div class="foot" id="foot"></div>
       </ha-card>
     `;
-    root.querySelector(".title").textContent = this._title || this._t("title");
+    root.querySelector(".title").textContent = normalizeCardTitle(this._title || this._t("title"));
     root.querySelector("#usedLabel").textContent = this._t("used");
     root.querySelector("#totalLabel").textContent = this._t("total");
     root.querySelector("#batLabel").textContent = this._t("battery");

@@ -28,7 +28,15 @@
  *   prefix: goodwe_time_of_use           # optional
  */
 
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 
 // Scenario keys, in the order the four prices are shown.
@@ -297,7 +305,7 @@ class GoodweTouModeCard extends HTMLElement {
         </div>
       </ha-card>
     `;
-    root.querySelector(".title").textContent = this._title || this._t("title");
+    root.querySelector(".title").textContent = normalizeCardTitle(this._title || this._t("title"));
     if (this._readOnly) {
       root.querySelector(".constant").style.display = "none";
     }

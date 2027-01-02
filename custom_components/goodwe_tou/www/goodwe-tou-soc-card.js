@@ -10,7 +10,15 @@
  *   title: Batterij SOC                          # optional
  */
 
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 const SOC_DEFAULT = "sensor.battery_state_of_charge";
 
 const STYLES = `
@@ -124,7 +132,7 @@ class GoodweTouSocCard extends HTMLElement {
           </div>
         </div>
         <div class="scale"><span>0%</span><span>100%</span></div>
-        <div class="version"><span>${this._title || this._defaultTitle()} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="${this._t("rwStatus", "Read/write status")}"></button></div>
+        <div class="version"><span>${normalizeCardTitle(this._title || this._defaultTitle())} · ${CARD_VERSION}</span><button class="rw-indicator" data-rw-indicator type="button" aria-label="${this._t("rwStatus", "Read/write status")}"></button></div>
       </ha-card>
     `;
     this._built = true;

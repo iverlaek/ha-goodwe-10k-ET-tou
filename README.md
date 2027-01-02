@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.61)
+## Current status (v4.4.62)
 
-- Release: `v4.4.61` (manifest/tag aligned).
+- Release: `v4.4.62` (manifest/tag aligned).
+- Removed duplicate "(Day Ahead)" suffixes from card titles and labels; all cards normalize legacy/cached titles such as "Planning using day-ahead electricity prices (Day Ahead)" before appending the version.
 - Pause/standby windows in the schedule now show the planner's reason in the row (with a generic fallback), instead of only the kWh/cost fields that charge/discharge windows display.
 - Removed the remaining automatic 1% standby/hold windows outside peak times (minimum-SOC standby and cost-hold); pauses are now created only for type-2 peak preparation. This removes the unnecessary evening standby window for tomorrow.
 - Future-day fixes: simulated peaks on days ahead (0–6) now trigger peak preparation as well, and the planner card merges the integration's multi-day forecast_prices with the configured price sensor so schedules/prices for days 2–6 are shown and recalculated.

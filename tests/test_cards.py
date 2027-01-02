@@ -527,6 +527,22 @@ def test_pause_window_shows_its_reason_in_schedule_row() -> None:
     assert "r.costEl.classList.add(\"reason\")" in text
 
 
+def test_card_titles_strip_duplicate_day_ahead_suffix() -> None:
+    www = _WWW
+    for name in (
+        "goodwe-tou-card.js",
+        "goodwe-tou-planner-card.js",
+        "goodwe-tou-planner-72h-card.js",
+        "goodwe-tou-energy-cost-card.js",
+        "goodwe-tou-log-card.js",
+        "goodwe-tou-soc-card.js",
+    ):
+        text = (www / name).read_text(encoding="utf-8")
+        assert "normalizeCardTitle" in text
+    texts = (www / "goodwe-tou-texts.js").read_text(encoding="utf-8")
+    assert " (Day Ahead)" not in texts
+
+
 def test_single_test_button_opens_test_modal() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     block = text[text.index('class="actions test-actions"'):]

@@ -21,7 +21,15 @@
  *   language: en                              # optional, overrides the language
  */
 
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const LIMIT_DEFAULT = 200;
 // The inverter has no pause mode; a 1% trickle charge stands in for one.
@@ -547,7 +555,7 @@ class GoodweTouLogCard extends HTMLElement {
       </ha-card>
     `;
     root.querySelector(".title").textContent = `${
-      this._title || this._t("title")
+      normalizeCardTitle(this._title || this._t("title"))
     } (V.${CARD_VERSION})`;
     this._countEl = root.querySelector("#count");
     this._listEl = root.querySelector("#list");
@@ -1234,7 +1242,7 @@ class GoodweTouLogCard extends HTMLElement {
       return `<div class="entry ${ok ? "ok" : "err"}"><div class="etop"><span class="etime">${fmtTime(e.time)}</span><span class="eaction">${esc(this._t("actions")[e.action] || e.action || this._t("changeFallback"))}</span>${retry}<span class="badge ${ok ? "ok" : "err"}">${esc(badge)}</span></div>${reason}${changes ? `<div class="changes">${changes}</div>` : ""}${wins}${err}</div>`;
     }).join("");
     const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    const title = `${this._title || this._t("title")} (V.${CARD_VERSION})`;
+    const title = `${normalizeCardTitle(this._title || this._t("title"))} (V.${CARD_VERSION})`;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 @page{size:A4;margin:14mm 12mm 16mm 12mm}body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1f2937;font-size:11px;line-height:1.45;margin:0}
 h1{font-size:22px;margin:0 0 2px;color:#111827}.sub{color:#6b7280;font-size:11px;margin-bottom:14px}

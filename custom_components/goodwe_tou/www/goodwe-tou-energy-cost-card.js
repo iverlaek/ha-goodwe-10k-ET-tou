@@ -3,7 +3,15 @@
  * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
  * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 const GRID_IMPORT = ['sensor.p1_meter_energy_import_tariff_1','sensor.p1_meter_energy_import_tariff_2'];
 const GRID_EXPORT = ['sensor.p1_meter_energy_export_tariff_1','sensor.p1_meter_energy_export_tariff_2'];
 const PV = ['sensor.total_pv_generation','sensor.envoy_122017039973_lifetime_energy_production'];
@@ -297,7 +305,7 @@ class GoodweTouEnergyCostCard extends HTMLElement {
         .tip{position:absolute;pointer-events:none;z-index:5;background:rgba(20,20,20,.92);color:#fff;border:1px solid #555;border-radius:6px;padding:6px 8px;font-size:11px;line-height:1.35;white-space:nowrap;display:none;max-width:320px}
       </style>
       <ha-card>
-        <div class="head"><div><div class="title" id="title">${this._title || this._t('energyCostTitle','Energy costs')} (V.${CARD_VERSION})</div><div class="subtitle" id="subtitle"></div></div>
+        <div class="head"><div><div class="title" id="title">${normalizeCardTitle(this._title || this._t('energyCostTitle','Energy costs'))} (V.${CARD_VERSION})</div><div class="subtitle" id="subtitle"></div></div>
           <div class="tog"><button id="bCost" class="on">€</button><button id="bKwh">kWh</button></div>
         </div>
         <div class="legend">
@@ -339,7 +347,7 @@ class GoodweTouEnergyCostCard extends HTMLElement {
     const titleEl=this.shadowRoot?.querySelector('#title');
     const subtitleEl=this.shadowRoot?.querySelector('#subtitle');
     if(titleEl){
-      titleEl.textContent = `${this._title || this._t('energyCostTitle','Energy costs')} (V.${CARD_VERSION})`;
+      titleEl.textContent = `${normalizeCardTitle(this._title || this._t('energyCostTitle','Energy costs'))} (V.${CARD_VERSION})`;
       let subtitle = '';
       if(noTomorrowPrices){
         subtitle = this._t('noTomorrowPrices','Nog geen nieuwe day-ahead prijzen bekend');

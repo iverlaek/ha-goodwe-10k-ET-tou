@@ -51,7 +51,15 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -2195,7 +2203,7 @@ class GoodweTouPlannerCard extends HTMLElement {
       </ha-card>
     `;
     root.querySelector(".title").textContent = `${
-      this._title || this._t("title")
+      normalizeCardTitle(this._title || this._t("title"))
     } (V.${CARD_VERSION})`;
     this._cardEl = root.querySelector("ha-card");
     this._calcToastEl = root.querySelector("#calc_toast");

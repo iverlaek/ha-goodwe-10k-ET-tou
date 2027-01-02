@@ -2,7 +2,15 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.4.61";
+const CARD_VERSION = "4.4.62";
+
+const normalizeCardTitle = (value) => {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  // Remove legacy repeated "(Day Ahead)" suffixes; the title already describes
+  // the day-ahead planning context.
+  text = text.replace(/\s*\(\s*day[- ]ahead\s*\)\s*$/i, "").trim();
+  return text;
+};
 
 const IMPORT_DEFAULT = "sensor.p1_meter_energy_import";
 const EXPORT_DEFAULT = "sensor.p1_meter_energy_export";
@@ -187,7 +195,7 @@ class GoodweTouSavingsCard extends HTMLElement {
         </div>
       </ha-card>`;
     const root=this.shadowRoot;
-    root.querySelector('.title').textContent=this._title||this._t('title');
+    root.querySelector('.title').textContent=normalizeCardTitle(this._title||this._t('title'));
     root.querySelector('th.actual').textContent=this._t('dynamicActual');
     root.querySelector('th.imp').textContent=this._t('importCost');
     root.querySelector('th.exp').textContent=this._t('exportValue');
