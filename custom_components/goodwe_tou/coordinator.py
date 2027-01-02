@@ -6468,8 +6468,32 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         adj = self._soc_reserve_adjustment()
         return max(0.0, min(100.0, float(raw_soc) - adj))
 
+    def _simulated_peak_dates(
+        self, overrides: Mapping[str, Any] | None
+    ) -> set[dt.date]:
+        """Days touched by a test peak simulation (for future-day peak tests)."""
+        raw = (overrides or {}).get("test_peak_simulations")
+        if not isinstance(raw, (list, tuple)):
+            return set()
+        now = dt.datetime.now(dt.UTC).astimezone()
+        days: set[dt.date] = set()
+        for rule in raw:
+            if not isinstance(rule, Mapping):
+                continue
+            try:
+                offset = int(rule.get("day_offset"))
+                factor = float(rule.get("factor"))
+            except (TypeError, ValueError):
+                continue
+            if 0 <= offset <= 6 and -10.0 <= factor <= 10.0 and factor != 1.0:
+                days.add(now.date() + dt.timedelta(days=offset))
+        return days
+
     def _high_price_event(
-        self, slots: Sequence[Any], now: dt.datetime
+        self,
+        slots: Sequence[Any],
+        now: dt.datetime,
+        extra_days: set[dt.date] | None = None,
     ) -> dict[str, Any] | None:
         """Find an upcoming published price above 3x the published average."""
         today = now.date()
@@ -6492,9 +6516,16 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if avg <= 0:
             return None
         threshold = avg * 3.0
+        scan_dates = set(published_dates) | set(extra_days or ())
+        scan = [
+            slot
+            for slot in slots
+            if getattr(slot, "time", None) is not None
+            and slot.time.date() in scan_dates
+        ]
         upcoming = [
             slot
-            for slot in published
+            for slot in scan
             if slot.time >= now and float(slot.price) > threshold
         ]
         if not upcoming:
@@ -6985,7 +7016,9 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = now.replace(second=0, microsecond=0)
         now = now - dt.timedelta(minutes=now.minute % 15)
         slots = self._price_slots_for(overrides)
-        high_price_event = self._high_price_event(slots, now)
+        high_price_event = self._high_price_event(
+            slots, now, self._simulated_peak_dates(overrides)
+        )
         high_price_force = high_price_event is not None
         # Full charge is the target for the planner calculation.
         target_soc = 100.0

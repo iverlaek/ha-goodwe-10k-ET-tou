@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.59";
+const CARD_VERSION = "4.4.60";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -1280,6 +1280,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     const heavyIds = [
       planId,
       this._priceEntity,
+      ent("sensor", "stroomprijzen"),
       this._profileEntityId(),
       "sensor.battery_controller_pv_voorspelling",
       ent("switch", "dynamic_charge"),
@@ -1384,7 +1385,8 @@ class GoodweTouPlannerCard extends HTMLElement {
     void this._loadGasSeries();
 
     const priceState = this._priceEntity ? this._state(this._priceEntity) : undefined;
-    const priceSig = priceState ? priceState.last_updated : null;
+    const integrationPriceState = this._state(this._entity("sensor", "stroomprijzen"));
+    const priceSig = `${priceState ? priceState.last_updated : ""}|${integrationPriceState ? integrationPriceState.last_updated : ""}`;
     if (priceSig !== this._priceSig) {
       const hadTomorrowFallback = this._pricesUsingTomorrowFallback === true;
       this._priceSig = priceSig;
@@ -2955,7 +2957,28 @@ class GoodweTouPlannerCard extends HTMLElement {
       return r;
     };
     let raw = tryEntity(this._priceEntity);
-    if (!raw.length) raw = tryEntity(`sensor.${this._prefix}_stroomprijzen`);
+    const integrationRaw = tryEntity(`sensor.${this._prefix}_stroomprijzen`);
+    if (raw.length && integrationRaw.length) {
+      // The configured price sensor may only expose today/tomorrow; the
+      // integration sensor adds the compact multi-day forecast tail.
+      const seen = new Set();
+      for (const item of raw) {
+        if (!item) continue;
+        const moment = item.time !== undefined ? item.time : item.start;
+        const t = moment instanceof Date ? moment.getTime() : new Date(moment).getTime();
+        if (Number.isFinite(t)) seen.add(t);
+      }
+      for (const item of integrationRaw) {
+        if (!item) continue;
+        const moment = item.time !== undefined ? item.time : item.start;
+        const t = moment instanceof Date ? moment.getTime() : new Date(moment).getTime();
+        if (!Number.isFinite(t) || seen.has(t)) continue;
+        raw.push(item);
+        seen.add(t);
+      }
+    } else if (!raw.length && integrationRaw.length) {
+      raw = integrationRaw;
+    }
     if (!raw.length) raw = tryEntity(`sensor.${this._prefix}_prices`);
     if (!raw.length) {
       // last resort: any sensor with prices attribute

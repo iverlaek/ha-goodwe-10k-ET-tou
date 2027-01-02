@@ -978,17 +978,8 @@ def _choose_charge(
             best_cost = cost
             best_charge_cost = cost
             best_idx = chosen
-            best_hold, best_hold_cost = _find_best_hold(
-                future,
-                profile,
-                standby_kw,
-                slot_minutes,
-                common=common,
-                charge_idx=chosen,
-                charge_cost=cost,
-            )
-            if best_hold is not None and best_hold_cost is not None:
-                best_cost = best_hold_cost
+            # Type-1 planning does not hold the battery with a 1% trickle;
+            # pauses are reserved for type-2 peak preparation only.
     return _ChargeChoice(
         baseline=baseline,
         cost=best_cost,
@@ -1620,64 +1611,9 @@ def build_plan(
     pause_runs = _group_runs(sorted(pause_idx)) if pause_idx else []
     pause_set = set(pause_idx)
 
-    # -- standby at minimum SOC: hold the reserve with a 1% charge window --
-    # Once the battery reaches min_soc, normal general mode would keep drawing
-    # from it. A 1% charge window makes the inverter hold that reserve and lets
-    # the grid supply the house load instead.
+    # Type-1 planning has no standby/pause windows at minimum SOC: the BMS
+    # already guards its own reserve. Pauses are created only for peak times.
     standby_runs: list[tuple[int, int]] = []
-    if capacity_kwh > 0 and future:
-        planned_charge_slots = set(charge_idx) | set(peak_charge_idx)
-        hold_set = (
-            set(range(hold_run[0], hold_run[1] + 1))
-            if hold_run is not None
-            else set()
-        )
-        planned_discharge_slots = set(discharge_idx)
-        for run_start, run_stop in discharge_runs:
-            planned_discharge_slots.update(range(run_start, run_stop + 1))
-        for idx, pct in bulb_discharge_pct.items():
-            if pct > 0:
-                planned_discharge_slots.add(idx)
-        soc_kwh = max(0.0, min(usable_kwh, soc_above_min))
-        in_standby = False
-        standby_start: int | None = None
-        for idx, slot in enumerate(future):
-            is_hold = idx in hold_set or idx in pause_set
-            is_charge = idx in planned_charge_slots
-            is_discharge = idx in planned_discharge_slots
-            if soc_kwh <= 1e-9 and not is_charge and not is_hold and not is_discharge:
-                if not in_standby:
-                    in_standby = True
-                    standby_start = idx
-                continue
-            if in_standby and (is_charge or is_hold or is_discharge):
-                if standby_start is not None and idx - 1 >= standby_start:
-                    standby_runs.append((standby_start, idx - 1))
-                in_standby = False
-                standby_start = None
-            load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
-            if is_hold:
-                # A hold window keeps the battery energy in place (the 1%
-                # trickle only holds it; grid supplies house load).
-                pass
-            elif is_charge:
-                kw = max(0.0, charge_power_kw)
-                if usable_kwh > 0:
-                    frac = max(0.0, min(1.0, soc_kwh / usable_kwh))
-                    if frac >= 0.9:
-                        kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
-                soc_kwh = min(usable_kwh, soc_kwh + kw * rte * slot_hours)
-            elif is_discharge:
-                soc_kwh = max(
-                    0.0, soc_kwh - max(0.0, discharge_power_kw) * slot_hours
-                )
-            else:
-                discharge = min(
-                    load, soc_kwh, max(0.0, discharge_power_kw) * slot_hours
-                )
-                soc_kwh = max(0.0, soc_kwh - discharge)
-        if in_standby and standby_start is not None:
-            standby_runs.append((standby_start, len(future) - 1))
 
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []

@@ -247,6 +247,34 @@ def test_high_price_event_ignores_unpublished_forecast_days():
     assert coord._high_price_event(slots, now) is None
 
 
+def test_high_price_event_can_include_simulated_future_peak_days():
+    coord = _coordinator()
+    coord.price_availability = lambda: {"tomorrow_available": True}
+    now = dt.datetime(2026, 12, 30, 19, 0, tzinfo=dt.UTC)
+    slots = []
+    for index in range(192):
+        moment = now + dt.timedelta(minutes=15 * index)
+        price = 0.25
+        if (
+            moment.date() == dt.date(2027, 1, 1)
+            and moment.hour == 18
+            and moment.minute == 0
+        ):
+            price = 1.25  # simulated peak on day+2, above 3x published average
+        slots.append(PriceSlot(time=moment, price=price))
+
+    # Without the simulated-day override the 3rd day is unpublished and ignored.
+    assert coord._high_price_event(slots, now) is None
+    event = coord._high_price_event(
+        slots, now, {dt.date(2027, 1, 1)}
+    )
+    assert event is not None
+    assert event["start"] == dt.datetime(2027, 1, 1, 18, 0, tzinfo=dt.UTC)
+    assert event["runs"][0]["start"] == dt.datetime(
+        2027, 1, 1, 18, 0, tzinfo=dt.UTC
+    )
+
+
 def test_cell_balance_plan_waits_for_moderate_prices_then_charges_long():
     coord = _coordinator()
     now = dt.datetime(2026, 12, 30, 19, 0, tzinfo=dt.UTC)

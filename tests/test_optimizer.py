@@ -948,8 +948,8 @@ def test_rolling_seven_day_plan_charges_on_all_days():
     assert len(charge_days) == 7, "each day in the rolling week should recharge"
 
 
-def test_full_battery_hold_in_cheap_slot_protects_evening_peak():
-    """Hold a full battery through a cheap period instead of self-consuming it."""
+def test_no_trickle_hold_without_a_type2_peak():
+    """Ordinary price differences use self-consumption, not 1% hold windows."""
     start = dt.datetime(2026, 12, 30, 0, 0)
     prices = []
     for index in range(96):
@@ -984,18 +984,8 @@ def test_full_battery_hold_in_cheap_slot_protects_evening_peak():
         end=start + dt.timedelta(days=1),
     )
     holds = [w for w in plan.windows if w.mode == "charge" and w.power <= 2]
-    assert holds, "a profitable full-battery hold window should be planned"
-    assert any("vasthouden" in note for note in plan.notes)
-    # The hold must not overlap a full charge/discharge window.
-    for hold in holds:
-        for window in plan.windows:
-            if window is hold:
-                continue
-            assert not (
-                window.start < hold.stop
-                and hold.start < window.stop
-                and window.days == hold.days
-            ), "hold window must not overlap another window"
+    assert not holds, "no 1% hold/pause without a type-2 peak"
+    assert not any("vasthouden" in note for note in plan.notes)
 
 
 def test_two_day_plan_charges_before_the_morning_peak():
