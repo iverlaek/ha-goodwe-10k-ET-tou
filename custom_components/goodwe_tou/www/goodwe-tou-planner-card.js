@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.57";
+const CARD_VERSION = "4.4.58";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -216,7 +216,7 @@ const LANGS = {
     testPeakEndLabel: "Piek tot (HH:MM)",
     testPeakFactorLabel: "Vermenigvuldigingsfactor (-10 tot +10)",
     testPeakHint: "Kies een tijdspanne en factor; iedere datumselectie vermenigvuldigt de prijzen van die tijdspanne op die datum met de factor. Druk weer op Test voor een andere tijdspanne/factor.",
-    testPeakClear: "Piek simulaties wissen",
+    testPeakClear: "Reset simulatie",
     testPeakNone: "Geen piek simulaties actief",
     testPeakDayShort: "Dag",
     calcNeededTitle: "Er is iets veranderd sinds de laatste berekening — klik om opnieuw te berekenen.",
@@ -436,7 +436,7 @@ const LANGS = {
     testPeakEndLabel: "Peak until (HH:MM)",
     testPeakFactorLabel: "Multiplier factor (-10 to +10)",
     testPeakHint: "Choose a time span and factor; each date selection multiplies the prices in that span on that date by the factor. Press Test again for another time span/factor.",
-    testPeakClear: "Clear peak simulations",
+    testPeakClear: "Reset simulation",
     testPeakNone: "No peak simulations active",
     testPeakDayShort: "Day",
     calcNeededTitle: "Something changed since the last calculation — click to recalculate.",
@@ -656,7 +656,7 @@ const LANGS = {
     testPeakEndLabel: "Spitze bis (HH:MM)",
     testPeakFactorLabel: "Multiplikationsfaktor (-10 bis +10)",
     testPeakHint: "Wähle eine Zeitspanne und einen Faktor; jede Datumsauswahl multipliziert die Preise dieser Zeitspanne an diesem Datum mit dem Faktor. Drücke erneut Test für eine andere Zeitspanne/einen anderen Faktor.",
-    testPeakClear: "Spitzensimulationen löschen",
+    testPeakClear: "Simulation zurücksetzen",
     testPeakNone: "Keine Spitzensimulationen aktiv",
     testPeakDayShort: "Tag",
     calcNeededTitle: "Seit der letzten Berechnung hat sich etwas geändert — zum Neuberechnen klicken.",
@@ -2328,14 +2328,24 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._applyTestTempModal()
     );
     root.querySelector("#testPeakClear").addEventListener("click", () => {
-      this._testPeaks = [];
+      // Reset keeps the configured time spans but sets every multiplier to 1,
+      // then rebuilds prices from the untouched original price data.
+      this._testPeaks = (Array.isArray(this._testPeaks) ? this._testPeaks : []).map(
+        (rule) => ({ ...rule, factor: 1 })
+      );
       this._testPeakLastFactor = 1;
+      this._testTodayTemp = null;
+      this._testTomorrowTemp = null;
+      const factorEl = root.querySelector("#testPeakFactor");
+      if (factorEl) factorEl.value = "1";
       if (this._rawPriceSlots) {
         this._priceSlots = this._simulatePeakPrices(this._rawPriceSlots);
       }
       this._renderTestPeakRules();
       this._closeTestTempModal();
+      this._profilePayload = null;
       this._forecastSocAt = 0;
+      this._renderTestButtons();
       this._calcDirty = true;
       this._renderCalcButtons();
       this._calc();
@@ -4272,7 +4282,11 @@ class GoodweTouPlannerCard extends HTMLElement {
     const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
     const sameSpan = rules.filter((rule) => rule.start === start && rule.end === end);
     if (factor === 1) {
-      this._testPeaks = rules.filter((rule) => !(rule.start === start && rule.end === end));
+      if (sameSpan.length) {
+        this._testPeaks = rules.map((rule) =>
+          rule.start === start && rule.end === end ? { ...rule, factor: 1 } : rule
+        );
+      }
       return;
     }
     const days = new Set(sameSpan.map((rule) => Number(rule.day)));
