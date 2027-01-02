@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.56)
+## Current status (v4.4.57)
 
-- Release: `v4.4.56` (manifest/tag aligned).
+- Release: `v4.4.57` (manifest/tag aligned).
+- Replaced Test today/Test tomorrow with one Test button. In the Test modal, the date selector (days ahead 0–6) applies a time-span factor to each selected date; the factor is stored per time span, so selecting another date for the same span reuses that factor, and pressing Test again lets you define another time span/factor. Factor range stays -10 to +10 (including 0 and negatives).
 - Peak simulation now supports any day ahead 0–6 and multiple test spans/factors: choose a day offset, start/end time and factor from -10 to +10 (including 0) in Test today/Test tomorrow. Each rule multiplies all quarter-hour prices in that span on that day; pressing another test adds or updates another rule, and a clear button removes all active peak simulations. Factor 1 is neutral.
 - Added peak simulation to the Test today / Test tomorrow modal: choose a time span (HH:MM–HH:MM, e.g. tomorrow 18:00–22:00) and a multiplier (1–10). Every quarter-hour price in that span on the selected day is multiplied by the factor (for example the current price ×5), in both the planner calculation and the card price graph. Factor 1 leaves prices unchanged.
 - Simplified two-tier planning: normal price differences stay in general mode (battery self-consumption, cheapest normal charging, no pauses). Only extreme peak times (>3× the published day/tomorrow average) are prepared: projected battery deficit before each peak is charged to 100% using the cheapest available slots before that peak, with a 1% pause only to preserve the charged energy until the peak starts. The peak itself remains unprogrammed for self-consumption. Old overlapping extra-charge, protective-charge and fixed high-price-zone rules are removed; the peak preparation is a standalone pure helper so it can be tested/reused separately.

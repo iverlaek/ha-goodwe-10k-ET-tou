@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.56";
+const CARD_VERSION = "4.4.57";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -202,6 +202,7 @@ const LANGS = {
     tomorrowCostTitle: "Morgen = elektriciteit (24u, import − export). Vaste maandkosten = netwerk + leverancier (maandbasis, niet per kWh). Totaal = elektriciteit morgen + vaste maandkosten.",
     copyTodayTomorrow: "Kopieer vandaag → morgen",
     copyTomorrowToday: "Kopieer morgen → vandaag",
+    testButton: "Test",
     testToday: "Test vandaag",
     testTomorrow: "Test morgen",
     testTodayTitle: "Testtemperatuur vandaag",
@@ -210,11 +211,11 @@ const LANGS = {
     testTempAutoOption: "Automatisch (normale voorspelling)",
     testTempApply: "Toepassen",
     testPeakTitle: "Piek simulatie",
-    testPeakDayLabel: "Dagen vooruit (0–6)",
+    testPeakDayLabel: "Datum (dagen vooruit 0–6)",
     testPeakStartLabel: "Piek van (HH:MM)",
     testPeakEndLabel: "Piek tot (HH:MM)",
     testPeakFactorLabel: "Vermenigvuldigingsfactor (-10 tot +10)",
-    testPeakHint: "Alle kwartierprijzen binnen deze tijdspanne op de gekozen dag worden met de factor vermenigvuldigd (negatief en 0 toegestaan).",
+    testPeakHint: "Kies een tijdspanne en factor; iedere datumselectie vermenigvuldigt de prijzen van die tijdspanne op die datum met de factor. Druk weer op Test voor een andere tijdspanne/factor.",
     testPeakClear: "Piek simulaties wissen",
     testPeakNone: "Geen piek simulaties actief",
     testPeakDayShort: "Dag",
@@ -421,6 +422,7 @@ const LANGS = {
     tomorrowCostTitle: "Tomorrow = electricity (24h, import − export). Monthly fixed = network + supplier (monthly base, not per kWh). Total = tomorrow electricity + monthly fixed.",
     copyTodayTomorrow: "Copy today → tomorrow",
     copyTomorrowToday: "Copy tomorrow → today",
+    testButton: "Test",
     testToday: "Test today",
     testTomorrow: "Test tomorrow",
     testTodayTitle: "Test temperature today",
@@ -429,11 +431,11 @@ const LANGS = {
     testTempAutoOption: "Automatic (normal prediction)",
     testTempApply: "Apply",
     testPeakTitle: "Peak simulation",
-    testPeakDayLabel: "Days ahead (0–6)",
+    testPeakDayLabel: "Date (days ahead 0–6)",
     testPeakStartLabel: "Peak from (HH:MM)",
     testPeakEndLabel: "Peak until (HH:MM)",
     testPeakFactorLabel: "Multiplier factor (-10 to +10)",
-    testPeakHint: "All quarter-hour prices inside this time span on the chosen day are multiplied by the factor (negative and 0 allowed).",
+    testPeakHint: "Choose a time span and factor; each date selection multiplies the prices in that span on that date by the factor. Press Test again for another time span/factor.",
     testPeakClear: "Clear peak simulations",
     testPeakNone: "No peak simulations active",
     testPeakDayShort: "Day",
@@ -640,6 +642,7 @@ const LANGS = {
     tomorrowCostTitle: "Morgen = Strom (24 Std., Import − Export). Monatliche Fixkosten = Netz + Anbieter (Monatsbasis, nicht pro kWh). Gesamt = morgiger Strom + monatliche Fixkosten.",
     copyTodayTomorrow: "Heute nach morgen kopieren",
     copyTomorrowToday: "Morgen nach heute kopieren",
+    testButton: "Test",
     testToday: "Heute testen",
     testTomorrow: "Morgen testen",
     testTodayTitle: "Testtemperatur heute",
@@ -648,11 +651,11 @@ const LANGS = {
     testTempAutoOption: "Automatisch (normale Prognose)",
     testTempApply: "Anwenden",
     testPeakTitle: "Spitzensimulation",
-    testPeakDayLabel: "Tage voraus (0–6)",
+    testPeakDayLabel: "Datum (Tage voraus 0–6)",
     testPeakStartLabel: "Spitze von (HH:MM)",
     testPeakEndLabel: "Spitze bis (HH:MM)",
     testPeakFactorLabel: "Multiplikationsfaktor (-10 bis +10)",
-    testPeakHint: "Alle Viertelstundenpreise innerhalb dieser Zeitspanne am gewählten Tag werden mit dem Faktor multipliziert (negativ und 0 erlaubt).",
+    testPeakHint: "Wähle eine Zeitspanne und einen Faktor; jede Datumsauswahl multipliziert die Preise dieser Zeitspanne an diesem Datum mit dem Faktor. Drücke erneut Test für eine andere Zeitspanne/einen anderen Faktor.",
     testPeakClear: "Spitzensimulationen löschen",
     testPeakNone: "Keine Spitzensimulationen aktiv",
     testPeakDayShort: "Tag",
@@ -1130,6 +1133,7 @@ class GoodweTouPlannerCard extends HTMLElement {
     this._testTodayTemp = null;
     this._testTomorrowTemp = null;
     this._testPeaks = [];
+    this._testPeakLastDay = 0;
     this._testPeakLastStart = "18:00";
     this._testPeakLastEnd = "22:00";
     this._testPeakLastFactor = 1;
@@ -2100,8 +2104,7 @@ class GoodweTouPlannerCard extends HTMLElement {
           <button id="remove_schedule" type="button">${this._t("removeSchedule")}</button>
         </div>
         <div class="actions test-actions">
-          <button id="test_today" type="button"></button>
-          <button id="test_tomorrow" type="button"></button>
+          <button id="test" type="button"></button>
         </div>
         <div class="apply-checks" id="applyChecks" role="status" aria-live="polite"></div>
         <div class="apply-status" id="applyStatus" role="status" aria-live="polite"></div>
@@ -2315,11 +2318,8 @@ class GoodweTouPlannerCard extends HTMLElement {
       button.addEventListener("click", () => this._calc())
     );
     root.querySelector("#apply").addEventListener("click", () => this._apply());
-    root.querySelector("#test_today").addEventListener("click", () =>
-      this._openTestTempModal("today")
-    );
-    root.querySelector("#test_tomorrow").addEventListener("click", () =>
-      this._openTestTempModal("tomorrow")
+    root.querySelector("#test").addEventListener("click", () =>
+      this._openTestTempModal()
     );
     root.querySelector("#testTempCancel").addEventListener("click", () =>
       this._closeTestTempModal()
@@ -2340,6 +2340,13 @@ class GoodweTouPlannerCard extends HTMLElement {
       this._renderCalcButtons();
       this._calc();
     });
+    root.querySelector("#testPeakDay").addEventListener("change", () => {
+      this._syncTempListForPeakDay();
+      this._applyPeakFields(true);
+    });
+    const syncSpanFactor = () => this._syncFactorFromSpan();
+    root.querySelector("#testPeakStart").addEventListener("change", syncSpanFactor);
+    root.querySelector("#testPeakEnd").addEventListener("change", syncSpanFactor);
     root.querySelector("#testTempModal").addEventListener("click", (e) => {
       if (e.target?.id === "testTempModal") this._closeTestTempModal();
     });
@@ -4204,23 +4211,100 @@ class GoodweTouPlannerCard extends HTMLElement {
   _renderTestButtons() {
     const root = this.shadowRoot;
     if (!root) return;
-    const set = (id, baseKey, temp) => {
-      const btn = root.querySelector(`#${id}`);
-      if (!btn) return;
-      const active = Number.isFinite(temp);
-      const suffix = active ? `${Math.round(temp)}°C` : this._t("testTempAuto");
-      btn.textContent = `${this._t(baseKey)}: ${suffix}`;
-      btn.classList.toggle("test-active", active);
-      const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
-      btn.title = rules.length
-        ? `${this._t("testPeakTitle") || "Peak simulation"}: ${rules.length}`
-        : "";
-    };
-    set("test_today", "testToday", this._testTodayTemp);
-    set("test_tomorrow", "testTomorrow", this._testTomorrowTemp);
+    const btn = root.querySelector("#test");
+    if (!btn) return;
+    const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
+    const active =
+      Number.isFinite(this._testTodayTemp) ||
+      Number.isFinite(this._testTomorrowTemp) ||
+      rules.length > 0;
+    btn.textContent = this._t("testButton") || "Test";
+    btn.classList.toggle("test-active", active);
+    btn.title = rules.length
+      ? `${this._t("testPeakTitle") || "Peak simulation"}: ${rules.length}`
+      : "";
   }
 
-  _openTestTempModal(which) {
+  _spanFactor(start, end) {
+    const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
+    const found = rules.find((rule) => rule.start === start && rule.end === end);
+    return found ? Number(found.factor) : null;
+  }
+
+  _syncTempListForPeakDay() {
+    const root = this.shadowRoot;
+    const dayEl = root && root.querySelector("#testPeakDay");
+    const day = Math.max(0, Math.min(6, Math.round(Number(dayEl ? dayEl.value : 0))));
+    const select = this._testTempListEl;
+    if (!select) return;
+    const active = day === 0 ? this._testTodayTemp : day === 1 ? this._testTomorrowTemp : null;
+    select.value = Number.isFinite(active) ? String(Math.round(active)) : "";
+  }
+
+  _syncFactorFromSpan() {
+    const root = this.shadowRoot;
+    const startEl = root && root.querySelector("#testPeakStart");
+    const endEl = root && root.querySelector("#testPeakEnd");
+    const factorEl = root && root.querySelector("#testPeakFactor");
+    if (!startEl || !endEl || !factorEl) return;
+    const start = String(startEl.value || "").slice(0, 5);
+    const end = String(endEl.value || "").slice(0, 5);
+    const known = this._spanFactor(start, end);
+    if (known !== null && Number.isFinite(known)) factorEl.value = String(known);
+  }
+
+  _readPeakFields() {
+    const root = this.shadowRoot;
+    const dayEl = root && root.querySelector("#testPeakDay");
+    const startEl = root && root.querySelector("#testPeakStart");
+    const endEl = root && root.querySelector("#testPeakEnd");
+    const factorEl = root && root.querySelector("#testPeakFactor");
+    const day = Math.max(0, Math.min(6, Math.round(Number(dayEl ? dayEl.value : 0))));
+    const start = startEl && startEl.value ? String(startEl.value).slice(0, 5) : "18:00";
+    const end = endEl && endEl.value ? String(endEl.value).slice(0, 5) : "22:00";
+    let factor = factorEl ? Number(factorEl.value) : 1;
+    if (!Number.isFinite(factor)) factor = 1;
+    factor = Math.max(-10, Math.min(10, factor));
+    return { day, start, end, factor };
+  }
+
+  _setPeakRule(day, start, end, factor) {
+    const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
+    const sameSpan = rules.filter((rule) => rule.start === start && rule.end === end);
+    if (factor === 1) {
+      this._testPeaks = rules.filter((rule) => !(rule.start === start && rule.end === end));
+      return;
+    }
+    const days = new Set(sameSpan.map((rule) => Number(rule.day)));
+    days.add(Number(day));
+    const others = rules.filter((rule) => !(rule.start === start && rule.end === end));
+    this._testPeaks = others.concat(
+      Array.from(days)
+        .sort((a, b) => a - b)
+        .map((d) => ({ day: d, start, end, factor }))
+    );
+  }
+
+  _applyPeakFields(triggerCalc) {
+    const fields = this._readPeakFields();
+    if (fields.start < fields.end) {
+      this._setPeakRule(fields.day, fields.start, fields.end, fields.factor);
+      this._testPeakLastDay = fields.day;
+      this._testPeakLastStart = fields.start;
+      this._testPeakLastEnd = fields.end;
+      this._testPeakLastFactor = fields.factor;
+    }
+    if (this._rawPriceSlots) {
+      this._priceSlots = this._simulatePeakPrices(this._rawPriceSlots);
+    }
+    this._renderTestPeakRules();
+    this._forecastSocAt = 0;
+    this._calcDirty = true;
+    this._renderCalcButtons();
+    if (triggerCalc) this._calc();
+  }
+
+  _openTestTempModal() {
     const payload = this._profilePayloadForDisplay() || {};
     const rawTemps = Array.isArray(payload.available_temps)
       ? payload.available_temps
@@ -4245,25 +4329,24 @@ class GoodweTouPlannerCard extends HTMLElement {
       opt.textContent = `${temp}°C`;
       select.appendChild(opt);
     }
-    const active =
-      which === "today" ? this._testTodayTemp : this._testTomorrowTemp;
-    select.value = Number.isFinite(active) ? String(Math.round(active)) : "";
     if (this._testTempTitleEl) {
-      this._testTempTitleEl.textContent = this._t(
-        which === "today" ? "testTodayTitle" : "testTomorrowTitle"
-      );
+      this._testTempTitleEl.textContent = this._t("testButton") || "Test";
     }
     const root = this.shadowRoot;
     const dayEl = root && root.querySelector("#testPeakDay");
     const startEl = root && root.querySelector("#testPeakStart");
     const endEl = root && root.querySelector("#testPeakEnd");
     const factorEl = root && root.querySelector("#testPeakFactor");
-    if (dayEl) dayEl.value = String(which === "today" ? 0 : 1);
+    if (dayEl) dayEl.value = String(this._testPeakLastDay || 0);
     if (startEl) startEl.value = this._testPeakLastStart;
     if (endEl) endEl.value = this._testPeakLastEnd;
-    if (factorEl) factorEl.value = String(this._testPeakLastFactor);
+    if (factorEl) {
+      const known = this._spanFactor(this._testPeakLastStart, this._testPeakLastEnd);
+      factorEl.value = String(known !== null ? known : this._testPeakLastFactor);
+    }
+    this._syncTempListForPeakDay();
     this._renderTestPeakRules();
-    this._testModalWhich = which;
+    this._testModalWhich = "test";
     if (this._testTempModalEl) this._testTempModalEl.classList.add("show");
   }
 
@@ -4275,9 +4358,22 @@ class GoodweTouPlannerCard extends HTMLElement {
       el.textContent = this._t("testPeakNone") || "No peak simulations active";
       return;
     }
+    const spans = new Map();
+    for (const rule of rules) {
+      const key = `${rule.start}|${rule.end}`;
+      if (!spans.has(key)) {
+        spans.set(key, { start: rule.start, end: rule.end, factor: rule.factor, days: [] });
+      }
+      spans.get(key).days.push(Number(rule.day));
+    }
     const prefix = this._t("testPeakDayShort") || "Day";
-    el.textContent = rules
-      .map((rule) => `${prefix} ${rule.day}: ${rule.start}–${rule.end} ×${rule.factor}`)
+    el.textContent = Array.from(spans.values())
+      .map(
+        (span) =>
+          `${span.start}–${span.end} ×${span.factor} · ${prefix} ${span.days
+            .sort((a, b) => a - b)
+            .join(", ")}`
+      )
       .join("\n");
   }
 
@@ -4287,42 +4383,16 @@ class GoodweTouPlannerCard extends HTMLElement {
   }
 
   _applyTestTempModal() {
-    const which = this._testModalWhich;
-    if (!which) return;
+    if (!this._testModalWhich) return;
+    const root = this.shadowRoot;
+    const dayEl = root && root.querySelector("#testPeakDay");
+    const day = Math.max(0, Math.min(6, Math.round(Number(dayEl ? dayEl.value : 0))));
     const raw = this._testTempListEl ? this._testTempListEl.value : "";
     const value = raw === "" ? null : Math.round(Number(raw));
     const temp = Number.isFinite(value) ? value : null;
-    if (which === "today") this._testTodayTemp = temp;
-    else this._testTomorrowTemp = temp;
-    const root = this.shadowRoot;
-    const dayEl = root && root.querySelector("#testPeakDay");
-    const startEl = root && root.querySelector("#testPeakStart");
-    const endEl = root && root.querySelector("#testPeakEnd");
-    const factorEl = root && root.querySelector("#testPeakFactor");
-    const peakDay = Math.max(0, Math.min(6, Math.round(Number(dayEl ? dayEl.value : (which === "today" ? 0 : 1)))));
-    const peakStart = startEl && startEl.value ? String(startEl.value).slice(0, 5) : "18:00";
-    const peakEnd = endEl && endEl.value ? String(endEl.value).slice(0, 5) : "22:00";
-    let peakFactor = factorEl ? Number(factorEl.value) : 1;
-    if (!Number.isFinite(peakFactor)) peakFactor = 1;
-    peakFactor = Math.max(-10, Math.min(10, peakFactor));
-    if (peakStart < peakEnd) {
-      const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
-      const existing = rules.findIndex((r) => Number(r.day) === peakDay && r.start === peakStart && r.end === peakEnd);
-      if (peakFactor === 1) {
-        if (existing >= 0) rules.splice(existing, 1);
-      } else if (existing >= 0) {
-        rules[existing].factor = peakFactor;
-      } else {
-        rules.push({ day: peakDay, start: peakStart, end: peakEnd, factor: peakFactor });
-      }
-      this._testPeaks = rules;
-      this._testPeakLastStart = peakStart;
-      this._testPeakLastEnd = peakEnd;
-      this._testPeakLastFactor = peakFactor;
-    }
-    if (this._rawPriceSlots) {
-      this._priceSlots = this._simulatePeakPrices(this._rawPriceSlots);
-    }
+    if (day === 0) this._testTodayTemp = temp;
+    else if (day === 1) this._testTomorrowTemp = temp;
+    this._applyPeakFields(false);
     this._closeTestTempModal();
     this._profilePayload = null;
     this._forecastSocAt = 0;

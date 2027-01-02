@@ -519,10 +519,12 @@ def test_tooltip_hides_stale_post_saldering_line() -> None:
         assert "pr.salderingActive || Math.abs(Number(pr.postAdjRaw || 0)) > 1e-9" in text
 
 
-def test_test_temperature_buttons_side_by_side_today_left_tomorrow_right() -> None:
+def test_single_test_button_opens_test_modal() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     block = text[text.index('class="actions test-actions"'):]
-    assert block.index('id="test_today"') < block.index('id="test_tomorrow"')
+    assert 'id="test"' in block
+    assert 'id="test_today"' not in text
+    assert 'id="test_tomorrow"' not in text
     assert '.actions.test-actions { margin-top: 8px; flex-wrap: nowrap; }' in text
 
 
@@ -556,6 +558,8 @@ def test_test_today_tomorrow_modal_has_multi_day_peak_span_simulation() -> None:
     assert "test_peak_simulations" in text
     assert "day_offset" in text
     assert "testPeakRules" in text
+    assert "_setPeakRule" in text
+    assert "_spanFactor" in text
 
 
 def test_legend_has_visible_panel_count_selector_right_side() -> None:
