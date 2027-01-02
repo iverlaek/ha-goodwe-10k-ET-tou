@@ -562,6 +562,8 @@ def test_test_today_tomorrow_modal_has_multi_day_peak_span_simulation() -> None:
     assert "_spanFactor" in text
     assert "factor: 1" in text
     assert "this._priceSlots = this._simulatePeakPrices(this._rawPriceSlots)" in text
+    assert "activeRules" in text
+    assert "factor !== 1" in text
 
 
 def test_legend_has_visible_panel_count_selector_right_side() -> None:

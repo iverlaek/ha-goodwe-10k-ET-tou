@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.58";
+const CARD_VERSION = "4.4.59";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -4224,14 +4224,18 @@ class GoodweTouPlannerCard extends HTMLElement {
     const btn = root.querySelector("#test");
     if (!btn) return;
     const rules = Array.isArray(this._testPeaks) ? this._testPeaks : [];
+    const activeRules = rules.filter((rule) => {
+      const factor = Number(rule.factor);
+      return Number.isFinite(factor) && factor !== 1 && factor >= -10 && factor <= 10;
+    });
     const active =
       Number.isFinite(this._testTodayTemp) ||
       Number.isFinite(this._testTomorrowTemp) ||
-      rules.length > 0;
+      activeRules.length > 0;
     btn.textContent = this._t("testButton") || "Test";
     btn.classList.toggle("test-active", active);
-    btn.title = rules.length
-      ? `${this._t("testPeakTitle") || "Peak simulation"}: ${rules.length}`
+    btn.title = activeRules.length
+      ? `${this._t("testPeakTitle") || "Peak simulation"}: ${activeRules.length}`
       : "";
   }
 
