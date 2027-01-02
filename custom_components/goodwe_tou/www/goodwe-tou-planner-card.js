@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.60";
+const CARD_VERSION = "4.4.61";
 const PREFIX_DEFAULT = "goodwe_time_of_use";
 const MAX_WINDOWS = 8;
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -135,6 +135,7 @@ const LANGS = {
     discharge: "ontladen",
     extraCharge: "extra laden",
     pause: "standby",
+    pauseReasonFallback: "1% laden om de batterij te behouden voor de piektijd; het net levert het huisverbruik.",
     selfConsumption: "zelfverbruik",
     generalMode: "algemene modus",
     windowN: (n) => `venster ${n}`,
@@ -355,6 +356,7 @@ const LANGS = {
     discharge: "discharge",
     extraCharge: "extra charge",
     pause: "standby",
+    pauseReasonFallback: "1% charge to hold the battery for the peak time; the grid supplies the house load.",
     selfConsumption: "self consumption",
     generalMode: "general mode",
     windowN: (n) => `window ${n}`,
@@ -575,6 +577,7 @@ const LANGS = {
     discharge: "entladen",
     extraCharge: "zusätzlich laden",
     pause: "Standby",
+    pauseReasonFallback: "1% laden, um die Batterie für die Spitzenzeit zu halten; das Netz liefert den Hausverbrauch.",
     selfConsumption: "Eigenverbrauch",
     generalMode: "Allgemeinmodus",
     windowN: (n) => `Fenster ${n}`,
@@ -946,6 +949,7 @@ const STYLES = `
   .wcost { font-size: .72rem; color: var(--secondary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .wcost.gain { color: #4caf50; }
   .wcost.cost { color: #ef5350; }
+  .wcost.reason { flex-basis: 100%; white-space: normal; line-height: 1.3; color: var(--secondary-text-color); }
   .spacer { flex: 1 1 auto; }
   .wtag { font-size: .7rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .wtag.expired { color: var(--warning-color, #ff9800); }
@@ -5381,6 +5385,30 @@ class GoodweTouPlannerCard extends HTMLElement {
     if (this._rows) for (let i = 0; i < this._rows.length; i++) this._paintTrack(i);
   }
 
+  _windowReasonText(index) {
+    const planState = this._state(this._entity("sensor", "plan"));
+    const attrs = (planState && planState.attributes) || {};
+    let reasons = [];
+    if (this._plan === "tomorrow") {
+      reasons =
+        (this._reasonsTomorrow && this._reasonsTomorrow.length
+          ? this._reasonsTomorrow
+          : ((attrs.tomorrow && attrs.tomorrow.reasons) || []));
+    } else if (this._plan === "today") {
+      reasons =
+        (this._reasonsToday && this._reasonsToday.length
+          ? this._reasonsToday
+          : (attrs.reasons || []));
+    } else {
+      reasons = this._reasons || attrs.reasons || [];
+    }
+    const n = index + 1;
+    const reason =
+      reasons.find((r) => Number(r.window) === n && ["pause", "standby"].includes(String(r.mode))) ||
+      reasons.find((r) => Number(r.window) === n);
+    return reason && reason.text ? String(reason.text) : "";
+  }
+
   _renderRow(i) {
     const r = this._rows[i];
     const seg = this._segs[i];
@@ -5534,6 +5562,15 @@ class GoodweTouPlannerCard extends HTMLElement {
             r.costEl.title = `Grid ~${gridKwh.toFixed(1)} kWh, cost ~€${totalCost.toFixed(2)} (charge ${chargeKw}kW ${pct}% + house, per-slot prices${balancingForced ? "; battery capacity-capped for BMS balancing" : ""})`;
           }
         }
+      }
+      if (seg.enabled && seg.mode === "pause") {
+        const reason =
+          this._windowReasonText(i) ||
+          this._t("pauseReasonFallback") ||
+          "1% charge to hold the battery for the peak time; the grid supplies the house load.";
+        text = reason;
+        r.costEl.classList.add("reason");
+        r.costEl.title = reason;
       }
       r.costEl.textContent = text;
     }

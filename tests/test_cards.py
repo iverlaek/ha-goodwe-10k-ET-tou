@@ -519,6 +519,14 @@ def test_tooltip_hides_stale_post_saldering_line() -> None:
         assert "pr.salderingActive || Math.abs(Number(pr.postAdjRaw || 0)) > 1e-9" in text
 
 
+def test_pause_window_shows_its_reason_in_schedule_row() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "_windowReasonText(" in text
+    assert 'seg.mode === "pause"' in text
+    assert "pauseReasonFallback" in text
+    assert "r.costEl.classList.add(\"reason\")" in text
+
+
 def test_single_test_button_opens_test_modal() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     block = text[text.index('class="actions test-actions"'):]
