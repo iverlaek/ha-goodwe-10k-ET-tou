@@ -33,7 +33,7 @@
  * (``sensor.p1_meter_power``).
  */
 
-const CARD_VERSION = "4.4.62";
+const CARD_VERSION = "4.4.63";
 
 const normalizeCardTitle = (value) => {
   let text = String(value || "").replace(/\s+/g, " ").trim();

@@ -4,6 +4,8 @@
 window.GOODWE_TOU_I18N = {
   en: {
     title: "Charge planning using day-ahead electricity prices",
+    titleShort: "Charge planning",
+    titleInfo: "Using day-ahead electricity prices",
     readFromInverter: "Read from inverter",
     calculate: "Calculate cheapest hours",
     applyToInverter: "Write to inverter",
@@ -116,6 +118,8 @@ window.GOODWE_TOU_I18N = {
   },
   nl: {
     title: "Laadplanning met day-ahead stroomprijzen",
+    titleShort: "Laadplanning",
+    titleInfo: "Met day-ahead stroomprijzen",
     readFromInverter: "Lees uit omvormer",
     calculate: "Optimale prijzen berekenen",
     applyToInverter: "Naar omvormer schrijven",
@@ -228,6 +232,8 @@ window.GOODWE_TOU_I18N = {
   },
   de: {
     title: "Ladeplanung mit Day-Ahead-Strompreisen",
+    titleShort: "Ladeplanung",
+    titleInfo: "Mit Day-Ahead-Strompreisen",
     readFromInverter: "Vom Wechselrichter lesen",
     calculate: "Günstigste Stunden berechnen",
     applyToInverter: "Auf Wechselrichter schreiben",

@@ -3,7 +3,7 @@
  * grid consumption #488fc2, grid return #8353d1, solar #ff9800,
  * battery in #f06292, battery out #4db6ac, gas #8E021B.
  */
-const CARD_VERSION = "4.4.62";
+const CARD_VERSION = "4.4.63";
 
 const normalizeCardTitle = (value) => {
   let text = String(value || "").replace(/\s+/g, " ").trim();

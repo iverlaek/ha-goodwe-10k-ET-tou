@@ -51,7 +51,7 @@
  *   rte_pct: 85                                          # optional, round-trip efficiency (%)
  */
 
-const CARD_VERSION = "4.4.62";
+const CARD_VERSION = "4.4.63";
 
 const normalizeCardTitle = (value) => {
   let text = String(value || "").replace(/\s+/g, " ").trim();
@@ -83,6 +83,8 @@ const LEGEND_DEFAULT = { price: true, house: true, pv: true, gas: true, soc: tru
 const LANGS = {
   nl: {
     title: "Laadplanning met day-ahead stroomprijzen",
+    titleShort: "Laadplanning",
+    titleInfo: "Met day-ahead stroomprijzen",
     autoRecalc: "elke 15 min herberekenen",
     paused: "Gepauzeerd",
     autoRecalcTitle: "Elke 15 minuten opnieuw de goedkoopste uren berekenen; de vensters blijven staan",
@@ -304,6 +306,8 @@ const LANGS = {
   },
   en: {
     title: "Charge planning using day-ahead electricity prices",
+    titleShort: "Charge planning",
+    titleInfo: "Using day-ahead electricity prices",
     autoRecalc: "auto recalc every 15 min",
     paused: "Paused",
     autoRecalcTitle: "Recalculate the cheapest hours every 15 minutes; windows stay as they are",
@@ -525,6 +529,8 @@ const LANGS = {
   },
   de: {
     title: "Ladeplanung mit Day-Ahead-Strompreisen",
+    titleShort: "Ladeplanung",
+    titleInfo: "Mit Day-Ahead-Strompreisen",
     autoRecalc: "alle 15 Min. neu berechnen",
     paused: "Pausiert",
     autoRecalcTitle: "Alle 15 Minuten die günstigsten Stunden neu berechnen; Fenster bleiben unverändert",
@@ -807,9 +813,12 @@ const STYLES = `
   :host { display: block; }
   ha-card { position: relative; padding: 16px; user-select: text; -webkit-user-select: text; }
   button, input, select, textarea, .handle, .modebtn, .rw-indicator, .addbtn, .delbtn { user-select: none; -webkit-user-select: none; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-  .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
-  .title { font-size: 1.35rem; font-weight: 700; color: var(--primary-text-color); user-select: text; -webkit-user-select: text; cursor: text; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .title-block { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; flex: 1 1 auto; }
+  .title { font-size: 1.25rem; font-weight: 700; line-height: 1.2; color: var(--primary-text-color); user-select: text; -webkit-user-select: text; cursor: text; }
+  .title-info { display: flex; flex-direction: column; gap: 1px; font-size: .8rem; line-height: 1.35; color: var(--secondary-text-color); user-select: text; -webkit-user-select: text; }
+  .title-info-line { white-space: normal; overflow-wrap: anywhere; }
   .pwr-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); font-size: .78rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pwr-chip ha-icon { --mdc-icon-size: 18px; color: var(--primary-text-color); }
   .pwr-chip .pwr-val { color: var(--primary-text-color); }
@@ -2029,8 +2038,11 @@ class GoodweTouPlannerCard extends HTMLElement {
       <style>${STYLES}</style>
       <ha-card>
         <div class="head">
-          <div class="title-wrap">
+          <div class="title-block">
             <div class="title"></div>
+            <div class="title-info" id="title_info"></div>
+          </div>
+          <div class="title-wrap">
             <div class="pwr-chip" id="pwr_chip" title="${escapeHtml(this._t("batteryPower"))}">
               <ha-icon id="pwr_batt" icon="mdi:battery"></ha-icon>
               <ha-icon id="pwr_icon" icon="mdi:arrow-up-bold"></ha-icon>
@@ -2202,9 +2214,19 @@ class GoodweTouPlannerCard extends HTMLElement {
         <div id="calc_toast" class="calc-toast" style="display:none;"></div>
       </ha-card>
     `;
-    root.querySelector(".title").textContent = `${
-      normalizeCardTitle(this._title || this._t("title"))
-    } (V.${CARD_VERSION})`;
+    root.querySelector(".title").textContent = normalizeCardTitle(
+      this._title || this._t("titleShort") || this._t("title")
+    );
+    const titleInfo = root.querySelector("#title_info");
+    if (titleInfo) {
+      const infoLines = [];
+      const infoText = this._t("titleInfo");
+      if (infoText && infoText !== "titleInfo") infoLines.push(infoText);
+      infoLines.push(`(V.${CARD_VERSION})`);
+      titleInfo.innerHTML = infoLines
+        .map((line) => `<span class="title-info-line">${escapeHtml(line)}</span>`)
+        .join("");
+    }
     this._cardEl = root.querySelector("ha-card");
     this._calcToastEl = root.querySelector("#calc_toast");
     this._compareEl = root.querySelector("#compare");

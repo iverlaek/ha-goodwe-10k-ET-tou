@@ -2,7 +2,7 @@
  * goodwe-tou-savings-card
  * Dynamic electricity cost from P1 import/export and dynamic prices.
  */
-const CARD_VERSION = "4.4.62";
+const CARD_VERSION = "4.4.63";
 
 const normalizeCardTitle = (value) => {
   let text = String(value || "").replace(/\s+/g, " ").trim();

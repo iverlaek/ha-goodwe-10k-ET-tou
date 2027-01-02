@@ -527,6 +527,15 @@ def test_pause_window_shows_its_reason_in_schedule_row() -> None:
     assert "r.costEl.classList.add(\"reason\")" in text
 
 
+def test_planner_title_uses_compact_heading_and_info_lines() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert "title-block" in text
+    assert "title-info-line" in text
+    assert 'id="title_info"' in text
+    assert "titleShort" in text
+    assert "titleInfo" in text
+
+
 def test_card_titles_strip_duplicate_day_ahead_suffix() -> None:
     www = _WWW
     for name in (
