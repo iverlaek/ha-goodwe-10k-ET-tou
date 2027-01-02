@@ -6203,38 +6203,43 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _apply_peak_simulation(
         self, slots: list, overrides: Mapping[str, Any] | None
     ) -> list:
-        """Simulate peak prices in tests by scaling a time span of one day.
+        """Simulate peak time spans by multiplying prices by a factor.
 
-        ``test_peak_today_start`` / ``_end`` / ``_factor`` apply to today and
-        the ``test_peak_tomorrow_*`` variants to tomorrow. Every quarter-hour
-        slot inside that local time span is multiplied by the factor.
+        ``test_peak_simulations`` is a list of rules with ``day_offset`` (0-6),
+        ``start``/``end`` (HH:MM), and ``factor`` (-10 to +10). Every quarter-hour
+        price inside that local time span on that day is multiplied by the
+        factor, which may be negative, zero, or greater than one.
         """
         data = overrides or {}
+        raw_rules = data.get("test_peak_simulations")
+        if not isinstance(raw_rules, (list, tuple)):
+            return list(slots)
         now = dt.datetime.now(dt.UTC).astimezone()
         out = list(slots)
-        for offset, name in ((0, "today"), (1, "tomorrow")):
-            raw_start = str(data.get(f"test_peak_{name}_start") or "").strip()
-            raw_end = str(data.get(f"test_peak_{name}_end") or "").strip()
-            raw_factor = data.get(f"test_peak_{name}_factor")
-            if not raw_start or not raw_end or raw_factor is None:
+
+        def _parse_hm(value: Any) -> dt.time:
+            parts = str(value or "").strip().split(":")
+            if len(parts) < 2:
+                raise ValueError(value)
+            return dt.time(int(parts[0]), int(parts[1]))
+
+        for rule in raw_rules:
+            if not isinstance(rule, Mapping):
                 continue
             try:
-                def _parse_hm(value: str) -> dt.time:
-                    parts = value.strip().split(":")
-                    if len(parts) < 2:
-                        raise ValueError(value)
-                    return dt.time(int(parts[0]), int(parts[1]))
-
-                start_time = _parse_hm(raw_start)
-                end_time = _parse_hm(raw_end)
-                factor = float(raw_factor)
+                day_offset = int(rule.get("day_offset"))
+                start_time = _parse_hm(rule.get("start"))
+                end_time = _parse_hm(rule.get("end"))
+                factor = float(rule.get("factor"))
             except (TypeError, ValueError):
                 continue
-            if not 1.0 <= factor <= 10.0 or factor <= 1.0:
+            if not 0 <= day_offset <= 6:
                 continue
-            if start_time >= end_time:
+            if not -10.0 <= factor <= 10.0:
                 continue
-            target_day = now.date() + dt.timedelta(days=offset)
+            if factor == 1.0 or start_time >= end_time:
+                continue
+            target_day = now.date() + dt.timedelta(days=day_offset)
             for index, slot in enumerate(out):
                 moment = getattr(slot, "time", None)
                 if moment is None or moment.date() != target_day:
