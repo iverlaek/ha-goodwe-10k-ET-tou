@@ -6200,6 +6200,57 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(self._t("error.jeroen_no_values"))
         return self._with_tomorrow_price_fallback(self._apply_export_prices(slots))
 
+    def _apply_peak_simulation(
+        self, slots: list, overrides: Mapping[str, Any] | None
+    ) -> list:
+        """Simulate peak prices in tests by scaling a time span of one day.
+
+        ``test_peak_today_start`` / ``_end`` / ``_factor`` apply to today and
+        the ``test_peak_tomorrow_*`` variants to tomorrow. Every quarter-hour
+        slot inside that local time span is multiplied by the factor.
+        """
+        data = overrides or {}
+        now = dt.datetime.now(dt.UTC).astimezone()
+        out = list(slots)
+        for offset, name in ((0, "today"), (1, "tomorrow")):
+            raw_start = str(data.get(f"test_peak_{name}_start") or "").strip()
+            raw_end = str(data.get(f"test_peak_{name}_end") or "").strip()
+            raw_factor = data.get(f"test_peak_{name}_factor")
+            if not raw_start or not raw_end or raw_factor is None:
+                continue
+            try:
+                def _parse_hm(value: str) -> dt.time:
+                    parts = value.strip().split(":")
+                    if len(parts) < 2:
+                        raise ValueError(value)
+                    return dt.time(int(parts[0]), int(parts[1]))
+
+                start_time = _parse_hm(raw_start)
+                end_time = _parse_hm(raw_end)
+                factor = float(raw_factor)
+            except (TypeError, ValueError):
+                continue
+            if not 1.0 <= factor <= 10.0 or factor <= 1.0:
+                continue
+            if start_time >= end_time:
+                continue
+            target_day = now.date() + dt.timedelta(days=offset)
+            for index, slot in enumerate(out):
+                moment = getattr(slot, "time", None)
+                if moment is None or moment.date() != target_day:
+                    continue
+                if not (start_time <= moment.time() < end_time):
+                    continue
+                export = getattr(slot, "export_price", None)
+                if export is None:
+                    export = slot.price
+                out[index] = replace(
+                    slot,
+                    price=float(slot.price) * factor,
+                    export_price=float(export) * factor,
+                )
+        return out
+
     def _price_slots_for(self, overrides: Mapping[str, Any]) -> list:
         """The forecast slots for the configured price source.
 
@@ -6207,6 +6258,7 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         style, the default), the Tibber prices the integration fetches itself,
         or the Jeroen.nl dynamic-price API.
         """
+        overrides = overrides or {}
         source = overrides.get(CONF_PRICE_SOURCE) or self._option(
             CONF_PRICE_SOURCE, DEFAULT_PRICE_SOURCE
         )
@@ -6214,14 +6266,16 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_PRICE_ENTITY, DEFAULT_PRICE_ENTITY
         )
         if source == PRICE_SOURCE_JEROEN:
-            return self._jeroen_slots()
-        if source == PRICE_SOURCE_TIBBER:
+            slots = self._jeroen_slots()
+        elif source == PRICE_SOURCE_TIBBER:
             try:
-                return self._tibber_slots()
+                slots = self._tibber_slots()
             except HomeAssistantError:
                 # Tibber missing/empty still leaves the ENTSO-e price entity usable.
-                return self._price_slots(entity)
-        return self._price_slots(entity)
+                slots = self._price_slots(entity)
+        else:
+            slots = self._price_slots(entity)
+        return self._apply_peak_simulation(slots, overrides)
 
     def _actual_tomorrow_price_signature(self) -> str:
         """Signature of genuinely published tomorrow prices (not the copy)."""

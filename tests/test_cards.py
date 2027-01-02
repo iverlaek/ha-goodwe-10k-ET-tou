@@ -546,6 +546,16 @@ def test_calculate_button_is_only_blue_when_inputs_changed() -> None:
     assert "btn.classList.toggle(\"primary\", need)" in text
 
 
+def test_test_today_tomorrow_modal_has_peak_time_span_simulation() -> None:
+    text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
+    assert 'id="testPeakStart"' in text
+    assert 'id="testPeakEnd"' in text
+    assert 'id="testPeakFactor"' in text
+    assert "test_peak_${name}_start" in text
+    assert "test_peak_${name}_end" in text
+    assert "test_peak_${name}_factor" in text
+
+
 def test_legend_has_visible_panel_count_selector_right_side() -> None:
     text = (_WWW / "goodwe-tou-planner-card.js").read_text(encoding="utf-8")
     assert "VISIBLE_PANELS_STORAGE_KEY" in text

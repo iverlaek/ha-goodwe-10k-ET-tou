@@ -228,6 +228,16 @@ SERVICE_SET_CHEAPEST_HOURS_SCHEMA = vol.Schema(
         vol.Optional("test_tomorrow_temp"): vol.All(
             vol.Coerce(float), vol.Range(min=-60, max=60)
         ),
+        vol.Optional("test_peak_today_start"): cv.string,
+        vol.Optional("test_peak_today_end"): cv.string,
+        vol.Optional("test_peak_today_factor"): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=10)
+        ),
+        vol.Optional("test_peak_tomorrow_start"): cv.string,
+        vol.Optional("test_peak_tomorrow_end"): cv.string,
+        vol.Optional("test_peak_tomorrow_factor"): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=10)
+        ),
     }
 )
 
@@ -264,6 +274,16 @@ SERVICE_FORECAST_SOC_SCHEMA = vol.Schema(
         ),
         vol.Optional("test_tomorrow_temp"): vol.All(
             vol.Coerce(float), vol.Range(min=-60, max=60)
+        ),
+        vol.Optional("test_peak_today_start"): cv.string,
+        vol.Optional("test_peak_today_end"): cv.string,
+        vol.Optional("test_peak_today_factor"): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=10)
+        ),
+        vol.Optional("test_peak_tomorrow_start"): cv.string,
+        vol.Optional("test_peak_tomorrow_end"): cv.string,
+        vol.Optional("test_peak_tomorrow_factor"): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=10)
         ),
     }
 )
