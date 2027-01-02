@@ -647,6 +647,48 @@ def test_pause_windows_hold_battery_between_separate_charge_windows():
     assert "pauze 22:15\u201322:45" in overview
 
 
+def test_long_gap_between_charge_windows_is_not_filled_with_pause():
+    """A long daytime gap must stay in general mode so the battery can discharge."""
+    start = dt.datetime(2027, 1, 2, 0, 0)
+    prices = [0.30] * 96
+    for index in [*range(8, 12), *range(80, 84)]:
+        prices[index] = 0.08
+    slots = _slots_from_prices(start, prices)
+    plan = optimizer.build_plan(
+        slots,
+        start,
+        soc=70,
+        capacity_kwh=30,
+        charge_power_kw=7,
+        discharge_power_kw=7,
+        target_soc=100,
+        min_soc=20,
+        standby_kw=0.0,
+        load_profile=[1.0] * 96,
+        rte=0.95,
+        battery_cost_per_kwh=0.05,
+        export_hours=0,
+        export_min_spread=0,
+        charge_windows=2,
+        discharge_windows=0,
+        max_windows=56,
+        end=start + dt.timedelta(days=1),
+    )
+    charge_windows = [w for w in plan.windows if w.mode == "charge" and w.power > 1]
+    assert len(charge_windows) >= 2
+    # The two charge runs are hours apart; there must be no 1% pause between them.
+    pauses = [w for w in plan.windows if w.mode == "charge" and w.power == 1]
+    assert not pauses
+    assert any(
+        w.start == dt.time(2, 0) and w.stop == dt.time(3, 0)
+        for w in charge_windows
+    )
+    assert any(
+        w.start == dt.time(20, 0) and w.stop == dt.time(20, 45)
+        for w in charge_windows
+    )
+
+
 def test_choose_charge_picks_individual_quarters_and_skips_expensive_gap():
     """The algorithm may skip an expensive quarter between two cheap ones.
 

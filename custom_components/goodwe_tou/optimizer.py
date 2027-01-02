@@ -58,6 +58,11 @@ from .profile import daily_kwh as _profile_daily_kwh
 from .profile import load_kwh as _profile_load_kwh
 from .registers import TouWindow, day_bit, mask_to_days
 
+#: Only fill a short gap between two charge windows with an explicit 1% pause
+#: window. Longer gaps stay in general mode so the battery can self-consume and
+#: discharge for the house instead of holding its charge all day.
+MAX_PAUSE_GAP_MINUTES = 120
+
 
 def _day_label(day: dt.date, today: dt.date, lang: str = DEFAULT_LANGUAGE) -> str:
     """A short label for ``day`` relative to ``today`` (``vandaag``/``morgen``).
@@ -1732,6 +1737,13 @@ def build_plan(
             gap_start = run_a_stop + 1
             gap_end = run_b_start - 1
             if gap_start > gap_end:
+                continue
+            max_gap_slots = max(
+                1, int(round(MAX_PAUSE_GAP_MINUTES / max(1, slot_minutes)))
+            )
+            if gap_end - gap_start + 1 > max_gap_slots:
+                # Leave long gaps unprogrammed: general mode lets the battery
+                # cover house load / discharge instead of holding it via 1%.
                 continue
             cursor = gap_start
             while cursor <= gap_end:
