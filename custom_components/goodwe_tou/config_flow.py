@@ -42,7 +42,6 @@ from .const import (
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_MIN_SPREAD,
     CONF_FIXED_PRICE,
-    CONF_HIGH_PRICE_THRESHOLD,
     CONF_GRID_LIMIT_KW,
     CONF_HOST,
     CONF_INVERTER_CHARGE_KW,
@@ -146,7 +145,6 @@ from .const import (
     DEFAULT_HEATING_TEMP_OFFSET_C,
     DEFAULT_HEATING_MIN_DAYS,
     DEFAULT_FIXED_PRICE,
-    DEFAULT_HIGH_PRICE_THRESHOLD,
     DEFAULT_GRID_LIMIT_KW,
     DEFAULT_HOST,
     DEFAULT_INVERTER_CHARGE_KW,
@@ -486,7 +484,6 @@ class GoodweTouOptionsFlow(OptionsFlow):
         d = self._d
         schema = vol.Schema({
             vol.Optional(CONF_FIXED_PRICE, default=d(CONF_FIXED_PRICE, DEFAULT_FIXED_PRICE)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
-            vol.Optional(CONF_HIGH_PRICE_THRESHOLD, default=d(CONF_HIGH_PRICE_THRESHOLD, DEFAULT_HIGH_PRICE_THRESHOLD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
             vol.Optional(CONF_BATTERY_COST_PER_KWH, default=d(CONF_BATTERY_COST_PER_KWH, DEFAULT_BATTERY_COST_PER_KWH)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
             vol.Optional(CONF_EXPORT_HOURS, default=d(CONF_EXPORT_HOURS, DEFAULT_EXPORT_HOURS)): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
             vol.Optional(CONF_EXPORT_MIN_SPREAD, default=d(CONF_EXPORT_MIN_SPREAD, DEFAULT_EXPORT_MIN_SPREAD)): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),

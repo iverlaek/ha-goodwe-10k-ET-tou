@@ -604,8 +604,8 @@ def test_rte_sizes_the_charge_window():
     assert charge_minutes(0.85) > charge_minutes(1.0)
 
 
-def test_pause_windows_hold_battery_between_separate_charge_windows():
-    """Gaps between charge runs become explicit 1% pause windows."""
+def test_normal_charge_windows_are_not_joined_by_pause():
+    """Ordinary gaps stay in general mode: pauses are only for peak times."""
     start = dt.datetime(2027, 1, 1, 21, 0)
     prices = [
         0.08, 0.09, 0.085, 0.08, 0.081,
@@ -634,17 +634,9 @@ def test_pause_windows_hold_battery_between_separate_charge_windows():
         max_windows=56,
         end=start + dt.timedelta(hours=4),
     )
-    pauses = [
-        (w.start, w.stop)
-        for w in plan.windows
-        if w.mode == "charge" and w.power == 1
-    ]
-    assert (dt.time(21, 15), dt.time(21, 30)) in pauses
-    assert (dt.time(22, 15), dt.time(22, 45)) in pauses
-    assert any(reason.mode == "pause" for reason in plan.reasons)
-    overview = plan.notes[0]
-    assert "pauze 21:15\u201321:30" in overview
-    assert "pauze 22:15\u201322:45" in overview
+    pauses = [w for w in plan.windows if w.mode == "charge" and w.power == 1]
+    assert not pauses
+    assert any(reason.mode == "pause" for reason in plan.reasons) is False
 
 
 def test_long_gap_between_charge_windows_is_not_filled_with_pause():
@@ -1123,40 +1115,99 @@ def test_charge_decision_reports_the_euro_comparison():
     assert "\u20ac" in note
 
 
-def test_morning_price_spike_over_three_times_average_triggers_protective_charge():
-    start = dt.datetime(2026, 12, 30, 6, 0, tzinfo=dt.UTC)
-    slots = []
-    for i in range(144):
-        moment = start + dt.timedelta(minutes=15 * i)
-        price = 0.25
-        if moment.date() == dt.date(2026, 12, 31) and moment.hour == 9:
-            price = 1.00  # > 3x the ~0.26 average, before 13:00
-        slots.append(optimizer.PriceSlot(time=moment, price=price))
-
+def test_peak_times_charge_full_at_cheapest_slots_before_peak_and_pause():
+    """Type-2 peak: precharge to 100% before the peak, then preserve it."""
+    start = dt.datetime(2026, 12, 31, 0, 0, tzinfo=dt.UTC)
+    prices = [0.25] * 96
+    # Cheap available quarter-hours before the evening peak.
+    for idx in (12, 13, 48, 49, 72):  # 03:00-03:30, 12:00-12:30, 18:00-18:15
+        prices[idx] = 0.10
+    # Expensive run-up just before the peak, then the extreme peak itself.
+    for idx in (76, 77, 78, 79):
+        prices[idx] = 0.60
+    for idx in (80, 81):
+        prices[idx] = 1.00
+    slots = _slots_from_prices(start, prices)
+    peak_start = start + dt.timedelta(hours=20)
+    peak_stop = peak_start + dt.timedelta(minutes=30)
     plan = optimizer.build_plan(
         slots,
         start,
-        soc=80,
+        soc=50,
         capacity_kwh=30,
         charge_power_kw=7,
         discharge_power_kw=7,
         target_soc=100,
-        min_soc=30,
-        standby_kw=1.2,
+        min_soc=20,
+        standby_kw=0.0,
+        load_profile=[0.5] * 96,
         rte=0.95,
         battery_cost_per_kwh=0.05,
-        max_windows=8,
+        max_windows=64,
         charge_windows=2,
-        discharge_windows=2,
-        end=start + dt.timedelta(days=7),
-        high_price_force_start=dt.datetime(2026, 12, 31, 9, 0, tzinfo=dt.UTC),
+        discharge_windows=0,
+        export_hours=0,
+        export_min_spread=0,
+        end=start + dt.timedelta(days=1),
+        peak_runs=[(peak_start, peak_stop)],
     )
+    charge_windows = [
+        w for w in plan.windows if w.mode == "charge" and w.power > 1
+    ]
+    assert charge_windows
+    # Every pre-peak charge window finishes before 20:00.
+    assert all(w.stop <= dt.time(20, 0) for w in charge_windows)
+    # A pause protects the charged energy from the first charge until the peak.
+    pauses = [w for w in plan.windows if w.mode == "charge" and w.power == 1]
+    assert pauses
+    assert any(w.start <= dt.time(19, 45) and w.stop == dt.time(20, 0) for w in pauses)
+    # Peak itself stays general mode: no programmed charge/pause during the peak.
+    for w in plan.windows:
+        if w.enabled and w.days == "thu":
+            assert not (w.start < dt.time(20, 30) and dt.time(20, 0) < w.stop)
+        for other in plan.windows:
+            if w is other or w.days != other.days:
+                continue
+            assert not (w.start < other.stop and other.start < w.stop)
+    assert any(reason.mode == "charge" and "piektijd" in reason.text.lower() for reason in plan.reasons)
 
-    assert any(r.mode == "protective_charge" for r in plan.reasons)
-    assert any(
-        w.mode == "charge" and "thu" in w.days and w.stop <= dt.time(9, 0)
-        for w in plan.windows
+
+def test_prepare_peak_charges_uses_cheapest_pre_peak_slots_and_pauses():
+    start = dt.datetime(2026, 12, 31, 0, 0, tzinfo=dt.UTC)
+    prices = [0.25] * 96
+    cheap = {12, 13, 48, 49, 72}
+    for idx in cheap:
+        prices[idx] = 0.10
+    peak_start = start + dt.timedelta(hours=20)
+    peak_stop = peak_start + dt.timedelta(minutes=30)
+    for idx in (76, 77, 78, 79):
+        prices[idx] = 0.60
+    for idx in (80, 81):
+        prices[idx] = 1.00
+    slots = _slots_from_prices(start, prices)
+    charge, pause = optimizer._prepare_peak_charges(
+        slots,
+        [(peak_start, peak_stop)],
+        profile=[0.5] * 96,
+        standby_kw=0.0,
+        slot_minutes=15,
+        soc_above_min=9.0,
+        usable_kwh=24.0,
+        charge_power_kw=7.0,
+        discharge_power_kw=7.0,
+        rte=0.95,
+        battery_cost_per_kwh=0.05,
+        pv_credit_kwh=0.0,
+        pv_profile=None,
+        existing_charge=set(),
+        occupied=set(),
     )
+    assert cheap <= charge
+    assert not ({80, 81} & charge)
+    assert not ({80, 81} & pause)
+    assert pause
+    assert max(pause) < 80
+    assert 79 in pause  # hold through the expensive run-up to the peak
 
 
 def test_export_spread_is_a_parameter():

@@ -25,9 +25,10 @@ automate them from scripts, automations and dashboards.
 </p>
 
 
-## Current status (v4.4.53)
+## Current status (v4.4.54)
 
-- Release: `v4.4.53` (manifest/tag aligned).- Gaps between separated charge windows are now explicit 1% pause (standby) windows in the plan and inverter programming, so the battery is held between cheap charging periods instead of self-consuming during the gap. The planner summary and reasons show these pauses, and adjacent selected quarters still merge into one continuous window. Pauses are computed from the final merged charge intervals so they can never overlap a charge window.
+- Release: `v4.4.54` (manifest/tag aligned).
+- Simplified two-tier planning: normal price differences stay in general mode (battery self-consumption, cheapest normal charging, no pauses). Only extreme peak times (>3× the published day/tomorrow average) are prepared: projected battery deficit before each peak is charged to 100% using the cheapest available slots before that peak, with a 1% pause only to preserve the charged energy until the peak starts. The peak itself remains unprogrammed for self-consumption. Old overlapping extra-charge, protective-charge and fixed high-price-zone rules are removed; the peak preparation is a standalone pure helper so it can be tested/reused separately.
 - Charging is now optimised quarter-hour by quarter-hour instead of forcing one contiguous charge block per day, so a slightly more expensive quarter-hour inside a cheap period can be skipped. Adjacent selected quarter-hours are merged into one continuous start-to-end charge (or other same-action) window for the planner graph and inverter programming.
 - Added a "Visible panels" selector to the right of the planner legend (1–7, persisted in the browser): selecting 2 shows today and tomorrow and hides the other forecast-day panels; selecting 3 also shows the day after tomorrow, and so on.
 - The "Calculate cheapest hours" button is neutral by default and only highlighted blue when calculation inputs changed since the last calculation or the user edited windows/test temperatures.
@@ -46,7 +47,7 @@ automate them from scripts, automations and dashboards.
 - Cell-balancing block now charges with a conservative duration so it actually reaches 100%, then holds for exactly 4 hours (no longer until day end).
 - Added a display-only demo service (`goodwe_tou.set_cell_balance_demo`) to show the cyan fixed cell-balancing block as if the warning started yesterday, without writing to the inverter.
 - Cell under-voltage protection: warning to mobile-app users and screen; forced block holds standby until the price is below that day's average −10%, charges to 100%, then holds 4 hours for balancing. The block is cyan (`#34d5eb`), locked against shortening/editing in Auto, shiftable as a whole in manual mode M/M1, and re-applied as a fixed block when Auto is restored.
-- Added high-price protection: when a published day-ahead price exceeds 3× the published average, the planner temporarily raises the reserve to 30% and force-charges the battery above 95% before that price period starts. The event is recorded in the activity log, HA log, persistent notification and plan notes/reasons as “force charge because of high prices”.
+- Peak times: when a published day-ahead price exceeds 3× the published average, the planner prepares the battery by charging to 100% at the cheapest available moments before the peak and holding it until the peak; the event is recorded in the activity log, HA log, persistent notification and plan notes/reasons.
 - After the forced cell-balancing charge finishes, a 1% charge hold window now runs until the end of that day so ECO/TOU does not fall back to self-consumption and drain the freshly balanced battery during low/moderate-price hours.
 - Marked forced cell-balancing charge windows in the planner with “Balancing needed, forced charging” and capped their displayed charge energy/cost by the actual room left in the battery (no more >60 kWh estimates for a 30 kWh pack).
 - Added early BMS/cell warnings (`cel laag`, `CELL inbalans`, snelle celdaling, BMS-beveiliging/verlaagde ontlaadlimiet) with a visible planner badge, persistent notification and log entries (activity log + Home Assistant log). Fast cell sag is detected from recent lowest-cell voltage history.

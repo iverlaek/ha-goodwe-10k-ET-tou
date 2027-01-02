@@ -58,12 +58,6 @@ from .profile import daily_kwh as _profile_daily_kwh
 from .profile import load_kwh as _profile_load_kwh
 from .registers import TouWindow, day_bit, mask_to_days
 
-#: Only fill a short gap between two charge windows with an explicit 1% pause
-#: window. Longer gaps stay in general mode so the battery can self-consume and
-#: discharge for the house instead of holding its charge all day.
-MAX_PAUSE_GAP_MINUTES = 120
-
-
 def _day_label(day: dt.date, today: dt.date, lang: str = DEFAULT_LANGUAGE) -> str:
     """A short label for ``day`` relative to ``today`` (``vandaag``/``morgen``).
 
@@ -1006,6 +1000,143 @@ def _choose_charge(
     )
 
 
+def _prepare_peak_charges(
+    future: Sequence[PriceSlot],
+    peak_runs: Sequence[tuple[dt.datetime, dt.datetime]],
+    *,
+    profile: Sequence[float] | Mapping[str, Any] | None,
+    standby_kw: float,
+    slot_minutes: int,
+    soc_above_min: float,
+    usable_kwh: float,
+    charge_power_kw: float,
+    discharge_power_kw: float,
+    rte: float,
+    battery_cost_per_kwh: float,
+    pv_credit_kwh: float,
+    pv_profile: Mapping[dt.datetime, float] | None,
+    existing_charge: Iterable[int],
+    occupied: Iterable[int],
+    hold_idx: Iterable[int] = (),
+) -> tuple[set[int], set[int]]:
+    """Plan the type-2 peak preparation independently from the normal planner.
+
+    Each peak run is handled chronologically. If projected SOC at the peak
+    start is below 100%, the cheapest available slots before that peak are
+    selected until the battery is full. A 1% pause protects the energy from the
+    first selected charge slot until the peak starts. Peak slots stay
+    unprogrammed so general mode can discharge the battery for the house.
+    """
+    if not peak_runs or usable_kwh <= 0 or charge_power_kw <= 0:
+        return set(), set()
+    peak_slot_indices: set[int] = set()
+    peak_ranges: list[tuple[int, int]] = []
+    for run_start_dt, run_stop_dt in peak_runs:
+        indices = [
+            i
+            for i, slot in enumerate(future)
+            if run_start_dt <= slot.time < run_stop_dt
+        ]
+        if indices:
+            peak_ranges.append((min(indices), max(indices)))
+            peak_slot_indices.update(indices)
+    if not peak_ranges:
+        return set(), set()
+    peak_ranges.sort()
+
+    base_occupied: set[int] = set(occupied) | peak_slot_indices
+    existing_charge_set = set(existing_charge)
+    hold_ranges = set(hold_idx)
+    peak_charge_idx: set[int] = set()
+    pause_idx: set[int] = set()
+    slot_hours = slot_minutes / 60.0
+    per_slot = max(1e-6, charge_power_kw * rte * slot_hours)
+
+    def _peak_trace(extra_pause: set[int]) -> list[float]:
+        trace: list[float] = []
+        _simulate_cost(
+            future,
+            profile,
+            standby_kw,
+            slot_minutes,
+            soc_kwh=soc_above_min,
+            usable_kwh=usable_kwh,
+            charge_kw=charge_power_kw,
+            discharge_kw=discharge_power_kw,
+            rte=rte,
+            battery_cost_per_kwh=battery_cost_per_kwh,
+            charge_idx=existing_charge_set | peak_charge_idx,
+            hold_idx=hold_ranges | pause_idx | extra_pause,
+            hold_kw=0.0,
+            pv_credit_kwh=pv_credit_kwh,
+            pv_profile=pv_profile,
+            trace_out=trace,
+        )
+        return trace
+
+    previous_peak_end = -1
+    for peak_start_i, peak_end_i in peak_ranges:
+        search_start = max(0, previous_peak_end + 1)
+        if peak_start_i <= search_start:
+            previous_peak_end = max(previous_peak_end, peak_end_i)
+            continue
+        peak_selected: set[int] = set()
+        peak_pause: set[int] = set()
+        for _attempt in range(16):
+            trace = _peak_trace(peak_pause)
+            soc_before = (
+                trace[peak_start_i - 1]
+                if peak_start_i > 0
+                else min(usable_kwh, soc_above_min)
+            )
+            deficit = usable_kwh - soc_before
+            if deficit <= 0.005:
+                break
+            needed = max(1, math.ceil(deficit / per_slot))
+            occupied_now = (
+                base_occupied
+                | existing_charge_set
+                | peak_charge_idx
+                | pause_idx
+                | peak_pause
+            )
+            candidates = [
+                i
+                for i in range(search_start, peak_start_i)
+                if i not in occupied_now
+            ]
+            if not candidates:
+                break
+            # Cheapest first; on equal price prefer the latest slot before the
+            # peak so the battery is held for as short a time as possible.
+            candidates.sort(key=lambda i: (future[i].price, -i))
+            new_picks = [
+                i for i in candidates[:needed] if i not in peak_charge_idx
+            ]
+            if not new_picks:
+                break
+            peak_selected.update(new_picks)
+            peak_charge_idx.update(new_picks)
+            all_charge = existing_charge_set | peak_charge_idx
+            last_charge = max(peak_selected)
+            peak_pause = (
+                set(range(last_charge + 1, peak_start_i))
+                - all_charge
+                - base_occupied
+            )
+        pause_idx.update(peak_pause)
+        previous_peak_end = max(previous_peak_end, peak_end_i)
+
+    peak_charge_idx -= peak_slot_indices
+    pause_idx -= (
+        peak_slot_indices
+        | existing_charge_set
+        | peak_charge_idx
+        | base_occupied
+    )
+    return peak_charge_idx, pause_idx
+
+
 def build_plan(
     prices: Sequence[PriceSlot],
     now: dt.datetime,
@@ -1024,7 +1155,6 @@ def build_plan(
     rte: float = DEFAULT_RTE,
     battery_cost_per_kwh: float = DEFAULT_BATTERY_COST_PER_KWH,
     export_min_spread: float = DEFAULT_EXPORT_MIN_SPREAD,
-    high_price_threshold: float = 0.30,
     max_windows: int = 8,
     charge_windows: int = 2,
     discharge_windows: int = 2,
@@ -1032,7 +1162,7 @@ def build_plan(
     power_percent: int = 100,
     lang: str = DEFAULT_LANGUAGE,
     end: dt.datetime | None = None,
-    high_price_force_start: dt.datetime | None = None,
+    peak_runs: Sequence[tuple[dt.datetime, dt.datetime]] | None = None,
 ) -> Plan:
     """Plan Time-of-Use windows from prices and the battery state, with reasons.
 
@@ -1245,45 +1375,6 @@ def build_plan(
                 merged = sorted(set(charge_idx) | set(cheapest))
                 charge_idx = merged
 
-        # High-price zone rule: if price >= threshold in consecutive slots and
-        # predicted usage in that zone <= usable battery energy, charge to 100%
-        # before zone so battery covers it.
-        high_thr = max(0.0, float(high_price_threshold))
-        if high_thr > 0 and future:
-            # runs of consecutive slots above threshold
-            run_start = None
-            for i, s in enumerate(future):
-                high = s.price >= high_thr
-                if high and run_start is None:
-                    run_start = i
-                end_run = (not high and run_start is not None) or (high and i == len(future)-1)
-                if end_run and run_start is not None:
-                    run_end = i if high and i == len(future)-1 else i-1
-                    zone_load = sum(_slot_load_kwh(profile, standby_kw, future[j].time, slot_minutes) for j in range(run_start, run_end+1))
-                    zone_solar = 0.0
-                    if pv_profile:
-                        for j in range(run_start, run_end+1):
-                            key = future[j].time.replace(second=0, microsecond=0)
-                            zone_solar += max(0.0, float(pv_profile.get(key, 0.0))) * 0.5
-                    zone_net = max(0.0, zone_load - zone_solar)
-                    # If spread in horizon is very large (>0.75), force full cover.
-                    prices_only = [sl.price for sl in future]
-                    spread = (max(prices_only) - min(prices_only)) if prices_only else 0.0
-                    must_cover = zone_net <= usable_kwh or spread >= 0.75
-                    if must_cover and zone_net > 0 and charge_power_kw > 0:
-                        needed = max(0.0, min(usable_kwh, zone_net) - soc_above_min)
-                        # for big spread, prefer full battery
-                        if spread >= 0.75:
-                            needed = max(needed, usable_kwh - soc_above_min)
-                        if needed > 1e-6:
-                            per_slot_stored = max(0.001, charge_power_kw * rte * slot_hours)
-                            n = min(run_start, math.ceil(needed / per_slot_stored))
-                            if n > 0:
-                                before = [(idx, sl) for idx, sl in indexed if idx < run_start]
-                                extra = _select_indices(before, n, cheapest=True)
-                                charge_idx = sorted(set(charge_idx) | set(extra))
-                    run_start = None
-
         if charge_idx:
             charge_avg = sum(future[i].price for i in charge_idx) / len(charge_idx)
     elif soc < target_soc and capacity_kwh > 0:
@@ -1488,159 +1579,46 @@ def build_plan(
                 bulb_discharge_pct[i] = int(round(max(0.0, min(100.0, pct))))
                 export_kwh -= max(0.0, (pct / 100.0 * discharge_power_kw) - load_kw) * slot_hours
 
-    # -- extra charge: fill before long expensive window if profitable -----
-    extra_charge_idx: list[int] = []
-    extra_charge_runs: list[tuple[int, int]] = []
-    if capacity_kwh > 0 and charge_windows > 0 and soc < target_soc:
-        _hold_set = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
-        used_all = set(charge_idx) | set(discharge_idx) | _hold_set
-        # look for expensive future peaks and see if earlier cheaper slots pay off
-        peak_indices = [i for i, _ in indexed if i not in used_all]
-        if peak_indices:
-            peak_price = max(future[i].price for i in peak_indices)
-            # candidate charge slots: not used, cheaper than peak after losses+cost
-            threshold = peak_price * rte - battery_cost_per_kwh
-            cand = [
-                (i, future[i])
-                for i in peak_indices
-                if future[i].price + 1e-9 < threshold and (peak_price - future[i].price) >= 0.08
-            ]
-            # only before highest-priced peak, within 8 hours
-            peak_i = max(peak_indices, key=lambda i: future[i].price)
-            cand = [(i, s) for i, s in cand if 0 < (peak_i - i) <= 32]
-            if cand:
-                needed_kwh = max(0.0, usable_kwh - len(charge_idx) * charge_power_kw * rte * slot_hours)
-                if needed_kwh > 0:
-                    n_extra = min(len(cand), max(1, math.ceil(needed_kwh / max(0.1, charge_power_kw * rte * slot_hours))), 8)
-                    picked = sorted(cand, key=lambda x: x[1].price)[:n_extra]
-                    extra_charge_idx = sorted(i for i, _ in picked if i not in set(discharge_idx))
-                    extra_charge_runs = _merge_runs(_group_runs(extra_charge_idx), max(1, charge_windows)) if extra_charge_idx else []
-                    if extra_charge_runs:
-                        extra_charge_note = translate(
-                            lang,
-                            "plan.extra_charge_note",
-                            slots=len(extra_charge_idx),
-                            peak=peak_price,
-                        )
-                elif needed_kwh <= 0:
-                    extra_charge_note = translate(
-                        lang, "plan.extra_charge_capacity_covered", peak=peak_price
-                    )
-            elif peak_price - min((s.price for _, s in cand), default=peak_price) < 0.08:
-                extra_charge_note = translate(
-                    lang, "plan.extra_charge_moderate", peak=peak_price
-                )
-        if peak_indices and not extra_charge_runs and 'extra_charge_note' not in locals():
-            extra_charge_note = translate(
-                lang, "plan.extra_charge_no_profitable", peak=peak_price
-            )
-    if 'extra_charge_note' not in locals():
-        extra_charge_note = None
-
-    # Protective charge: price spike > 2.5x avg of 24 lowest of day -> top to 100%.
-    protective_note = None
-    protective_charge_idx: list[int] = []
-    if capacity_kwh > 0 and charge_windows > 0:
-        def _soc_before_peak(end_i: int, extra: set[int]) -> float:
-            s_kwh = max(0.0, min(usable_kwh, soc_above_min))
-            hset = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
-            cset = set(charge_idx) | set(extra_charge_idx) | set(extra)
-            dset = set(discharge_idx)
-            for idx in range(max(0, end_i)):
-                slot = future[idx]
-                load = _slot_load_kwh(profile, standby_kw, slot.time, slot_minutes)
-                if idx in cset and s_kwh < usable_kwh - 1e-9:
-                    kw = max(0.0, charge_power_kw)
-                    if usable_kwh > 0:
-                        frac = max(0.0, min(1.0, s_kwh / usable_kwh))
-                        if frac >= 0.9:
-                            kw *= max(0.1, 1.0 - (frac - 0.9) / 0.1 * 0.9)
-                    s_kwh = min(usable_kwh, s_kwh + kw * slot_hours * rte)
-                    s_kwh = max(0.0, s_kwh - min(load, s_kwh, max(0.0, discharge_power_kw) * slot_hours) * 0.0)  # load covered by grid in charge
-                elif idx in hset:
-                    room = max(0.0, usable_kwh - s_kwh)
-                    drawn = min(max(0.0, hold_kw) * slot_hours, room / max(rte, 1e-9))
-                    s_kwh = min(usable_kwh, s_kwh + drawn * rte)
-                elif idx in dset:
-                    discharge = min(max(0.0, discharge_power_kw) * slot_hours, s_kwh)
-                    s_kwh = max(0.0, s_kwh - discharge)
-                    # grid covers rest of load
-                else:
-                    discharge = min(load, s_kwh, max(0.0, discharge_power_kw) * slot_hours)
-                    s_kwh = max(0.0, s_kwh - discharge)
-            return min_soc + (s_kwh / capacity_kwh * 100.0) if capacity_kwh > 0 else min_soc
-
-        by_day: dict[dt.date, list[tuple[int, float]]] = {}
-        for i, s in enumerate(future):
-            by_day.setdefault(s.time.date(), []).append((i, s.price))
-        for day, items in by_day.items():
-            prices_day = sorted(p for _, p in items)
-            low_n = prices_day[:24] if len(prices_day) >= 24 else prices_day
-            avg_low = sum(low_n) / len(low_n) if low_n else 0.0
-            if avg_low <= 1e-12:
-                continue
-            threshold_p = avg_low * 2.5
-            peaks = [
-                (i, p)
-                for i, p in items
-                if p > threshold_p
-                and (
-                    future[i].time.hour >= 13
-                    or (
-                        high_price_force_start is not None
-                        and future[i].time >= high_price_force_start
-                    )
-                )
-            ]
-            if not peaks:
-                continue
-            first_peak_i = min(i for i, _ in peaks)
-            last_peak_i = max(i for i, _ in peaks)
-            protect_target = 100.0
-            _hold_set2 = set(range(hold_run[0], hold_run[1] + 1)) if hold_run is not None else set()
-            used_prot = set(charge_idx) | set(extra_charge_idx) | set(discharge_idx) | _hold_set2 | set(protective_charge_idx)
-            soc_before = _soc_before_peak(first_peak_i, set(protective_charge_idx))
-            if soc_before >= protect_target - 1e-6:
-                protective_note = translate(
-                    lang,
-                    "plan.protective_already",
-                    day=f"{day:%Y-%m-%d}",
-                    avg=avg_low,
-                    soc=soc_before,
-                )
-                continue
-            peak_set = {i for i, _ in peaks}
-            cand2 = [
-                (i, future[i])
-                for i in range(last_peak_i)
-                if i not in used_prot and i not in peak_set and future[i].price <= threshold_p
-            ]
-            cand2.sort(key=lambda x: x[1].price)
-            added = 0
-            for i, _ in cand2:
-                protective_charge_idx.append(i)
-                added += 1
-                soc_before = _soc_before_peak(first_peak_i, set(protective_charge_idx))
-                if soc_before >= protect_target - 1e-6:
-                    break
-            if added > 0:
-                protective_note = translate(
-                    lang,
-                    "plan.protective_added",
-                    avg=avg_low,
-                    day=f"{day:%Y-%m-%d}",
-                    soc=soc_before,
-                )
-            else:
-                protective_note = translate(
-                    lang,
-                    "plan.protective_no_slots",
-                    day=f"{day:%Y-%m-%d}",
-                    avg=avg_low,
-                    soc=soc_before,
-                )
-    protective_charge_idx = sorted(set(protective_charge_idx))
-    protective_charge_runs = _group_runs(protective_charge_idx) if protective_charge_idx else []
+    # -- peak times (type 2): charge before each extreme peak and hold it ----
+    # Normal expensive periods (type 1) stay in general mode for
+    # self-consumption. Only extreme peaks are prepared for, using the cheapest
+    # available slots before each peak; a pause only protects that peak reserve.
+    occupied_for_peaks: set[int] = set()
+    peak_hold_idx: set[int] = set()
+    if hold_run is not None:
+        peak_hold_idx.update(range(hold_run[0], hold_run[1] + 1))
+    occupied_for_peaks |= peak_hold_idx
+    for _run_start, _run_stop in discharge_runs:
+        occupied_for_peaks.update(range(_run_start, _run_stop + 1))
+    occupied_for_peaks.update(
+        idx for idx, pct in bulb_discharge_pct.items() if pct > 0
+    )
+    existing_charge_slots: set[int] = set()
+    for _run_start, _run_stop in charge_runs:
+        existing_charge_slots.update(range(_run_start, _run_stop + 1))
+    if not existing_charge_slots:
+        existing_charge_slots = set(charge_idx)
+    peak_charge_idx, pause_idx = _prepare_peak_charges(
+        future,
+        peak_runs or [],
+        profile=profile,
+        standby_kw=standby_kw,
+        slot_minutes=slot_minutes,
+        soc_above_min=soc_above_min,
+        usable_kwh=usable_kwh,
+        charge_power_kw=charge_power_kw,
+        discharge_power_kw=discharge_power_kw,
+        rte=rte,
+        battery_cost_per_kwh=battery_cost_per_kwh,
+        pv_credit_kwh=pv_credit_kwh,
+        pv_profile=pv_profile,
+        existing_charge=existing_charge_slots,
+        occupied=occupied_for_peaks,
+        hold_idx=peak_hold_idx,
+    )
+    peak_charge_runs = _group_runs(sorted(peak_charge_idx)) if peak_charge_idx else []
+    pause_runs = _group_runs(sorted(pause_idx)) if pause_idx else []
+    pause_set = set(pause_idx)
 
     # -- standby at minimum SOC: hold the reserve with a 1% charge window --
     # Once the battery reaches min_soc, normal general mode would keep drawing
@@ -1648,9 +1626,7 @@ def build_plan(
     # the grid supply the house load instead.
     standby_runs: list[tuple[int, int]] = []
     if capacity_kwh > 0 and future:
-        planned_charge_slots = (
-            set(charge_idx) | set(extra_charge_idx) | set(protective_charge_idx)
-        )
+        planned_charge_slots = set(charge_idx) | set(peak_charge_idx)
         hold_set = (
             set(range(hold_run[0], hold_run[1] + 1))
             if hold_run is not None
@@ -1666,7 +1642,7 @@ def build_plan(
         in_standby = False
         standby_start: int | None = None
         for idx, slot in enumerate(future):
-            is_hold = idx in hold_set
+            is_hold = idx in hold_set or idx in pause_set
             is_charge = idx in planned_charge_slots
             is_discharge = idx in planned_discharge_slots
             if soc_kwh <= 1e-9 and not is_charge and not is_hold and not is_discharge:
@@ -1702,58 +1678,6 @@ def build_plan(
                 soc_kwh = max(0.0, soc_kwh - discharge)
         if in_standby and standby_start is not None:
             standby_runs.append((standby_start, len(future) - 1))
-
-    # -- explicit pause between separate charge runs on the same day --------
-    # Outside programmed windows the inverter falls back to general mode and
-    # self-consumes the battery. A 1% charge window holds the battery between
-    # two charge windows, so energy charged in the first window is still there
-    # for the next cheap window instead of draining away during the gap.
-    pause_runs: list[tuple[int, int]] = []
-    charge_action_runs: list[tuple[int, int]] = []
-    for run_start, run_stop in sorted(
-        [*charge_runs, *extra_charge_runs, *protective_charge_runs]
-    ):
-        if charge_action_runs and run_start <= charge_action_runs[-1][1] + 1:
-            charge_action_runs[-1] = (
-                charge_action_runs[-1][0],
-                max(charge_action_runs[-1][1], run_stop),
-            )
-        else:
-            charge_action_runs.append((run_start, run_stop))
-    if len(charge_action_runs) >= 2:
-        occupied: set[int] = set()
-        if hold_run is not None:
-            occupied.update(range(hold_run[0], hold_run[1] + 1))
-        for run_start, run_stop in standby_runs:
-            occupied.update(range(run_start, run_stop + 1))
-        for run_start, run_stop in discharge_runs:
-            occupied.update(range(run_start, run_stop + 1))
-        occupied.update(idx for idx, pct in bulb_discharge_pct.items() if pct > 0)
-        for (_, run_a_stop), (run_b_start, _) in zip(
-            charge_action_runs, charge_action_runs[1:]
-        ):
-            if future[run_a_stop].time.date() != future[run_b_start].time.date():
-                continue
-            gap_start = run_a_stop + 1
-            gap_end = run_b_start - 1
-            if gap_start > gap_end:
-                continue
-            max_gap_slots = max(
-                1, int(round(MAX_PAUSE_GAP_MINUTES / max(1, slot_minutes)))
-            )
-            if gap_end - gap_start + 1 > max_gap_slots:
-                # Leave long gaps unprogrammed: general mode lets the battery
-                # cover house load / discharge instead of holding it via 1%.
-                continue
-            cursor = gap_start
-            while cursor <= gap_end:
-                if cursor in occupied:
-                    cursor += 1
-                    continue
-                pause_start = cursor
-                while cursor <= gap_end and cursor not in occupied:
-                    cursor += 1
-                pause_runs.append((pause_start, cursor - 1))
 
     # -- reasoning ---------------------------------------------------------
     notes: list[str] = []
@@ -1810,10 +1734,6 @@ def build_plan(
             + " |"
         )
         notes.append("\n".join(table_lines))
-    if protective_note:
-        notes.append(protective_note)
-    if extra_charge_note:
-        notes.append(extra_charge_note)
     if skipped_charge:
         notes.append(
             translate(
@@ -2065,10 +1985,8 @@ def build_plan(
     planned: list[tuple[str, tuple[int, int], float, int]] = []
     for run in charge_runs:
         planned.append(("charge", run, charge_power_kw, power_percent))
-    for run in protective_charge_runs:
-        planned.append(("protective_charge", run, charge_power_kw, power_percent))
-    for run in extra_charge_runs:
-        planned.append(("extra_charge", run, charge_power_kw, power_percent))
+    for run in peak_charge_runs:
+        planned.append(("peak_charge", run, charge_power_kw, power_percent))
     if hold_run is not None:
         planned.append(
             ("hold", hold_run, hold_kw, DEFAULT_HOLD_WINDOW_PERCENT)
@@ -2105,8 +2023,7 @@ def build_plan(
             "charge"
             if mode in (
                 "hold",
-                "extra_charge",
-                "protective_charge",
+                "peak_charge",
                 "standby",
                 "pause",
             )
@@ -2121,6 +2038,8 @@ def build_plan(
             continue
         if mode == "standby":
             text = translate(lang, "plan.standby_reason", soc=min_soc)
+        elif mode == "peak_charge":
+            text = translate(lang, "plan.peak_charge_reason")
         elif mode == "pause":
             text = translate(lang, "plan.pause_reason")
         elif mode == "hold":
@@ -2136,20 +2055,6 @@ def build_plan(
                 percent=percent,
                 kwh=soc_above_min,
                 peak=peak,
-            )
-        elif mode == "protective_charge":
-            text = translate(
-                lang,
-                "plan.protective_reason",
-                minutes=stats["minutes"],
-                avg=stats["avg_price"],
-            )
-        elif mode == "extra_charge":
-            text = translate(
-                lang,
-                "plan.extra_charge_reason",
-                minutes=stats["minutes"],
-                avg=stats["avg_price"],
             )
         elif mode == "charge":
             house_kwh = sum(
@@ -2185,8 +2090,9 @@ def build_plan(
             )
         # A run that crosses midnight becomes one window per day; explain each
         # of them so the reason list stays aligned with the windows.
+        reason_mode = "charge" if mode == "peak_charge" else mode
         for number in range(first_number, len(windows) + 1):
-            reasons.append(PlanReason(window=number, mode=mode, text=text))
+            reasons.append(PlanReason(window=number, mode=reason_mode, text=text))
 
     if not windows:
         # Do not say "no windows" as if the planner gave up: name the real
@@ -2213,10 +2119,8 @@ def build_plan(
     reasons = [reason for reason in reasons if reason.window <= budget]
 
     # 15-min slot schedule for rolling execution / diagnostics.
-    charge_set = set(charge_idx)
+    charge_set = set(charge_idx) | set(peak_charge_idx)
     discharge_set = set(discharge_idx)
-    extra_set = set(extra_charge_idx)
-    protective_set = set(protective_charge_idx)
     standby_set = set()
     for run_start, run_stop in standby_runs:
         standby_set.update(range(run_start, run_stop + 1))
@@ -2232,10 +2136,6 @@ def build_plan(
             mode, pct = "charge", int(DEFAULT_HOLD_WINDOW_PERCENT)
         elif idx in standby_set or idx in pause_set:
             mode, pct = "pause", int(DEFAULT_HOLD_WINDOW_PERCENT)
-        elif idx in protective_set:
-            mode, pct = "protective_charge", int(power_percent)
-        elif idx in extra_set:
-            mode, pct = "extra_charge", int(power_percent)
         elif idx in charge_set:
             mode, pct = "charge", int(power_percent)
         elif idx in discharge_set:

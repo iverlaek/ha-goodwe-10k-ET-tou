@@ -106,6 +106,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "mode.hold": "vasthouden",
         "mode.standby": "standby",
         "mode.pause": "pauze",
+        "mode.peak_charge": "piektijd laden",
         # -- BMS / cell warning --------------------------------------------
         "bms.warning_title": "BMS-waarschuwing",
         "bms.text": "BMS-waarschuwing: {parts}",
@@ -145,14 +146,13 @@ CATALOG: dict[str, dict[str, str]] = {
             "gedurende 4 uur voor BMS-balancering."
         ),
         "plan.high_price_force_charge": (
-            "Geforceerd laden vanwege hoge prijzen: prijs {peak:.3f} €/kWh is meer "
-            "dan 3× het gepubliceerde gemiddelde ({avg:.3f}, drempel {threshold:.3f}). "
-            "Batterij wordt vóór {date} {start} naar >{target:.0f}% geladen; "
-            "minimumreserve tijdelijk {reserve:.0f}%."
+            "Piektijdvoorbereiding: prijs {peak:.3f} €/kWh is meer dan 3× het "
+            "gepubliceerde gemiddelde ({avg:.3f}, drempel {threshold:.3f}). "
+            "Batterij wordt vóór {date} {start} naar {target:.0f}% geladen."
         ),
         "plan.high_price_force_charge_title": "Hoge prijs: batterij geforceerd opladen",
         "plan.high_price_force_charge_cleared": (
-            "Hoge-prijsgebeurtenis voorbij; minimumreserve terug naar normaal."
+            "Piektijd voorbij; de batterijvoorbereiding is niet meer actief."
         ),
         "plan.demo_cell_balance_note": (
             "DEMO celbeveiliging (alsof de waarschuwing gisteren begon): "
@@ -445,7 +445,8 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.self_consumption_mode': '24 uur zelfverbruikmodus',
         'plan.standby_charge_note': 'Standby 1% laden: minimum SOC {soc:.0f}% bereikt; de batterij wordt op de minimumreserve gehouden en het net levert het huisverbruik.',
         'plan.standby_reason': 'Standby: 1% laden om minimum SOC {soc:.0f}% te handhaven; net levert huisverbruik, batterij ontlaadt niet verder.',
-        'plan.pause_reason': 'Pauze: 1% laden om de batterij te behouden tussen laadvensters; het net levert het huisverbruik.',
+        'plan.pause_reason': 'Pauze: 1% laden om de batterij te behouden voor de piektijd; het net levert het huisverbruik.',
+        'plan.peak_charge_reason': 'Piektijdvoorbereiding: batterij laden naar 100% op de goedkoopste beschikbare momenten vóór de piek, zodat op de piektijden geen stroom van het net nodig is.',
         'plan.tomorrow_staged_plan': 'Morgen: voorlopig plan',
         'sensor.battery_discharge_note': 'Maand/jaar berekend uit recorderstatistieken van de dagelijkse GoodWe-ontlaadteller.',
         'setting.battery_capacity_kwh': 'Capaciteit per batterij',
@@ -539,6 +540,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "mode.hold": "holding",
         "mode.standby": "standby",
         "mode.pause": "pause",
+        "mode.peak_charge": "peak charging",
         # -- BMS / cell warning --------------------------------------------
         "bms.warning_title": "BMS warning",
         "bms.text": "BMS warning: {parts}",
@@ -578,14 +580,13 @@ CATALOG: dict[str, dict[str, str]] = {
             "4 hours for BMS balancing."
         ),
         "plan.high_price_force_charge": (
-            "Force charge because of high prices: price {peak:.3f} EUR/kWh is more "
-            "than 3x the published average ({avg:.3f}, threshold {threshold:.3f}). "
-            "Battery is charged above {target:.0f}% before {date} {start}; minimum "
-            "reserve temporarily {reserve:.0f}%."
+            "Peak preparation: price {peak:.3f} EUR/kWh is more than 3x the "
+            "published average ({avg:.3f}, threshold {threshold:.3f}). Battery "
+            "is charged to {target:.0f}% before {date} {start}."
         ),
         "plan.high_price_force_charge_title": "High price: forced battery charge",
         "plan.high_price_force_charge_cleared": (
-            "High-price event passed; minimum reserve back to normal."
+            "Peak time passed; battery preparation is no longer active."
         ),
         "plan.demo_cell_balance_note": (
             "DEMO cell protection (as if the warning started yesterday): "
@@ -870,7 +871,8 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.self_consumption_mode': '24 hour self consumption mode',
         'plan.standby_charge_note': 'Standby 1% charge: minimum SOC {soc:.0f}% reached; the battery is held at its minimum reserve and the grid supplies the house load.',
         'plan.standby_reason': 'Standby: 1% charge to hold minimum SOC {soc:.0f}%; grid supplies house load, battery does not discharge further.',
-        'plan.pause_reason': 'Pause: 1% charge to hold the battery between charge windows; the grid supplies the house load.',
+        'plan.pause_reason': 'Pause: 1% charge to hold the battery for the peak time; the grid supplies the house load.',
+        'plan.peak_charge_reason': 'Peak preparation: charge the battery to 100% at the cheapest available moments before the peak, so no grid power is needed during peak times.',
         'plan.tomorrow_staged_plan': "Tomorrow's staged plan",
         'sensor.battery_discharge_note': 'Month/year computed from recorder statistics of the GoodWe daily discharge counter.',
         'setting.battery_capacity_kwh': 'Capacity per battery',
@@ -1086,14 +1088,13 @@ CATALOG: dict[str, dict[str, str]] = {
             '4 Stunden für die BMS-Balancierung.'
         ),
         'plan.high_price_force_charge': (
-            'Erzwungenes Laden wegen hoher Preise: Preis {peak:.3f} EUR/kWh ist '
-            'mehr als das 3-Fache des veröffentlichten Durchschnitts ({avg:.3f}, '
-            'Schwelle {threshold:.3f}). Batterie wird vor {date} {start} auf '
-            '>{target:.0f}% geladen; Mindestreserve vorübergehend {reserve:.0f}%.'
+            'Spitzenzeit-Vorbereitung: Preis {peak:.3f} EUR/kWh ist mehr als das '
+            '3-Fache des veröffentlichten Durchschnitts ({avg:.3f}, Schwelle '
+            '{threshold:.3f}). Batterie wird vor {date} {start} auf {target:.0f}% geladen.'
         ),
         'plan.high_price_force_charge_title': 'Hoher Preis: Batterie erzwungen laden',
         'plan.high_price_force_charge_cleared': (
-            'Hochpreisereignis vorbei; Mindestreserve wieder normal.'
+            'Spitzenzeit vorbei; die Batterievorbereitung ist nicht mehr aktiv.'
         ),
         'plan.demo_cell_balance_note': (
             'DEMO-Zellschutz (als hätte die Warnung gestern begonnen): Standby '
@@ -1135,7 +1136,8 @@ CATALOG: dict[str, dict[str, str]] = {
         'plan.standby_charge_note': 'Standby 1% laden: Mindest-SOC {soc:.0f}% erreicht; die Batterie wird auf der Mindestreserve gehalten und das Netz liefert den Hausverbrauch.',
         'plan.standby_note': 'Das Haus verbraucht etwa {standby:.1f} kW Standby; die Batterie deckt das im ECO-Modus selbst.',
         'plan.standby_reason': 'Standby: 1% laden zur Einhaltung des Mindest-SOC {soc:.0f}%; Netz liefert Hausverbrauch, Batterie entlädt nicht weiter.',
-        'plan.pause_reason': 'Pause: 1% laden, um die Batterie zwischen Ladefenstern zu halten; das Netz liefert den Hausverbrauch.',
+        'plan.pause_reason': 'Pause: 1% laden, um die Batterie für die Spitzenzeit zu halten; das Netz liefert den Hausverbrauch.',
+        'plan.peak_charge_reason': 'Spitzenzeit-Vorbereitung: Batterie auf 100% laden zu den günstigsten verfügbaren Zeitpunkten vor der Spitze, damit während der Spitzenzeiten kein Netzstrom nötig ist.',
         'plan.summary_empty': 'Keine Fenster erforderlich.',
         'plan.tomorrow_predicted_prices': 'Morgen: prognostizierte Preise.',
         'plan.tomorrow_staged_plan': 'Vorläufiger Plan für morgen',

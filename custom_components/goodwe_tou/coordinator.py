@@ -6442,12 +6442,21 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         start = min(slot.time for slot in upcoming)
         peak = max(float(slot.price) for slot in upcoming)
+        runs: list[dict[str, Any]] = []
+        ordered = sorted(upcoming, key=lambda slot: slot.time)
+        for slot in ordered:
+            slot_stop = slot.time + dt.timedelta(minutes=15)
+            if runs and slot.time <= runs[-1]["stop"]:
+                runs[-1]["stop"] = max(runs[-1]["stop"], slot_stop)
+            else:
+                runs.append({"start": slot.time, "stop": slot_stop})
         return {
             "start": start,
             "average": avg,
             "threshold": threshold,
             "peak": peak,
             "slots": len(upcoming),
+            "runs": runs,
         }
 
     def _schedule_high_price_notice(
@@ -6925,12 +6934,10 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         base_min_soc = max(20.0, float(setting(CONF_MIN_SOC, DEFAULT_MIN_SOC)))
         applied_extra_margin = 0.0 if override_min_soc else self._extra_safety_margin()
         min_soc = self._min_soc_with_extra(base_min_soc, applied_extra_margin)
-        if high_price_force:
-            min_soc = max(min_soc, 30.0)
         high_price_message = self._schedule_high_price_notice(
             high_price_event,
             min_soc=min_soc,
-            target_soc=95.0,
+            target_soc=100.0,
         )
         # Protect against emptying on expensive hours when near-empty.  Use the
         # configured SOC entity (an effective/voltage-based SOC is less optimistic)
@@ -7013,7 +7020,6 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 load_profile=load_profile,
                 export_hours=None if export_hours is None else float(export_hours),
                 export_min_spread=export_min_spread,
-                high_price_threshold=float(setting("high_price_threshold", 0.30)),
                 rte=rte,
                 battery_cost_per_kwh=battery_cost_per_kwh,
                 charge_windows=charge_windows,
@@ -7022,8 +7028,13 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 power_percent=window_power,
                 lang=self.language,
                 end=end,
-                high_price_force_start=(
-                    high_price_event["start"] if high_price_event is not None else None
+                peak_runs=(
+                    [
+                        (run["start"], run["stop"])
+                        for run in high_price_event.get("runs", [])
+                    ]
+                    if high_price_event is not None
+                    else None
                 ),
             )
 
@@ -7116,12 +7127,6 @@ class GoodweTouCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 balance_applied = True
         if high_price_force and high_price_message:
             full.notes.insert(0, high_price_message)
-            full.reasons = [
-                PlanReason(reason.window, reason.mode, high_price_message)
-                if reason.mode == "protective_charge"
-                else reason
-                for reason in full.reasons
-            ]
         pairs = list(zip(full.windows, full.reasons, strict=False))
         today_bit = day_bit(now)
         tomorrow_bit = day_bit(tomorrow_start)

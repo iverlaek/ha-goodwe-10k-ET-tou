@@ -224,6 +224,12 @@ def test_high_price_event_uses_published_average_and_three_times_threshold():
     assert event["threshold"] == pytest.approx(event["average"] * 3)
     assert 0.75 < event["threshold"] < 0.80
     assert event["peak"] == pytest.approx(0.90)
+    assert event["runs"] == [
+        {
+            "start": dt.datetime(2026, 12, 31, 10, 0, tzinfo=dt.UTC),
+            "stop": dt.datetime(2026, 12, 31, 10, 15, tzinfo=dt.UTC),
+        }
+    ]
 
 
 def test_high_price_event_ignores_unpublished_forecast_days():
